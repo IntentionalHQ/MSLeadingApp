@@ -7,7 +7,9 @@ const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder.supabas
 const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder";
 
 export const supabase = createClient(url, key, {
-  auth: { persistSession: false },
+  // Keep the leader signed in on this device (stored in localStorage) and
+  // refresh the session quietly in the background.
+  auth: { persistSession: true, autoRefreshToken: true, storageKey: "msleading-auth" },
 });
 
 // -----------------------------------------------------------------------------

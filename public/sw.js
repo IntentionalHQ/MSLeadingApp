@@ -5,7 +5,7 @@
 //  - We NEVER cache POST/PATCH/DELETE responses.
 //
 // Version bump forces cache clear.
-const CACHE = "msleading-v3";
+const CACHE = "msleading-v4";
 const APP_SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {

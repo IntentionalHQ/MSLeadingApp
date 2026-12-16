@@ -1,5 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#0b1220"/>
-  <text x="50%" y="55%" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,Roboto" font-weight="900" font-size="180" fill="#3b82f6">MS</text>
-  <text x="50%" y="78%" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,Roboto" font-weight="700" font-size="72" fill="#e6ecf5">LEAD</text>
+  <!-- CHC Lead: the Community House Church house mark with LEAD under it.
+       Full-bleed black so phones can round or mask the corners themselves;
+       everything sits inside the maskable safe zone (centre 80%). -->
+  <rect width="512" height="512" fill="#000"/>
+  <g fill="none" stroke="#F6F4EE" stroke-linecap="round" stroke-linejoin="round">
+    <!-- House mark, traced from the church logo (drawn on a 640 grid, scaled in) -->
+    <path transform="translate(124.6 85.4) scale(0.419)" stroke-width="26"
+          d="M228 62 A266 266 0 1 1 137 113 L150 96 L150 420 Q150 432 162 432 L268 432
+             L268 331 Q268 311 288 311 L338 311 Q358 311 358 331 L358 432
+             L466 432 Q478 432 478 420 L478 240 L320 164 L232 206"/>
+    <!-- LEAD, drawn with the same rounded line as the mark -->
+    <g stroke-width="11">
+      <path d="M144 357 V413 H180"/>
+      <path d="M238 357 H202 V413 H238 M202 385 H232"/>
+      <path d="M260 413 L282 357 L304 413 M269 391 H295"/>
+      <path d="M326 357 H340 A28 28 0 0 1 340 413 H326 Z"/>
+    </g>
+  </g>
 </svg>

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import ScoreBar from "@/components/ScoreBar";
+import { supabase } from "@/lib/supabase";
 
 const PILLS = [
   { href: "/itineraries", icon: "📅", label: "Sundays" },
@@ -78,6 +79,13 @@ export default function TopNav() {
                   >
                     <span aria-hidden>❓</span> Question banks
                   </Link>
+                  <button
+                    type="button"
+                    onClick={() => { setMenuOpen(false); supabase.auth.signOut(); }}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-[#28345a] text-sm text-left"
+                  >
+                    <span aria-hidden>🚪</span> Sign out
+                  </button>
                 </div>
               )}
             </div>
