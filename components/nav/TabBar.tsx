@@ -18,7 +18,7 @@ const under = (p: string, roots: string[]) => roots.some((h) => p === h || p.sta
 
 const TABS: { href: string; label: string; draw: React.ReactNode; match: (p: string) => boolean }[] = [
   // Today: this Sunday and the calendar.
-  { href: "/", label: "Today", match: (p) => p === "/",
+  { href: "/", label: "Today", match: (p) => p === "/" || under(p, ["/events"]),
     draw: <><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4" /></> },
   // Plans: the list of Sundays, History and Cards.
   { href: "/itineraries", label: "Plans", match: (p) => under(p, ["/itineraries", "/summaries", "/cards", "/plans"]),
