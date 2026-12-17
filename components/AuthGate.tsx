@@ -17,6 +17,22 @@ import { MeContext, callApi, type Profile } from "@/lib/me";
 const EMAIL_KEY = "msleading-last-email";
 const ME_KEY = "msleading-me"; // last known profile, so a leader offline on Sunday isn't stuck
 const RESEND_SECONDS = 60;
+const REAL_LOGIN_KEY = "msleading-real-login"; // localhost only: "1" = show the real sign-in
+
+// Running `npm run dev` on this computer? Then sign-in can be skipped, the way
+// Scurry It Up does it. Never true on chclead.com or the live site: those are
+// production builds, and the hostname check is a second lock.
+function isLocalPreview(): boolean {
+  return process.env.NODE_ENV === "development" &&
+    typeof window !== "undefined" && ["localhost", "127.0.0.1"].includes(window.location.hostname);
+}
+
+// Stand-in for "you" in the localhost preview. Not a real account: the
+// database sees a visitor, so Chat and Accounts still need a real sign-in.
+const LOCAL_PROFILE: Profile = {
+  id: "local-preview", email: "local preview (not signed in)", full_name: "Local preview",
+  role: "admin", status: "approved", requested_at: new Date(0).toISOString(), approved_at: null, archived_at: null,
+};
 
 type ProfileState = Profile | null | undefined; // undefined = still loading
 
@@ -24,8 +40,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   // undefined = still checking the device for a saved session
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [profile, setProfile] = useState<ProfileState>(undefined);
+  const [localPreview, setLocalPreview] = useState(false);
 
   useEffect(() => {
+    setLocalPreview(isLocalPreview() && sessionStorage.getItem(REAL_LOGIN_KEY) !== "1");
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
     const { data } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
     return () => data.subscription.unsubscribe();
@@ -63,7 +81,19 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   }, [userId, refresh]);
 
   if (session === undefined) return null;
-  if (!session) return <SignedOut />;
+  if (!session && localPreview) {
+    const showSignIn = () => { sessionStorage.setItem(REAL_LOGIN_KEY, "1"); setLocalPreview(false); };
+    return (
+      <MeContext.Provider value={{ session: null, profile: LOCAL_PROFILE, refresh: async () => {} }}>
+        <div className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs bg-amber-900/90 text-amber-100">
+          <span>Local preview, not signed in. Chat and Accounts need a real sign-in.</span>
+          <button type="button" onClick={showSignIn} className="underline font-semibold shrink-0">Sign in</button>
+        </div>
+        {children}
+      </MeContext.Provider>
+    );
+  }
+  if (!session) return <SignedOut onSkip={isLocalPreview() ? () => { sessionStorage.removeItem(REAL_LOGIN_KEY); setLocalPreview(true); } : undefined} />;
   if (profile === undefined) return null;
   if (!profile) return <Holding kind="pending" email={session.user.email ?? ""} onCheck={refresh} />;
   if (profile.status === "archived") return <Holding kind="archived" email={session.user.email ?? ""} onCheck={refresh} />;
@@ -122,11 +152,21 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function SignedOut() {
+function SignedOut({ onSkip }: { onSkip?: () => void }) {
   const [mode, setMode] = useState<"signin" | "request">("signin");
-  return mode === "signin"
-    ? <SignIn onRequest={() => setMode("request")} />
-    : <RequestAccount onBack={() => setMode("signin")} />;
+  return (
+    <>
+      {mode === "signin"
+        ? <SignIn onRequest={() => setMode("request")} />
+        : <RequestAccount onBack={() => setMode("signin")} />}
+      {onSkip && (
+        <button type="button" onClick={onSkip}
+          className="fixed bottom-3 inset-x-0 mx-auto w-fit text-xs text-amber-300 underline">
+          Skip sign-in (this computer only)
+        </button>
+      )}
+    </>
+  );
 }
 
 function SignIn({ onRequest }: { onRequest: () => void }) {

@@ -29,6 +29,17 @@ function dayLabel(iso: string) {
 }
 
 export default function ChatPage() {
+  const { session } = useMe();
+  // Local preview (not signed in): the database won't show chat to a visitor.
+  if (!session) return (
+    <div className="card p-4 text-sm text-[#9fb0d3]">
+      Local preview: chat needs a real sign-in. Tap "Sign in" in the yellow bar.
+    </div>
+  );
+  return <Chat />;
+}
+
+function Chat() {
   const { profile } = useMe();
   const [msgs, setMsgs] = useState<Msg[]>([]); // oldest → newest
   const [loading, setLoading] = useState(true);

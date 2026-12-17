@@ -6,7 +6,17 @@ import { callApi, displayName, useMe, type Profile } from "@/lib/me";
 import PageHeader from "@/components/PageHeader";
 
 export default function SettingsPage() {
-  const { profile } = useMe();
+  const { profile, session } = useMe();
+  if (!session) return (
+    <div className="space-y-4">
+      <PageHeader title="Settings" />
+      <p className="card p-4 text-sm text-[#9fb0d3]">
+        Local preview: you're not signed in, so there's no profile or Accounts list to show.
+        Tap "Sign in" in the yellow bar to use them.
+      </p>
+      <Link href="/admin" className="btn btn-ghost">❓ Question banks</Link>
+    </div>
+  );
   return (
     <div className="space-y-4">
       <PageHeader title="Settings" />

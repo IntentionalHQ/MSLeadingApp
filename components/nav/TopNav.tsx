@@ -32,7 +32,8 @@ function usePendingCount(): number {
 export default function TopNav() {
   const pathname = usePathname() || "/";
   const pending = usePendingCount();
-  const { profile } = useMe();
+  const me = useMe();
+  const { profile } = me;
 
   // Requested, not yet approved: Plans only, plus a way out.
   if (profile.status === "pending") {
@@ -59,7 +60,7 @@ export default function TopNav() {
 
   // The cue card presenter and the chat are full-screen: no chrome at all,
   // and unmounting ScoreBar here also stops its 2s score poll.
-  if (pathname.endsWith("/present") || pathname === "/chat") return null;
+  if (pathname.endsWith("/present") || (pathname === "/chat" && me.session)) return null;
 
   const isActive = (href: string) =>
     pathname === href || pathname.startsWith(href + "/") || (href === "/settings" && pathname.startsWith("/admin"));

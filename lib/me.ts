@@ -17,7 +17,9 @@ export type Profile = {
   archived_at: string | null;
 };
 
-export type Me = { session: Session; profile: Profile; refresh: () => Promise<void> };
+// session is null only in the localhost preview (see AuthGate), where nobody
+// is signed in and the database treats the app as a visitor.
+export type Me = { session: Session | null; profile: Profile; refresh: () => Promise<void> };
 
 export const MeContext = createContext<Me | null>(null);
 
