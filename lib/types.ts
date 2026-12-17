@@ -203,29 +203,3 @@ export type CueCard = {
   notes_stale: boolean;      // card edited since notes were written; editor only
   color: CueColor;           // section colour ("" = none); groups cards visually
 };
-
-/** A plain event on the calendar (not a Sunday plan). v24. */
-export interface CalendarEvent {
-  id: string;
-  title: string;
-  event_date: string;        // YYYY-MM-DD
-  start_time: string | null; // "18:30"
-  end_time: string | null;
-  location: string | null;
-  notes: string | null;
-  created_at: string;
-}
-
-export type ReminderRepeat = "none" | "daily" | "weekly";
-
-/** A message the bot posts into the group chat at a set time. v24. */
-export interface BotReminder {
-  id: string;
-  body: string;
-  send_at: string;           // ISO time of the next post
-  repeat: ReminderRepeat;
-  tz: string;
-  event_id: string | null;
-  done: boolean;
-  last_sent_at: string | null;
-}
