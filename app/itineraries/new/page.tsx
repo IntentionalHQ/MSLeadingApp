@@ -22,8 +22,11 @@ function NewSundayInner() {
   const params = useSearchParams();
   const [templates, setTemplates] = useState<Itinerary[]>([]);
   const [past, setPast] = useState<Itinerary[]>([]);
-  const [date, setDate] = useState<string>(todayLocal());
-  const [title, setTitle] = useState<string>(defaultTitle(todayLocal()));
+  // The Calendar's "Plan this Sunday" opens this page with ?date=YYYY-MM-DD.
+  const askedDate = params.get("date");
+  const startDate = askedDate && /^\d{4}-\d{2}-\d{2}$/.test(askedDate) ? askedDate : todayLocal();
+  const [date, setDate] = useState<string>(startDate);
+  const [title, setTitle] = useState<string>(defaultTitle(startDate));
   const [titleTouched, setTitleTouched] = useState(false);
   const [lesson, setLesson] = useState("");
   const [passage, setPassage] = useState("");
