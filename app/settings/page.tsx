@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { callApi, displayName, useMe, type Profile } from "@/lib/me";
+import { disablePush, enablePush, pushState, type PushState } from "@/lib/push";
 import PageHeader from "@/components/PageHeader";
 
 export default function SettingsPage() {
@@ -21,6 +22,7 @@ export default function SettingsPage() {
     <div className="space-y-4">
       <PageHeader title="Settings" />
       <MyAccount />
+      <Notifications />
       {profile.role === "admin" && <Accounts />}
     </div>
   );
@@ -62,6 +64,48 @@ function MyAccount() {
         <Link href="/admin" className="btn btn-ghost">Question banks</Link>
         <button type="button" className="btn btn-ghost" onClick={() => supabase.auth.signOut()}>Sign out</button>
       </div>
+    </section>
+  );
+}
+
+// Phone notifications for chat, for this device only.
+function Notifications() {
+  const [state, setState] = useState<PushState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => { pushState().then(setState); }, []);
+
+  async function toggle() {
+    setBusy(true);
+    setError("");
+    const out = state === "on" ? await disablePush() : await enablePush();
+    setBusy(false);
+    if (typeof out === "string") setState(out);
+    else setError(out.error);
+  }
+
+  const note: Record<PushState, string> = {
+    on: "On for this device. You'll get a notification when someone posts in chat.",
+    off: "Get a notification on this device when someone posts in chat.",
+    denied: "Blocked. Allow notifications for this site in your phone or browser settings, then come back.",
+    "needs-install": "On iPhone, add the app to your Home Screen first (Share, then Add to Home Screen), open it from there, and turn this on.",
+    unsupported: "This browser can't show notifications.",
+  };
+
+  return (
+    <section className="card p-4 space-y-3">
+      <h2>Notifications</h2>
+      {!state ? <p className="text-sm text-muted">Checking…</p> : (
+        <>
+          <p className="text-sm text-muted">{note[state]}</p>
+          {(state === "on" || state === "off") && (
+            <button type="button" className={"btn " + (state === "on" ? "btn-ghost" : "btn-primary")} disabled={busy} onClick={toggle}>
+              {busy ? "…" : state === "on" ? "Turn off" : "🔔 Turn on"}
+            </button>
+          )}
+        </>
+      )}
+      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
     </section>
   );
 }

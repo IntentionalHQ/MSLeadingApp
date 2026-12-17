@@ -7,3 +7,6 @@ out
 .vercel
 *.tsbuildinfo
 next-env.d.ts
+
+# Local-only SQL with secrets
+*.local.sql

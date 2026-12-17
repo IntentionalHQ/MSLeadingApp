@@ -4,16 +4,19 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { supabase } from "@/lib/supabase";
 import { useMe } from "@/lib/me";
 import HouseMark from "@/components/nav/HouseMark";
+import { enablePush, pushState, type PushState } from "@/lib/push";
 
 // The one group chat, "MS School Leading". Every approved leader sees it;
 // the database (v22) refuses anyone else. New messages arrive live through
-// Supabase Realtime.
+// Supabase Realtime. Messages with is_bot come from CHC Bot (scheduled
+// reminders on the calendar, v24); phones with notifications on get a push
+// for every new message (app/api/push/chat).
 //
 // Phone-first: the chat fills exactly the part of the screen you can see
 // (it shrinks when the keyboard opens), the newest message sits at the
 // bottom, and the typing box stays pinned just above the keyboard.
 
-type Msg = { id: string; user_id: string | null; sender_name: string; body: string; created_at: string };
+type Msg = { id: string; user_id: string | null; sender_name: string; body: string; created_at: string; is_bot?: boolean };
 
 const PAGE = 60;
 const GROUP_MS = 5 * 60 * 1000; // messages within 5 minutes from one person share a name/time line
@@ -160,21 +163,27 @@ function Chat() {
       rows.push(
         <div key={"d" + m.id} className="text-center text-xs text-muted py-2">{dayLabel(m.created_at)}</div>
       );
-    const mine = m.user_id === profile.id;
-    const startsGroup = newDay || !prev || prev.user_id !== m.user_id ||
+    const mine = !m.is_bot && m.user_id === profile.id;
+    const startsGroup = newDay || !prev || prev.user_id !== m.user_id || !!prev.is_bot !== !!m.is_bot ||
       Date.parse(m.created_at) - Date.parse(prev.created_at) > GROUP_MS;
     rows.push(
       <div key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"} ${startsGroup ? "mt-3" : "mt-0.5"}`}>
         {startsGroup && (
           <div className="text-xs text-muted mb-1 px-1">
-            {!mine && <span className="font-semibold text-soft">{m.sender_name || "Someone"}</span>}
+            {!mine && (
+              <span className="font-semibold text-soft">
+                {m.is_bot && "🤖 "}{m.sender_name || "Someone"}
+              </span>
+            )}
             {!mine && " · "}
             {time(m.created_at)}
           </div>
         )}
         <div
           className={`max-w-[80%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[15px] leading-snug ${
-            mine ? "bg-cream text-ink rounded-br-md" : "bg-line2 text-cream rounded-bl-md"
+            mine ? "bg-cream text-ink rounded-br-md"
+              : m.is_bot ? "bg-raised2 border border-dashed border-line3 text-cream rounded-bl-md"
+              : "bg-line2 text-cream rounded-bl-md"
           }`}
         >
           {m.body}
@@ -190,13 +199,14 @@ function Chat() {
           <Link href="/" aria-label="CHC Lead home" className="inline-flex items-center justify-center w-11 h-11 -ml-1 text-cream">
             <HouseMark size={30} />
           </Link>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="font-semibold truncate">MS School Leading</div>
             <div className="text-xs text-muted flex items-center gap-1.5">
               <span className={`inline-block w-2 h-2 rounded-full ${live ? "bg-green-400" : "bg-tab-off"}`} aria-hidden />
               {live ? "Live" : "Connecting…"}
             </div>
           </div>
+          <NotifyButton />
         </div>
       </header>
 
@@ -236,6 +246,41 @@ function Chat() {
           </button>
         </div>
       </form>
+    </div>
+  );
+}
+
+// Bell in the chat header: offers to turn on phone notifications until
+// they're on. Settings has the full on/off switch.
+function NotifyButton() {
+  const [state, setState] = useState<PushState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [tip, setTip] = useState("");
+  useEffect(() => { pushState().then(setState); }, []);
+  if (!state || state === "on" || state === "unsupported") return null;
+
+  async function tap() {
+    if (state === "needs-install") { setTip("On iPhone: tap Share, then Add to Home Screen, and open the app from there."); return; }
+    if (state === "denied") { setTip("Notifications are blocked. Allow them for this site in your phone's settings."); return; }
+    setBusy(true);
+    const out = await enablePush();
+    setBusy(false);
+    if (typeof out === "string") setState(out);
+    else setTip(out.error);
+  }
+
+  return (
+    <div className="relative shrink-0">
+      <button type="button" onClick={tap} disabled={busy}
+        className="inline-flex items-center gap-1.5 h-10 px-3 rounded-full bg-raised2 border border-line3 text-sm active:scale-95">
+        🔔 <span>{busy ? "…" : "Notify me"}</span>
+      </button>
+      {tip && (
+        <button type="button" onClick={() => setTip("")}
+          className="absolute right-0 top-12 w-64 text-left text-xs rounded-lg bg-raised2 border border-line3 p-3 shadow-lg z-10">
+          {tip}
+        </button>
+      )}
     </div>
   );
 }
