@@ -60,7 +60,13 @@ export default function ItinerariesPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Sundays" right={<Link href="/itineraries/new" className="btn btn-primary">+ New Sunday</Link>} />
+      <PageHeader
+        title="Sundays"
+        right={<>
+          <Link href="/itineraries/calendar" className="btn btn-ghost">🗓️ Calendar</Link>
+          <Link href="/itineraries/new" className="btn btn-primary">+ New Sunday</Link>
+        </>}
+      />
 
       {upcoming.length > 0 && (
         <div>
