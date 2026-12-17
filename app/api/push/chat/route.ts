@@ -3,7 +3,8 @@
 // Every new chat message makes the database (v26 trigger) call this route
 // with the message id and a shared secret. We look the message up with the
 // master key and send a push notification to every approved leader who
-// turned notifications on, except whoever sent it.
+// turned notifications on, except whoever sent it. Anyone the message
+// @mentions (v27) gets "<name> mentioned you" instead of just the name.
 //
 // Env (Vercel and .env.local):
 //   PUSH_WEBHOOK_SECRET            must match push_secret in private.app_config
@@ -46,7 +47,7 @@ export async function POST(req: Request) {
   if (!id) return json({ error: "Missing message id." }, 400);
 
   const { data: msg } = await db.from("chat_messages")
-    .select("id, user_id, sender_name, body, is_bot").eq("id", id).maybeSingle();
+    .select("*").eq("id", id).maybeSingle(); // "*": works before and after v27 adds mentions
   if (!msg) return json({ error: "No such message." }, 404);
 
   // Approved leaders only: an archived person's old phone gets nothing.
@@ -58,15 +59,17 @@ export async function POST(req: Request) {
   const targets = ((subs ?? []) as Sub[]).filter((s) => ok.has(s.user_id) && s.user_id !== msg.user_id);
 
   const body = msg.body.length > 180 ? msg.body.slice(0, 177) + "…" : msg.body;
-  const payload = JSON.stringify({
-    title: msg.is_bot ? `🤖 ${msg.sender_name}` : msg.sender_name || "MS School Leading",
+  const title = msg.is_bot ? `🤖 ${msg.sender_name}` : msg.sender_name || "MS School Leading";
+  const mentioned = new Set<string>(Array.isArray(msg.mentions) ? msg.mentions : []);
+  const payloadFor = (userId: string) => JSON.stringify({
+    title: mentioned.has(userId) ? `${msg.sender_name || "Someone"} mentioned you` : title,
     body,
     url: "/chat",
   });
 
   const gone: string[] = [];
   const results = await Promise.allSettled(targets.map((s) =>
-    webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 60 * 60 * 24 })
+    webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payloadFor(s.user_id), { TTL: 60 * 60 * 24 })
       .catch((err: { statusCode?: number }) => {
         // 404/410: that phone turned notifications off or the app was removed.
         if (err?.statusCode === 404 || err?.statusCode === 410) gone.push(s.endpoint);

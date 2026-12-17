@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useMe } from "@/lib/me";
 import HouseMark from "@/components/nav/HouseMark";
 import Avatar from "@/components/Avatar";
 import { enablePush, pushState, type PushState } from "@/lib/push";
+import { fetchUnread, markChatRead, matchPeople, mentionQuery, splitMentions, usePeople, type Person } from "@/lib/chat";
 
 // The one group chat, "MS School Leading". Every approved leader sees it;
 // the database (v22) refuses anyone else. New messages arrive live through
@@ -13,11 +14,15 @@ import { enablePush, pushState, type PushState } from "@/lib/push";
 // reminders, v24; flagged by v26); phones with notifications on get a push
 // for every new message (app/api/push/chat).
 //
+// @mentions (v27): type "@" to pick a leader; the database works out who a
+// message mentions from the "@Name" text. Unread counts are per account
+// (v27): opening the chat marks it read for you only, on every device.
+//
 // Phone-first: the chat fills exactly the part of the screen you can see
 // (it shrinks when the keyboard opens), the newest message sits at the
 // bottom, and the typing box stays pinned just above the keyboard.
 
-type Msg = { id: string; user_id: string | null; sender_name: string; body: string; created_at: string; is_bot?: boolean };
+type Msg = { id: string; user_id: string | null; sender_name: string; body: string; created_at: string; is_bot?: boolean; mentions?: string[] };
 
 const PAGE = 60;
 const GROUP_MS = 5 * 60 * 1000; // messages within 5 minutes from one person share a name/time line
@@ -53,9 +58,46 @@ function Chat() {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [live, setLive] = useState(false);
-  const photos = usePhotos();
+  const people = usePeople();
+  const photos = useMemo(() => Object.fromEntries(people.map((p) => [p.id, p.avatar_path])), [people]);
+  const others = useMemo(() => people.filter((p) => p.id !== profile.id), [people, profile.id]);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+
+  // Where "New messages" starts: when I last read, taken once as the chat opens.
+  const [readFrom, setReadFrom] = useState<string | null | undefined>(undefined);
+  useEffect(() => { fetchUnread().then((u) => setReadFrom(u.lastReadAt)); }, []);
+  // Mark the chat read for my account while I'm looking at it: as it opens,
+  // when new messages arrive, and when I come back to the app.
+  useEffect(() => {
+    if (readFrom === undefined || loading) return;
+    const t = setTimeout(() => { if (document.visibilityState === "visible") markChatRead(); }, 600);
+    return () => clearTimeout(t);
+  }, [msgs.length, readFrom, loading]);
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === "visible") markChatRead(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+
+  // The @ picker: who matches the "@partial name" right before the cursor.
+  const [caret, setCaret] = useState(0);
+  const [pick, setPick] = useState(0);
+  const [closedAt, setClosedAt] = useState<number | null>(null);
+  const mq = mentionQuery(text, caret);
+  const choices = mq && closedAt !== mq.start ? matchPeople(others, mq.query) : [];
+  useEffect(() => { setPick(0); }, [mq?.query]);
+  const trackCaret = () => setCaret(input.current?.selectionStart ?? text.length);
+
+  function choose(p: Person) {
+    if (!mq) return;
+    const insert = `@${p.name} `;
+    const next = text.slice(0, mq.start) + insert + text.slice(caret);
+    const at = mq.start + insert.length;
+    setText(next);
+    setCaret(at);
+    requestAnimationFrame(() => { input.current?.focus(); input.current?.setSelectionRange(at, at); });
+  }
 
   const add = useCallback((incoming: Msg[]) => {
     setMsgs((prev) => {
@@ -144,6 +186,7 @@ function Chat() {
     setSending(false);
     if (error) { setError("Didn't send. Check your connection and try again."); return; }
     setText("");
+    setCaret(0);
     add([data as Msg]);
     input.current?.focus();
   }
@@ -158,6 +201,9 @@ function Chat() {
 
   // Build the rows oldest → newest, then show them in a bottom-up column.
   const rows: React.ReactNode[] = [];
+  const firstNew = readFrom
+    ? msgs.find((m) => m.created_at > readFrom && (m.is_bot || m.user_id !== profile.id))?.id
+    : undefined;
   msgs.forEach((m, i) => {
     const prev = msgs[i - 1];
     const newDay = !prev || new Date(prev.created_at).toDateString() !== new Date(m.created_at).toDateString();
@@ -165,7 +211,14 @@ function Chat() {
       rows.push(
         <div key={"d" + m.id} className="text-center text-xs text-muted py-2">{dayLabel(m.created_at)}</div>
       );
+    if (m.id === firstNew)
+      rows.push(
+        <div key={"n" + m.id} className="flex items-center gap-2 pt-3 text-xs font-semibold text-red-400" role="separator">
+          <span className="h-px flex-1 bg-red-400/40" />New messages<span className="h-px flex-1 bg-red-400/40" />
+        </div>
+      );
     const mine = !m.is_bot && m.user_id === profile.id;
+    const mentionsMe = !mine && (m.mentions ?? []).includes(profile.id);
     const startsGroup = newDay || !prev || prev.user_id !== m.user_id || !!prev.is_bot !== !!m.is_bot ||
       Date.parse(m.created_at) - Date.parse(prev.created_at) > GROUP_MS;
     rows.push(
@@ -195,9 +248,14 @@ function Chat() {
             mine ? "bg-cream text-ink rounded-br-md"
               : m.is_bot ? "bg-raised2 border border-dashed border-line3 text-cream rounded-bl-md"
               : "bg-line2 text-cream rounded-bl-md"
-          }`}
+          } ${mentionsMe ? "ring-2 ring-cream/70" : ""}`}
         >
-          {m.body}
+          {splitMentions(m.body, people).map((part, k) =>
+            !part.person ? part.text
+              : part.person.id === profile.id
+                ? <span key={k} className="rounded px-0.5 font-semibold bg-cream text-ink">{part.text}</span>
+                : <span key={k} className={`font-semibold ${mine ? "underline decoration-1 underline-offset-2" : "text-white"}`}>{part.text}</span>
+          )}
         </div>
         </div>
       </div>
@@ -242,13 +300,38 @@ function Chat() {
       <form onSubmit={send} className="shrink-0 border-t border-line2 bg-ink"
         style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}>
         {error && <p role="alert" className="max-w-3xl mx-auto text-xs text-red-400 px-3 pt-2">{error}</p>}
-        <div className="max-w-3xl mx-auto flex items-end gap-2 px-3 pt-2">
+        <div className="relative max-w-3xl mx-auto flex items-end gap-2 px-3 pt-2">
+          {choices.length > 0 && (
+            <ul id="mention-list" role="listbox" aria-label="Mention someone"
+              className="absolute left-3 right-3 bottom-full mb-2 max-h-64 overflow-y-auto rounded-xl border border-line3 bg-raised2 py-1 shadow-xl">
+              {choices.map((p, i) => (
+                <li key={p.id} id={`mention-${p.id}`} role="option" aria-selected={i === pick}>
+                  {/* onMouseDown keeps the keyboard open on phones */}
+                  <button type="button" tabIndex={-1}
+                    onMouseDown={(e) => e.preventDefault()} onClick={() => choose(p)}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 text-left text-[15px] ${i === pick ? "bg-hover" : ""}`}>
+                    <Avatar name={p.name} path={p.avatar_path} size={28} />
+                    <span className="truncate">{p.name}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           <label htmlFor="chat-input" className="sr-only">Message</label>
           <textarea
             id="chat-input" ref={input} rows={1} value={text} maxLength={2000}
-            enterKeyHint="send" placeholder="Message"
-            onChange={(e) => setText(e.target.value)}
+            enterKeyHint="send" placeholder="Message  ·  @ to mention"
+            role="combobox" aria-expanded={choices.length > 0} aria-controls="mention-list" aria-autocomplete="list"
+            aria-activedescendant={choices[pick] ? `mention-${choices[pick].id}` : undefined}
+            onChange={(e) => { setText(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); setClosedAt(null); }}
+            onSelect={trackCaret} onClick={trackCaret}
             onKeyDown={(e) => {
+              if (choices.length > 0) {
+                if (e.key === "ArrowDown") { e.preventDefault(); setPick((pick + 1) % choices.length); return; }
+                if (e.key === "ArrowUp") { e.preventDefault(); setPick((pick - 1 + choices.length) % choices.length); return; }
+                if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); choose(choices[pick]); return; }
+                if (e.key === "Escape") { e.preventDefault(); setClosedAt(mq!.start); return; }
+              }
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
             }}
             className="resize-none rounded-2xl !min-h-[44px] text-base leading-snug py-2.5"
@@ -295,20 +378,4 @@ function NotifyButton() {
       )}
     </div>
   );
-}
-
-// Everyone's profile photo path (v25), by person, for the faces beside messages.
-// Before v25 runs there's no avatar_path column: everyone shows initials.
-function usePhotos(): Record<string, string | null> {
-  const [photos, setPhotos] = useState<Record<string, string | null>>({});
-  useEffect(() => {
-    const load = () => supabase.from("profiles").select("id, avatar_path").then(({ data }) => {
-      if (data) setPhotos(Object.fromEntries((data as { id: string; avatar_path: string | null }[]).map((p) => [p.id, p.avatar_path])));
-    });
-    load();
-    const onVisible = () => { if (document.visibilityState === "visible") load(); };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, []);
-  return photos;
 }

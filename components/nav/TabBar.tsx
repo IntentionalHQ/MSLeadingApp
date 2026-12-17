@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { chromeFor } from "@/components/nav/routes";
 import { useMe } from "@/lib/me";
+import { useUnread } from "@/lib/chat";
 
 // The four tabs along the bottom. Everything else lives inside one of them;
 // Settings, question banks and Sign out are behind your initials at the top.
@@ -49,7 +50,9 @@ function useTyping(): boolean {
 
 export default function TabBar() {
   const pathname = usePathname() || "/";
-  const { profile } = useMe();
+  const { profile, session } = useMe();
+  // Unread chat messages for THIS account (v27), shown on the Chat tab.
+  const unread = useUnread(!!session && profile.status === "approved");
   const typing = useTyping();
   const ref = useRef<HTMLElement>(null);
 
@@ -78,9 +81,18 @@ export default function TabBar() {
           const active = t.match(pathname);
           return (
             <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined}
+              aria-label={t.href === "/chat" && unread.unread > 0 ? `Chat, ${unread.unread} unread${unread.mentions ? `, ${unread.mentions} mention you` : ""}` : undefined}
               className={"flex flex-col items-center justify-center gap-1 min-h-[52px] rounded-2xl text-xs active:scale-95 transition-transform " +
                 (active ? "text-cream font-semibold" : "text-tab-off font-medium hover:text-cream")}>
-              {icon(t.draw, active)}
+              <span className="relative">
+                {icon(t.draw, active)}
+                {t.href === "/chat" && !active && unread.unread > 0 && (
+                  <span className={"absolute -top-1.5 left-3.5 min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-bold leading-[18px] text-center " +
+                    (unread.mentions > 0 ? "bg-red-500 text-white" : "bg-cream text-ink")}>
+                    {unread.unread > 99 ? "99+" : unread.unread}
+                  </span>
+                )}
+              </span>
               {t.label}
             </Link>
           );
