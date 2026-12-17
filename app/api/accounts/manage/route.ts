@@ -18,12 +18,14 @@ const FOREVER = "876000h"; // 100 years: Supabase's way of saying "banned until 
 export async function POST(req: Request) {
   let db;
   try { db = adminClient(); } catch (e) {
-    if (e instanceof SetupError) return json({ error: e.message }, 503);
+    if (e instanceof SetupError) return json({ error: "Not found" }, 404); // fail closed: no key, no admin actions
     throw e;
   }
 
   const me = await caller(req, db);
-  if (!me || me.role !== "admin" || me.status !== "approved") return json({ error: "Admins only." }, 403);
+  // Same rule as Scurry It Up: anyone who isn't a verified admin gets "Not found",
+  // so the route doesn't even admit it exists. Unverifiable = not an admin.
+  if (!me || me.role !== "admin" || me.status !== "approved") return json({ error: "Not found" }, 404);
 
   let body: { action?: string; userId?: string };
   try { body = await req.json(); } catch { return json({ error: "Bad request." }, 400); }

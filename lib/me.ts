@@ -3,7 +3,7 @@ import { createContext, useContext } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 
-export type Role = "admin" | "leader";
+export type Role = "user" | "admin";
 export type Status = "pending" | "approved" | "archived";
 
 export type Profile = {

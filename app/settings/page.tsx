@@ -46,7 +46,7 @@ function MyAccount() {
       </form>
       <dl className="text-sm grid grid-cols-[auto,1fr] gap-x-4 gap-y-1">
         <dt className="text-[#9fb0d3]">Email</dt><dd className="truncate">{profile.email}</dd>
-        <dt className="text-[#9fb0d3]">Role</dt><dd>{profile.role === "admin" ? "Admin" : "Leader"}</dd>
+        <dt className="text-[#9fb0d3]">Role</dt><dd>{profile.role === "admin" ? "Admin" : "User"}</dd>
       </dl>
       <div className="flex flex-wrap gap-2 pt-1">
         <Link href="/admin" className="btn btn-ghost">❓ Question banks</Link>

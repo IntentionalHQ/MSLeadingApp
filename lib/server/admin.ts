@@ -18,7 +18,7 @@ export type Profile = {
   id: string;
   email: string;
   full_name: string;
-  role: "admin" | "leader";
+  role: "user" | "admin";
   status: "pending" | "approved" | "archived";
 };
 

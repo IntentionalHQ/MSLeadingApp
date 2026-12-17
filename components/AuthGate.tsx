@@ -76,7 +76,7 @@ function cachedProfile(userId: string): Profile | null {
 
 function legacyProfile(s: Session): Profile {
   return {
-    id: s.user.id, email: s.user.email ?? "", full_name: "", role: "leader", status: "approved",
+    id: s.user.id, email: s.user.email ?? "", full_name: "", role: "user", status: "approved",
     requested_at: s.user.created_at, approved_at: null, archived_at: null,
   };
 }

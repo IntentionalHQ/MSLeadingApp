@@ -4,7 +4,7 @@
 -- site (no login yet) keeps working exactly as before.
 --
 --   profiles       one row per signed-in person: name, role, status
---                  role   = 'admin' | 'leader'
+--                  role   = 'user' | 'admin'   (same idea as Scurry It Up)
 --                  status = 'pending' (asked, not yet let in)
 --                         | 'approved' (can use the app)
 --                         | 'archived' (switched off, can be restored)
@@ -27,7 +27,7 @@ create table if not exists profiles (
   id           uuid primary key references auth.users(id) on delete cascade,
   email        text not null,
   full_name    text not null default '',
-  role         text not null default 'leader' check (role in ('admin', 'leader')),
+  role         text not null default 'user' check (role in ('user', 'admin')),
   status       text not null default 'pending' check (status in ('pending', 'approved', 'archived')),
   requested_at timestamptz not null default now(),
   approved_at  timestamptz,
@@ -78,7 +78,7 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
 
--- Everyone already in Supabase today is a leader Kennen added on purpose:
+-- Everyone already in Supabase today was added by Kennen on purpose:
 -- bring them in as approved so nobody is locked out.
 insert into profiles (id, email, full_name, status, approved_at)
 select u.id, lower(coalesce(u.email, '')), coalesce(u.raw_user_meta_data->>'full_name', ''), 'approved', now()
