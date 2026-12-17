@@ -2,7 +2,9 @@ name: Supabase Keep-Alive
 
 # Free-tier Supabase projects are paused after 7 consecutive days with zero
 # requests. This job makes one tiny read every 3 days so the inactivity timer
-# never runs out, regardless of how much the app is actually used.
+# never runs out, regardless of how much the app is actually used. It calls
+# a database function rather than reading a table, because the tables only
+# answer signed-in leaders (see supabase/v23_lock_old_tables.sql).
 #
 # GitHub also switches off scheduled jobs in a public repo after 60 days with
 # no new commits. The last step re-enables this workflow on every run, which
@@ -34,12 +36,16 @@ jobs:
             exit 1
           fi
 
-          # Read a single row from `teams` via PostgREST. `limit=1` keeps it cheap.
+          # Ask the database one tiny question. Since v23 the tables refuse
+          # anyone not signed in, so this calls is_approved() instead of
+          # reading a table: it runs a real query (which is what resets the
+          # inactivity timer) and simply answers false for the anon key.
           status=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 \
-            "${SUPABASE_URL}/rest/v1/teams?select=id&limit=1" \
+            -X POST "${SUPABASE_URL}/rest/v1/rpc/is_approved" \
             -H "apikey: ${SUPABASE_ANON_KEY}" \
             -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
-            -H "Prefer: count=none")
+            -H "Content-Type: application/json" \
+            -d "{}")
 
           echo "HTTP $status"
 

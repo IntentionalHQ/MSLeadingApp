@@ -1,6 +1,6 @@
--- NOT A MIGRATION YET. DO NOT RUN until sign-in is live on `main`
--- (ms-leading-app.vercel.app). Running it earlier breaks the live site,
--- which still reads and writes with no login.
+-- v23: lock the older tables to signed-in, approved people.
+-- Run only once sign-in is live on `main` (ms-leading-app.vercel.app):
+-- before that, the live site reads and writes with no login and would break.
 --
 -- What it does: every older table (Sundays, teams, cards, games, question
 -- banks...) is currently open to anyone holding the public "anon" key. This
@@ -16,7 +16,10 @@
 -- ones below, never the old "for all to anon ... using (true)" pattern.
 --
 -- Needs v22_accounts_chat.sql (it defines is_approved()). Safe to re-run.
--- When it's time, rename it to the next vNN_ number and run it.
+--
+-- The keep-alive job (.github/workflows/supabase-keepalive.yml) can no longer
+-- read a table without a login, so it calls is_approved() instead: anyone may
+-- call it, it answers false, and it still wakes the database.
 
 -- Signed up at all: approved, or requested and waiting (view-only).
 create or replace function public.is_signed_up() returns boolean
