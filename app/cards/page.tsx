@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import type { CueDeck } from "@/lib/types";
 import PageHeader from "@/components/PageHeader";
+import SundaysTabs from "@/components/nav/SundaysTabs";
 import { TRASH_DAYS, daysLeft, purgeOld, restoreRow } from "@/lib/trash";
 
 // Cards tab: every cue card deck. A deck stands on its own here; a Sunday's
@@ -48,17 +49,20 @@ export default function CardsPage() {
 
   return (
     <div className="space-y-4">
+      <div>
+      <SundaysTabs />
       <PageHeader
         title="Cue Cards"
         subtitle="Decks of stage-ready speaking cards. Link one from a Cue Cards section in any Sunday."
         right={<button type="button" className="btn btn-primary" onClick={create} disabled={busy}>{busy ? "Creating…" : "+ New deck"}</button>}
       />
+      </div>
 
       {loading ? (
-        <p className="text-sm text-[#9fb0d3]">Loading…</p>
+        <p className="text-sm text-muted">Loading…</p>
       ) : decks.length === 0 ? (
         <div className="card p-4 space-y-2">
-          <p className="text-sm text-[#9fb0d3]">No decks yet. Make one, add cards, then present it from your phone.</p>
+          <p className="text-sm text-muted">No decks yet. Make one, add cards, then present it from your phone.</p>
           <button type="button" className="btn btn-primary w-full" onClick={create} disabled={busy}>🃏 Make your first deck</button>
         </div>
       ) : (
@@ -69,7 +73,7 @@ export default function CardsPage() {
               <li key={d.id} className="card p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                 <div className="min-w-0">
                   <div className="font-semibold truncate">{d.title}</div>
-                  <div className="text-xs text-[#9fb0d3] truncate">
+                  <div className="text-xs text-muted truncate">
                     {d.passage ? `${d.passage} · ` : ""}{cardCount(d.id)}{d.subtitle ? ` · ${d.subtitle}` : ""}
                   </div>
                 </div>
@@ -86,13 +90,13 @@ export default function CardsPage() {
       {trashed.length > 0 && (
         <div>
           <h2 className="mt-6 mb-1">Recently deleted</h2>
-          <p className="text-xs text-[#9fb0d3] mb-2">Kept for {TRASH_DAYS} days, then removed for good.</p>
+          <p className="text-xs text-muted mb-2">Kept for {TRASH_DAYS} days, then removed for good.</p>
           <ul className="space-y-2">
             {trashed.map((d) => (
               <li key={d.id} className="card p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 opacity-80">
                 <div className="min-w-0">
                   <div className="font-semibold truncate">{d.title}</div>
-                  <div className="text-xs text-[#9fb0d3] truncate">
+                  <div className="text-xs text-muted truncate">
                     {d.passage ? `${d.passage} · ` : ""}{cardCount(d.id)} · {daysLeft(d.deleted_at!)} day{daysLeft(d.deleted_at!) === 1 ? "" : "s"} left
                   </div>
                 </div>

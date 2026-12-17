@@ -68,16 +68,16 @@ export default function QuestionsAdminPage() {
         <input placeholder="Search…" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
 
-      <div className="text-sm text-[#9fb0d3]">{items.length} shown</div>
+      <div className="text-sm text-muted">{items.length} shown</div>
       <ul className="space-y-2">
         {items.map((q) => (
           <li key={q.id} className={"card p-3 " + (q.active ? "" : "opacity-50")}>
             <div className="flex justify-between items-start gap-2">
               <div>
-                <div className="text-xs text-[#9fb0d3]">{DIFF_LABEL[q.difficulty]} · {q.format}</div>
+                <div className="text-xs text-muted">{DIFF_LABEL[q.difficulty]} · {q.format}</div>
                 <div className="font-semibold">{q.text}</div>
                 <div className="text-sm text-green-400 mt-1">Answer: {q.correct_answer}</div>
-                {q.choices && <div className="text-xs text-[#9fb0d3] mt-1">{q.choices.join(" · ")}</div>}
+                {q.choices && <div className="text-xs text-muted mt-1">{q.choices.join(" · ")}</div>}
               </div>
               <div className="flex flex-col gap-1">
                 <button onClick={() => setEditing(q)} className="btn btn-ghost">Edit</button>

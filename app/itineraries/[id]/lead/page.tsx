@@ -116,9 +116,9 @@ export default function LeaderModePage() {
   const targetSecs = (current?.duration_minutes ?? 0) * 60;
   const remaining = targetSecs - sectionElapsed;
   const timerClass =
-    targetSecs === 0 ? "text-[#9fb0d3]" :
+    targetSecs === 0 ? "text-muted" :
     remaining < 0 ? "text-red-400" :
-    remaining <= 60 ? "text-amber-400" : "text-[#e6ecf5]";
+    remaining <= 60 ? "text-amber-400" : "text-cream";
 
   const curRow = currentIdx >= 0 ? timeline[currentIdx] : null;
   const nowMinutes = new Date(now).getHours() * 60 + new Date(now).getMinutes();
@@ -132,8 +132,8 @@ export default function LeaderModePage() {
         backHref={`/itineraries/${id}/edit`}
         backLabel="Outline"
       />
-      <div className="w-full bg-[#1f2a44] rounded-full h-2 overflow-hidden">
-        <div className="bg-blue-500 h-2" style={{ width: `${totalSecs ? (doneSecs / totalSecs) * 100 : 0}%` }} />
+      <div className="w-full bg-line2 rounded-full h-2 overflow-hidden">
+        <div className="bg-cream h-2" style={{ width: `${totalSecs ? (doneSecs / totalSecs) * 100 : 0}%` }} />
       </div>
 
       {done ? (
@@ -155,54 +155,54 @@ export default function LeaderModePage() {
         </div>
       ) : current && (
         <div className="card p-4">
-          <div className="text-xs uppercase text-[#9fb0d3]">{SECTION_LABEL[current.section_type]}</div>
+          <div className="text-xs uppercase text-muted">{SECTION_LABEL[current.section_type]}</div>
           <div className="text-3xl font-bold mt-1">{current.title}</div>
           <div className="mt-2 flex items-baseline gap-3">
             <div className={`text-4xl font-mono font-bold tabular-nums ${timerClass}`}>
               {targetSecs === 0 ? fmt(sectionElapsed) : `${remaining < 0 ? "-" : ""}${fmt(Math.abs(remaining))}`}
             </div>
-            <div className="text-xs text-[#9fb0d3]">
+            <div className="text-xs text-muted">
               {targetSecs === 0 ? "no target" : remaining < 0 ? "over" : "left"} · plan {current.duration_minutes ?? 0} min
             </div>
           </div>
           {curRow && curRow.startMin != null && (
-            <div className="text-xs text-[#9fb0d3] mt-1">
+            <div className="text-xs text-muted mt-1">
               Planned {formatClock(curRow.startMin)} – {formatClock(curRow.endMin!)}
               {runningLate && <span className="text-amber-400"> · running late</span>}
             </div>
           )}
 
           {current.section_type === "memory_verse" && it.memory_verse && (
-            <div className="mt-3 p-3 rounded bg-[#0b1220] border border-yellow-600">
+            <div className="mt-3 p-3 rounded bg-ink border border-yellow-600">
               <div className="text-xs text-yellow-500">This week's verse</div>
               <div className="italic text-lg mt-1 whitespace-pre-line">{it.memory_verse}</div>
             </div>
           )}
           {current.section_type === "bible_reading" && it.bible_passage && (
-            <div className="mt-3 p-3 rounded bg-[#0b1220] border border-blue-600">
-              <div className="text-xs text-blue-400">Read together</div>
+            <div className="mt-3 p-3 rounded bg-ink border border-cream">
+              <div className="text-xs text-cream">Read together</div>
               <div className="text-lg font-semibold mt-1">{it.bible_passage}</div>
-              {it.lesson_title && <div className="text-sm text-[#9fb0d3] mt-1">Lesson: {it.lesson_title}</div>}
+              {it.lesson_title && <div className="text-sm text-muted mt-1">Lesson: {it.lesson_title}</div>}
             </div>
           )}
 
-          {current.instructions && <div className="mt-3"><div className="text-xs text-[#9fb0d3]">Instructions</div><div className="whitespace-pre-line">{current.instructions}</div></div>}
+          {current.instructions && <div className="mt-3"><div className="text-xs text-muted">Instructions</div><div className="whitespace-pre-line">{current.instructions}</div></div>}
 
           {/* Devotional: the glance-down notes are the main thing on screen */}
           {current.section_type === "devotional" && current.notes && (
-            <div className="mt-3 p-3 rounded bg-[#0b1220] border border-amber-600">
+            <div className="mt-3 p-3 rounded bg-ink border border-amber-600">
               <div className="text-xs text-amber-400">Glance notes</div>
               <div className="whitespace-pre-line mt-1 text-lg leading-relaxed">{current.notes}</div>
             </div>
           )}
 
           {/* Script — with inline quick edit */}
-          <div className="mt-3 p-3 rounded bg-[#0b1220] border border-[#1f2a44]">
+          <div className="mt-3 p-3 rounded bg-ink border border-line2">
             <div className="flex items-center justify-between">
-              <div className="text-xs text-[#9fb0d3]">Say</div>
+              <div className="text-xs text-muted">Say</div>
               {editingField === "script"
                 ? <SaveIndicator state={saveState} />
-                : <button className="text-xs text-[#9fb0d3] underline" onClick={() => setEditingField("script")}>Edit</button>}
+                : <button className="text-xs text-muted underline" onClick={() => setEditingField("script")}>Edit</button>}
             </div>
             {editingField === "script" ? (
               <div className="mt-1 space-y-2">
@@ -210,17 +210,17 @@ export default function LeaderModePage() {
                 <button className="btn btn-ghost" onClick={() => setEditingField(null)}>Done</button>
               </div>
             ) : (
-              <div className="italic whitespace-pre-line mt-1">{current.script || <span className="text-[#9fb0d3] not-italic">— tap Edit to add a script —</span>}</div>
+              <div className="italic whitespace-pre-line mt-1">{current.script || <span className="text-muted not-italic">— tap Edit to add a script —</span>}</div>
             )}
           </div>
 
           {/* Discussion — with inline quick edit */}
           <div className="mt-3">
             <div className="flex items-center justify-between">
-              <div className="text-xs text-[#9fb0d3]">Discussion</div>
+              <div className="text-xs text-muted">Discussion</div>
               {editingField === "discussion_questions"
                 ? <SaveIndicator state={saveState} />
-                : <button className="text-xs text-[#9fb0d3] underline" onClick={() => setEditingField("discussion_questions")}>Edit</button>}
+                : <button className="text-xs text-muted underline" onClick={() => setEditingField("discussion_questions")}>Edit</button>}
             </div>
             {editingField === "discussion_questions" ? (
               <div className="mt-1 space-y-2">
@@ -228,13 +228,13 @@ export default function LeaderModePage() {
                 <button className="btn btn-ghost" onClick={() => setEditingField(null)}>Done</button>
               </div>
             ) : (
-              <div className="whitespace-pre-line mt-1">{current.discussion_questions || <span className="text-[#9fb0d3]">— tap Edit to add questions —</span>}</div>
+              <div className="whitespace-pre-line mt-1">{current.discussion_questions || <span className="text-muted">— tap Edit to add questions —</span>}</div>
             )}
           </div>
 
           {/* Notes: save on blur */}
           <div className="mt-3">
-            <div className="text-xs text-[#9fb0d3]">Notes (optional — visible here while leading)</div>
+            <div className="text-xs text-muted">Notes (optional — visible here while leading)</div>
             <AutoTextarea
               key={current.id}
               rows={2}
@@ -292,7 +292,7 @@ export default function LeaderModePage() {
             {timeline.slice(currentIdx + 1).map(({ section, startMin }) => (
               <li key={section.id} className="flex justify-between gap-2">
                 <span className="truncate">{section.title}</span>
-                <span className="text-[#9fb0d3] font-mono tabular-nums shrink-0">
+                <span className="text-muted font-mono tabular-nums shrink-0">
                   {startMin != null && <span>{formatClock(startMin)} · </span>}{section.duration_minutes ?? 0} min
                 </span>
               </li>
@@ -302,7 +302,7 @@ export default function LeaderModePage() {
       )}
 
       {!done && !showGate && (
-        <div className="fixed bottom-0 inset-x-0 z-40 p-3 bg-[#0b1220]/95 backdrop-blur border-t border-[#1f2a44]">
+        <div className="fixed bottom-0 inset-x-0 z-40 p-3 bg-ink/95 backdrop-blur border-t border-line2">
           <div className="max-w-3xl mx-auto grid grid-cols-3 gap-2">
             <button onClick={previous} disabled={doneSecs === 0} className="btn btn-ghost btn-lg">← Prev</button>
             <button onClick={advance} className="btn btn-primary btn-lg col-span-2">Next Section →</button>

@@ -15,7 +15,7 @@ function CrossArt({ wrong }: { wrong: number }) {
   return (
     <svg viewBox="0 0 160 200" className="w-40 h-52 mx-auto">
       {/* ground */}
-      {show(1) && <line x1="20" y1="185" x2="140" y2="185" stroke="#9fb0d3" strokeWidth="3" />}
+      {show(1) && <line x1="20" y1="185" x2="140" y2="185" stroke="#A8A59C" strokeWidth="3" />}
       {/* base of cross */}
       {show(2) && <rect x="70" y="140" width="20" height="45" fill="#8b5a2b" />}
       {/* vertical beam */}
@@ -128,7 +128,7 @@ export default function HangmanGame({ itineraryId, backHref, backLabel = "← Al
     return (
       <div className="card p-4">
         <h1>✝️ Bible Hangman</h1>
-        <p className="mt-2 text-[#9fb0d3]">Need two teams to play. Set them up in Teams.</p>
+        <p className="mt-2 text-muted">Need two teams to play. Set them up in Teams.</p>
         <Link href="/teams" className="btn btn-primary mt-3">Go to Teams</Link>
       </div>
     );
@@ -143,8 +143,8 @@ export default function HangmanGame({ itineraryId, backHref, backLabel = "← Al
 
       <div className="grid grid-cols-2 gap-2">
         {[teamA, teamB].map((t, i) => (
-          <div key={t.id} className={"card p-3 text-center " + (turn === i && !gameOver ? "border-blue-500" : "")}>
-            <div className="text-xs text-[#9fb0d3]">{turn === i && !gameOver ? "Guessing now" : ""}</div>
+          <div key={t.id} className={"card p-3 text-center " + (turn === i && !gameOver ? "border-cream" : "")}>
+            <div className="text-xs text-muted">{turn === i && !gameOver ? "Guessing now" : ""}</div>
             <div className="font-bold">{t.icon} {t.name}</div>
             <div className="text-3xl font-bold mt-1">{scores[i]}</div>
           </div>
@@ -162,16 +162,16 @@ export default function HangmanGame({ itineraryId, backHref, backLabel = "← Al
       ) : !current ? (
         <div className="card p-6 text-center space-y-3">
           <div className="text-lg"><b>{currentTeam?.name}</b>'s turn</div>
-          <div className="text-sm text-[#9fb0d3]">Solve within {MAX_WRONG} wrong letters. First to {WIN_TARGET} wins.</div>
+          <div className="text-sm text-muted">Solve within {MAX_WRONG} wrong letters. First to {WIN_TARGET} wins.</div>
           <button onClick={drawPrompt} className="btn btn-primary btn-lg">Draw a Word</button>
         </div>
       ) : (
         <div className="card p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <div className="text-xs uppercase text-[#9fb0d3]">
+            <div className="text-xs uppercase text-muted">
               {current.category} · {current.difficulty}{current.testament ? ` · ${current.testament}` : ""}
             </div>
-            <div className="text-sm text-[#9fb0d3]">Wrong: {wrong} / {MAX_WRONG}</div>
+            <div className="text-sm text-muted">Wrong: {wrong} / {MAX_WRONG}</div>
           </div>
 
           <CrossArt wrong={wrong} />
@@ -183,7 +183,7 @@ export default function HangmanGame({ itineraryId, backHref, backLabel = "← Al
               if (!/[A-Z]/.test(up)) return <span key={idx} className="mx-1">{ch}</span>;
               const shown = guessed.includes(up) || roundDone;
               return (
-                <span key={idx} className="inline-block mx-0.5 border-b-2 border-[#9fb0d3] px-2">
+                <span key={idx} className="inline-block mx-0.5 border-b-2 border-muted px-2">
                   {shown ? up : " "}
                 </span>
               );
@@ -196,7 +196,7 @@ export default function HangmanGame({ itineraryId, backHref, backLabel = "← Al
               <button onClick={() => setShowHint(true)} className="btn btn-ghost text-sm">Show hint</button>
             )}
             {showHint && current.hint && (
-              <div className="text-sm text-[#9fb0d3] italic">Hint: {current.hint}</div>
+              <div className="text-sm text-muted italic">Hint: {current.hint}</div>
             )}
           </div>
 
@@ -215,7 +215,7 @@ export default function HangmanGame({ itineraryId, backHref, backLabel = "← Al
                       "py-3 rounded text-sm font-bold " +
                       (isGuessed
                         ? isCorrect ? "bg-green-700 text-white" : "bg-red-800 text-white opacity-60"
-                        : "bg-[#1f2a44] hover:bg-[#2a3654] text-white")
+                        : "bg-line2 hover:bg-line3 text-white")
                     }
                   >
                     {L}
@@ -241,7 +241,7 @@ export default function HangmanGame({ itineraryId, backHref, backLabel = "← Al
         </div>
       )}
 
-      <div className="text-xs text-[#9fb0d3] text-center">
+      <div className="text-xs text-muted text-center">
         {used.length} of {pool.length} prompts used
       </div>
     </div>

@@ -31,12 +31,12 @@ export default function PlansPage() {
       <Link href={`/plans/${it.id}`} className="card p-3 flex items-center justify-between gap-3 active:scale-[.99] transition-transform">
         <div className="min-w-0">
           <div className="font-semibold truncate flex items-center gap-2"><span className="truncate">{it.title}</span><StatusTag status={it.status} /></div>
-          <div className="text-xs text-[#9fb0d3] truncate">
+          <div className="text-xs text-muted truncate">
             {it.lesson_title ?? "—"} · {it.scheduled_date ?? "No date"}
-            {parseClock(it.start_time) !== null && <span className="text-blue-300"> · {formatClock(parseClock(it.start_time)!)}</span>}
+            {parseClock(it.start_time) !== null && <span className="text-cream"> · {formatClock(parseClock(it.start_time)!)}</span>}
           </div>
         </div>
-        <span className="text-[#9fb0d3]" aria-hidden>›</span>
+        <span className="text-muted" aria-hidden>›</span>
       </Link>
     </li>
   );
@@ -45,7 +45,7 @@ export default function PlansPage() {
     <div className="space-y-4">
       <PageHeader title="Plans" subtitle="Every Sunday's plan, read-only." />
       {!items ? (
-        <p className="text-sm text-[#9fb0d3]">Loading…</p>
+        <p className="text-sm text-muted">Loading…</p>
       ) : (
         <>
           {upcoming.length > 0 && (
@@ -54,7 +54,7 @@ export default function PlansPage() {
           {past.length > 0 && (
             <div><h2 className="mb-2">Past</h2><ul className="space-y-2">{past.map(row)}</ul></div>
           )}
-          {items.length === 0 && <p className="text-sm text-[#9fb0d3]">No Sundays planned yet.</p>}
+          {items.length === 0 && <p className="text-sm text-muted">No Sundays planned yet.</p>}
         </>
       )}
     </div>

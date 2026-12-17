@@ -196,7 +196,7 @@ export default function CardPresenter({
     : { height: "100dvh", "--card-h": "100dvh" }) as unknown as React.CSSProperties;
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0b1220] text-[#e6ecf5]" style={rootStyle}>
+    <div className="fixed inset-0 z-50 bg-ink text-cream" style={rootStyle}>
       <div
         ref={scroller}
         className={"h-full w-full overflow-y-auto overscroll-y-contain " + (outline ? "" : "snap-y snap-mandatory")}
@@ -205,16 +205,16 @@ export default function CardPresenter({
         {n === 0 && (
           <section className="flex flex-col items-center justify-center px-6 text-center" style={{ height: "var(--card-h)" }}>
             <div className="text-xl font-bold">This deck has no cards yet.</div>
-            <div className="mt-2 text-sm text-[#9fb0d3]">Add cards on the Cards tab, then present.</div>
+            <div className="mt-2 text-sm text-muted">Add cards on the Cards tab, then present.</div>
           </section>
         )}
 
         {outline && n > 0 && (
-          <header className="mx-auto w-full max-w-2xl px-5 pt-16 pb-4 border-b border-[#1f2a44]">
-            <div className="text-xs font-semibold uppercase tracking-widest text-[#9fb0d3]">Outline · {n} card{n === 1 ? "" : "s"}</div>
+          <header className="mx-auto w-full max-w-2xl px-5 pt-16 pb-4 border-b border-line2">
+            <div className="text-xs font-semibold uppercase tracking-widest text-muted">Outline · {n} card{n === 1 ? "" : "s"}</div>
             <h1 className="mt-1 text-2xl font-bold leading-tight">{deck.title}</h1>
             {(deck.passage || deck.subtitle) && (
-              <div className="mt-1 text-sm text-[#9fb0d3]">{[deck.passage, deck.subtitle].filter(Boolean).join(" · ")}</div>
+              <div className="mt-1 text-sm text-muted">{[deck.passage, deck.subtitle].filter(Boolean).join(" · ")}</div>
             )}
           </header>
         )}
@@ -228,7 +228,7 @@ export default function CardPresenter({
               data-idx={i}
               className={
                 "flex flex-col mx-auto w-full max-w-2xl px-5 " +
-                (outline ? "py-6 border-b border-[#1f2a44] last:border-b-0" : "snap-start snap-always pt-16 pb-8")
+                (outline ? "py-6 border-b border-line2 last:border-b-0" : "snap-start snap-always pt-16 pb-8")
               }
               style={outline
                 ? (colorSolid(c.color) ? { borderLeft: `4px solid ${colorSolid(c.color)}`, paddingLeft: "1rem" } : undefined)
@@ -244,8 +244,8 @@ export default function CardPresenter({
               {!outline && colorSolid(c.color) && (
                 <div className="mb-2 h-1 w-12 rounded-full" style={{ background: colorSolid(c.color)! }} aria-hidden />
               )}
-              <div className="text-xs font-semibold uppercase tracking-widest text-[#9fb0d3]">
-                {outline && <span className="mr-2 text-[#e6ecf5]">{i + 1}/{n}</span>}
+              <div className="text-xs font-semibold uppercase tracking-widest text-muted">
+                {outline && <span className="mr-2 text-cream">{i + 1}/{n}</span>}
                 {c.scripture_ref || deck.passage}
               </div>
               <h2 className="mt-1 font-bold leading-tight" style={{ fontSize: outline ? "22px" : "clamp(22px, 6vw, 34px)" }}>{c.title || "Untitled card"}</h2>
@@ -263,22 +263,22 @@ export default function CardPresenter({
                   blue = last point (the last thing to say on this card), purple = transition (walk into the next card),
                   green = up next (where you're walking to; read live from the deck order). */}
               {c.key_line && (
-                <div className="mt-3 border-l-4 border-blue-500 pl-3">
-                  <div className="text-[10px] font-semibold uppercase tracking-widest text-blue-400">Last point</div>
+                <div className="mt-3 border-l-4 border-cream pl-3">
+                  <div className="text-[10px] font-semibold uppercase tracking-widest text-cream">Last point</div>
                   <div className="italic leading-snug" style={{ fontSize: outline ? "17px" : "clamp(17px, 4.6vw, 23px)" }}>&ldquo;{c.key_line}&rdquo;</div>
                 </div>
               )}
               {c.transition && (
-                <div className="mt-3 border-l-4 border-purple-500 pl-3">
-                  <div className="text-[10px] font-semibold uppercase tracking-widest text-purple-400">{last ? "Close" : "Transition"}</div>
-                  <div className="leading-snug text-[#e6ecf5]" style={{ fontSize: outline ? "16px" : "clamp(16px, 4.3vw, 20px)" }}>{c.transition}</div>
+                <div className="mt-3 border-l-4 border-muted pl-3">
+                  <div className="text-[10px] font-semibold uppercase tracking-widest text-muted">{last ? "Close" : "Transition"}</div>
+                  <div className="leading-snug text-cream" style={{ fontSize: outline ? "16px" : "clamp(16px, 4.3vw, 20px)" }}>{c.transition}</div>
                 </div>
               )}
               {!outline && (
                 <div className="mt-3 border-l-4 border-green-500 pl-3">
                   <div className="text-[10px] font-semibold uppercase tracking-widest text-green-400">{next ? "Up next" : "End"}</div>
                   {next && (
-                    <div className="font-semibold leading-snug text-[#e6ecf5]" style={{ fontSize: "clamp(15px, 4vw, 19px)" }}>{next.title || "Untitled card"}</div>
+                    <div className="font-semibold leading-snug text-cream" style={{ fontSize: "clamp(15px, 4vw, 19px)" }}>{next.title || "Untitled card"}</div>
                   )}
                 </div>
               )}
@@ -294,17 +294,17 @@ export default function CardPresenter({
         <button
           type="button"
           onClick={() => setMapOpen(true)}
-          className="pointer-events-auto flex h-1 w-full gap-px bg-[#0b1220]"
+          className="pointer-events-auto flex h-1 w-full gap-px bg-ink"
           style={{ boxSizing: "content-box", paddingBottom: 14, marginBottom: -14 }} // a finger-sized hit area below the 4px bar
           aria-label="Show the deck outline"
           title="Outline of the whole deck"
         >
           {cards.map((c, i) => {
-            const tint = colorSolid(c.color) ?? "#3b82f6";
+            const tint = colorSolid(c.color) ?? "#F6F4EE";
             const state = outline ? "off" : i < idx ? "done" : i === idx ? "now" : "off";
             return (
               <div key={c.id} className="flex-1" style={{
-                background: state === "off" ? "#1f2a44" : tint,
+                background: state === "off" ? "#262623" : tint,
                 opacity: state === "done" ? 0.55 : 1,
                 boxShadow: state === "now" ? `0 0 6px ${tint}` : undefined,
               }} />
@@ -324,7 +324,7 @@ export default function CardPresenter({
               {outline ? "🃏 Cards" : "☰ Outline"}
             </button>
           </div>
-          <button type="button" onClick={() => setMapOpen(true)} className="pointer-events-auto font-mono tabular-nums text-[#9fb0d3] truncate" title="Outline of the whole deck">
+          <button type="button" onClick={() => setMapOpen(true)} className="pointer-events-auto font-mono tabular-nums text-muted truncate" title="Outline of the whole deck">
             {rehearse && <span className="mr-1.5 rounded bg-amber-900/50 px-1 text-[10px] font-semibold uppercase tracking-widest text-amber-300">Dry run</span>}
             {n ? (outline ? "Outline" : `Card ${idx + 1} of ${n}`) : ""}
           </button>
@@ -337,10 +337,10 @@ export default function CardPresenter({
           const label = (c: CueCard) => names[c.color] || CUE_COLORS.find((x) => x.id === c.color)?.label || "";
           const nextGroup = cards.slice(idx + 1).find((c) => c.color !== cur.color);
           return (
-            <div className="mx-auto flex max-w-2xl items-center gap-2 px-3 pt-1 text-xs text-[#9fb0d3]">
+            <div className="mx-auto flex max-w-2xl items-center gap-2 px-3 pt-1 text-xs text-muted">
               <span className="inline-flex min-w-0 items-center gap-1.5">
                 <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colorSolid(cur.color)! }} aria-hidden />
-                <span className="truncate font-semibold text-[#e6ecf5]">{label(cur)}</span>
+                <span className="truncate font-semibold text-cream">{label(cur)}</span>
               </span>
               <span aria-hidden>→</span>
               {nextGroup ? (
@@ -361,11 +361,11 @@ export default function CardPresenter({
       {mapOpen && (
         <div className="absolute inset-0 z-[55] flex items-end bg-black/70 sm:items-center sm:justify-center" onClick={() => setMapOpen(false)}>
           <div
-            className="w-full max-h-[80%] overflow-y-auto overscroll-y-contain rounded-t-2xl border border-[#1f2a44] bg-[#121a2b] p-3 pb-6 shadow-2xl sm:max-w-md sm:rounded-2xl"
+            className="w-full max-h-[80%] overflow-y-auto overscroll-y-contain rounded-t-2xl border border-line2 bg-raised p-3 pb-6 shadow-2xl sm:max-w-md sm:rounded-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-2 flex items-center justify-between">
-              <div className="text-xs font-semibold uppercase tracking-widest text-[#9fb0d3]">{deck.title}</div>
+              <div className="text-xs font-semibold uppercase tracking-widest text-muted">{deck.title}</div>
               <button type="button" className="btn btn-ghost !min-h-0 !px-2.5 !py-1 text-xs" onClick={() => setMapOpen(false)}>Close</button>
             </div>
             <ol className="space-y-0.5">
@@ -377,7 +377,7 @@ export default function CardPresenter({
                 return (
                   <li key={c.id}>
                     {startsSection && (
-                      <div className={"flex items-center gap-1.5 px-2 pb-0.5 text-[10px] font-semibold uppercase tracking-widest text-[#9fb0d3] " + (i === 0 ? "" : "pt-2")}>
+                      <div className={"flex items-center gap-1.5 px-2 pb-0.5 text-[10px] font-semibold uppercase tracking-widest text-muted " + (i === 0 ? "" : "pt-2")}>
                         <span className="h-2 w-2 rounded-full" style={{ background: colorSolid(c.color)! }} aria-hidden />
                         {sectionName}
                       </div>
@@ -385,12 +385,12 @@ export default function CardPresenter({
                     <button
                       type="button"
                       onClick={() => { setMapOpen(false); goTo(i, false); }}
-                      className={"flex w-full items-baseline gap-2 rounded-lg px-2 py-1.5 text-left text-sm " + (current ? "bg-[#1f2a44] font-semibold text-[#e6ecf5]" : "text-[#e6ecf5]/85 hover:bg-[#172138]")}
+                      className={"flex w-full items-baseline gap-2 rounded-lg px-2 py-1.5 text-left text-sm " + (current ? "bg-line2 font-semibold text-cream" : "text-cream/85 hover:bg-raised2")}
                       style={colorSolid(c.color) ? { borderLeft: `3px solid ${colorSolid(c.color)}` } : { borderLeft: "3px solid transparent" }}
                     >
-                      <span className="w-5 shrink-0 font-mono text-xs text-[#9fb0d3]">{i + 1}</span>
+                      <span className="w-5 shrink-0 font-mono text-xs text-muted">{i + 1}</span>
                       <span className="min-w-0 flex-1">{c.title || "Untitled card"}</span>
-                      {current && <span className="shrink-0 text-[10px] font-semibold uppercase tracking-widest text-blue-300">Now</span>}
+                      {current && <span className="shrink-0 text-[10px] font-semibold uppercase tracking-widest text-cream">Now</span>}
                     </button>
                   </li>
                 );
@@ -447,8 +447,8 @@ function ScrollableBullets({ bullets }: { bullets: CueBullet[] }) {
         {bullets.map((b) => <CueBulletView key={b.id} bullet={b} size="lg" />)}
       </ul>
       {more && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center pt-10 pb-1" style={{ background: "linear-gradient(to bottom, rgba(11,18,32,0), #0b1220 70%)" }} aria-hidden>
-          <span className="rounded-full bg-[#1f2a44] px-2.5 py-0.5 text-xs font-semibold text-[#9fb0d3]">⌄ more</span>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center pt-10 pb-1" style={{ background: "linear-gradient(to bottom, rgba(10,10,10,0), #0A0A0A 70%)" }} aria-hidden>
+          <span className="rounded-full bg-line2 px-2.5 py-0.5 text-xs font-semibold text-muted">⌄ more</span>
         </div>
       )}
     </div>
@@ -495,8 +495,8 @@ function Clocks({ since, goalMinutes, paused = false }: { since: number | null; 
 
   return (
     <span className="flex items-center gap-2">
-      <span className="font-mono tabular-nums text-[#9fb0d3]" title={paused ? "Paused" : "Elapsed"}>{paused ? "⏸ " : ""}{fmt(elapsed)}</span>
-      {countdown && <span className="text-[#3b4a70]" aria-hidden>·</span>}
+      <span className="font-mono tabular-nums text-muted" title={paused ? "Paused" : "Elapsed"}>{paused ? "⏸ " : ""}{fmt(elapsed)}</span>
+      {countdown && <span className="text-tab-off" aria-hidden>·</span>}
       {countdown}
     </span>
   );

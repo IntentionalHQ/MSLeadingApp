@@ -186,7 +186,7 @@ export default function BaseballGame({ itineraryId, backHref, backLabel = "← A
 
   const restart = () => { setState(initial); setGameOver(null); setSuddenDeath(false); setPopFly(false); clearAtBat(); };
 
-  if (teams.length < 2) return <p className="p-4">Need at least two teams. Go to <Link href="/teams" className="text-blue-400">Teams</Link>.</p>;
+  if (teams.length < 2) return <p className="p-4">Need at least two teams. Go to <Link href="/teams" className="text-cream">Teams</Link>.</p>;
 
   const previewBases = pickedDiff ? (choicesRevealed ? BASE_WITH_CHOICES[pickedDiff] : BASE_WITHOUT_CHOICES[pickedDiff]) : 0;
 
@@ -209,9 +209,9 @@ export default function BaseballGame({ itineraryId, backHref, backLabel = "← A
       </div>
 
       <div className="card p-3 flex justify-around text-center">
-        <div><div className="text-xs text-[#9fb0d3]">Inning</div><div className="font-mono text-lg">{state.half === "top" ? "▲" : "▼"} {state.inning}</div></div>
-        <div><div className="text-xs text-[#9fb0d3]">Outs</div><div className="font-mono text-lg">{state.outs}</div></div>
-        <div><div className="text-xs text-[#9fb0d3]">Bases</div><div className="font-mono text-lg">{state.bases.map((b, i) => (b ? (i + 1) : "·")).join(" ")}</div></div>
+        <div><div className="text-xs text-muted">Inning</div><div className="font-mono text-lg">{state.half === "top" ? "▲" : "▼"} {state.inning}</div></div>
+        <div><div className="text-xs text-muted">Outs</div><div className="font-mono text-lg">{state.outs}</div></div>
+        <div><div className="text-xs text-muted">Bases</div><div className="font-mono text-lg">{state.bases.map((b, i) => (b ? (i + 1) : "·")).join(" ")}</div></div>
         {suddenDeath && <div className="text-red-400 font-bold">SUDDEN DEATH</div>}
       </div>
 
@@ -228,7 +228,7 @@ export default function BaseballGame({ itineraryId, backHref, backLabel = "← A
         </div>
       ) : !current ? (
         <div className="card p-3">
-          <div className="text-sm text-[#9fb0d3] mb-2">{battingTeam?.name} at bat — pick a difficulty.</div>
+          <div className="text-sm text-muted mb-2">{battingTeam?.name} at bat — pick a difficulty.</div>
           <div className="grid grid-cols-2 gap-2">
             {(["single", "double", "triple", "home_run"] as Difficulty[]).map((d) => (
               <button key={d} onClick={() => pickQuestion(d)} className="btn btn-primary btn-lg" disabled={suddenDeath && d !== "home_run"}>
@@ -236,14 +236,14 @@ export default function BaseballGame({ itineraryId, backHref, backLabel = "← A
               </button>
             ))}
           </div>
-          {suddenDeath && <p className="text-xs text-[#9fb0d3] mt-2">Only Home Runs in sudden death.</p>}
-          <p className="text-xs text-[#9fb0d3] mt-2">
+          {suddenDeath && <p className="text-xs text-muted mt-2">Only Home Runs in sudden death.</p>}
+          <p className="text-xs text-muted mt-2">
             Bonus rule: Answer a Single without seeing the choices = <b>Double</b>. Double without choices = <b>Triple</b>.
           </p>
         </div>
       ) : (
         <div className="card p-4 space-y-3">
-          <div className="text-xs uppercase text-[#9fb0d3]">
+          <div className="text-xs uppercase text-muted">
             {HIT_LABEL[pickedDiff!]} · {battingTeam?.name}
             {pickedDiff && (pickedDiff === "single" || pickedDiff === "double") && (
               <span className="ml-2 text-yellow-400">
@@ -261,7 +261,7 @@ export default function BaseballGame({ itineraryId, backHref, backLabel = "← A
           {current.choices && (choicesRevealed || pickedDiff === "triple" || pickedDiff === "home_run") && (
             <ul className="space-y-1">
               {current.choices.map((c) => (
-                <li key={c} className="p-2 rounded bg-[#0b1220] border border-[#1f2a44]">{c}</li>
+                <li key={c} className="p-2 rounded bg-ink border border-line2">{c}</li>
               ))}
             </ul>
           )}

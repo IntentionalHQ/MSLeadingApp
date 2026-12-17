@@ -1,13 +1,19 @@
 import "./globals.css";
+import { Outfit } from "next/font/google";
 import TopNav from "@/components/nav/TopNav";
+import TabBar from "@/components/nav/TabBar";
 import OfflineBanner from "@/components/OfflineBanner";
 import AuthGate from "@/components/AuthGate";
 
+// Outfit is downloaded at build time and served with the app, so it works
+// offline and never calls Google from a leader's phone.
+const outfit = Outfit({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-outfit", display: "swap" });
+
 export const metadata = {
-  title: "MS Leading",
+  title: "CHC Lead",
   description: "Middle school group leader tool",
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, statusBarStyle: "black-translucent" as const, title: "MS Leading" },
+  appleWebApp: { capable: true, statusBarStyle: "black-translucent" as const, title: "CHC Lead" },
   icons: {
     icon: [
       { url: "/favicon-32.png", type: "image/png", sizes: "32x32" },
@@ -18,18 +24,21 @@ export const metadata = {
   },
 };
 
-export const viewport = { themeColor: "#0b1220" };
+// viewportFit "cover" lets the app run under the phone's notch and home bar;
+// the header and tab bar pad themselves with the safe-area insets.
+export const viewport = { themeColor: "#0A0A0A", viewportFit: "cover" as const };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={outfit.variable}>
       <body>
         <AuthGate>
-          <div className="max-w-3xl mx-auto p-4 pb-24">
+          <div className="max-w-3xl mx-auto px-4 pb-[calc(7rem+env(safe-area-inset-bottom))]">
             <OfflineBanner />
             <TopNav />
             {children}
           </div>
+          <TabBar />
         </AuthGate>
       </body>
     </html>

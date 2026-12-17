@@ -128,7 +128,7 @@ export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "â
     return (
       <div className="card p-4">
         <h1>ðŸŽ¯ Bible Price Is Right</h1>
-        <p className="mt-2 text-[#9fb0d3]">Need two teams to play. Set them up in Teams.</p>
+        <p className="mt-2 text-muted">Need two teams to play. Set them up in Teams.</p>
         <Link href="/teams" className="btn btn-primary mt-3">Go to Teams</Link>
       </div>
     );
@@ -167,7 +167,7 @@ export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "â
               {categories.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
-          <div className="text-sm text-[#9fb0d3]">
+          <div className="text-sm text-muted">
             First to {WIN_TARGET} points wins. Closest without going over gets the point. If both go over, closest still wins.
           </div>
           <button onClick={drawQuestion} className="btn btn-primary btn-lg w-full">Draw a Question</button>
@@ -179,10 +179,10 @@ export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "â
         </div>
       ) : (
         <div className="card p-4 space-y-3">
-          <div className="text-xs uppercase text-[#9fb0d3]">{current.category}</div>
+          <div className="text-xs uppercase text-muted">{current.category}</div>
           <div className="text-lg font-semibold">{current.question}</div>
           {current.unit && (
-            <div className="inline-block px-3 py-1 rounded-full bg-blue-900 border border-blue-500 text-blue-100 text-sm font-semibold">
+            <div className="inline-block px-3 py-1 rounded-full bg-raised2 border border-cream text-cream text-sm font-semibold">
               Answer in {current.unit}
             </div>
           )}
@@ -190,18 +190,18 @@ export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "â
           {/* Leader context â€” visible during bidding and after reveal.
               Explains what the question is asking without spoiling the number. */}
           {(current.background || current.reference_1 || current.reference_2) && (
-            <div className="p-3 rounded bg-[#0b1220] border border-blue-600 space-y-2">
-              <div className="text-xs uppercase text-blue-400">Leader context</div>
+            <div className="p-3 rounded bg-ink border border-cream space-y-2">
+              <div className="text-xs uppercase text-cream">Leader context</div>
               {current.background && (
                 <div className="text-sm">{current.background}</div>
               )}
               {(current.reference_1 || current.reference_2) && (
-                <div className="text-xs text-[#9fb0d3]">
+                <div className="text-xs text-muted">
                   ðŸ“– {[current.reference_1, current.reference_2].filter(Boolean).join(" Â· ")}
                 </div>
               )}
               {current.fact_type && (
-                <div className="text-xs text-[#9fb0d3]">Fact type: {current.fact_type}</div>
+                <div className="text-xs text-muted">Fact type: {current.fact_type}</div>
               )}
             </div>
           )}
@@ -228,14 +228,14 @@ export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "â
 
           {phase === "revealed" && (
             <>
-              <div className="p-4 rounded bg-[#0b1220] border border-yellow-600 text-center">
+              <div className="p-4 rounded bg-ink border border-yellow-600 text-center">
                 <div className="text-xs text-yellow-500 uppercase">Answer</div>
                 <div className="text-3xl font-bold mt-1">{fmtTarget(current)}</div>
                 {current.host_answer && (
-                  <div className="text-sm text-[#9fb0d3] mt-2 italic">{current.host_answer}</div>
+                  <div className="text-sm text-muted mt-2 italic">{current.host_answer}</div>
                 )}
                 {current.accepted_answer && current.accepted_answer !== current.host_answer && (
-                  <div className="text-xs text-[#9fb0d3] mt-1">Accepted: {current.accepted_answer}</div>
+                  <div className="text-xs text-muted mt-1">Accepted: {current.accepted_answer}</div>
                 )}
               </div>
 
@@ -246,8 +246,8 @@ export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "â
                   const n = Number(bid);
                   const over = target !== null && !Number.isNaN(n) && bid !== "" && n > target;
                   return (
-                    <div key={t.id} className={"card p-2 " + (over ? "border-red-700" : "border-[#1f2a44]")}>
-                      <div className="text-xs text-[#9fb0d3]">{t.name} bid</div>
+                    <div key={t.id} className={"card p-2 " + (over ? "border-red-700" : "border-line2")}>
+                      <div className="text-xs text-muted">{t.name} bid</div>
                       <div className="text-xl font-bold">{bid === "" ? "â€”" : n.toLocaleString()}</div>
                       {over && <div className="text-xs text-red-400">Over</div>}
                     </div>
@@ -261,7 +261,7 @@ export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "â
         </div>
       )}
 
-      <div className="text-xs text-[#9fb0d3] text-center">
+      <div className="text-xs text-muted text-center">
         {used.length} of {pool.length} questions used
       </div>
     </div>

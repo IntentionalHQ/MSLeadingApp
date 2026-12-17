@@ -105,14 +105,14 @@ export default function PlanFileMenu({
               <span className="mr-2" aria-hidden>⬇️</span>
               <span>
                 <span className="block">Download template</span>
-                <span className="block text-xs text-[#9fb0d3] font-normal">This Sunday as a spreadsheet, plus your last 4 Sundays for reference</span>
+                <span className="block text-xs text-muted font-normal">This Sunday as a spreadsheet, plus your last 4 Sundays for reference</span>
               </span>
             </button>
             <button type="button" className="btn btn-ghost w-full justify-start text-left" onClick={pickFile}>
               <span className="mr-2" aria-hidden>⬆️</span>
               <span>
                 <span className="block">Upload completed template</span>
-                <span className="block text-xs text-[#9fb0d3] font-normal">Replaces this Sunday's outline. File is not saved anywhere.</span>
+                <span className="block text-xs text-muted font-normal">Replaces this Sunday's outline. File is not saved anywhere.</span>
               </span>
             </button>
           </div>
@@ -127,17 +127,17 @@ export default function PlanFileMenu({
           <div className="card p-4 w-full max-w-lg space-y-3 max-h-[90vh] overflow-y-auto">
             <div>
               <h2>Import outline</h2>
-              <div className="text-xs text-[#9fb0d3] truncate">{fileName}</div>
+              <div className="text-xs text-muted truncate">{fileName}</div>
             </div>
 
             {preview.errors.length > 0 && (
-              <div className="p-3 rounded bg-[#0b1220] border border-red-600 text-sm space-y-1">
+              <div className="p-3 rounded bg-ink border border-red-600 text-sm space-y-1">
                 <div className="text-red-400 font-semibold">Can't import this file:</div>
                 {preview.errors.map((m, i) => <div key={i}>{m}</div>)}
               </div>
             )}
             {preview.warnings.length > 0 && (
-              <div className="p-3 rounded bg-[#0b1220] border border-amber-600 text-sm space-y-1">
+              <div className="p-3 rounded bg-ink border border-amber-600 text-sm space-y-1">
                 <div className="text-amber-400 font-semibold">Heads up:</div>
                 {preview.warnings.map((m, i) => <div key={i}>{m}</div>)}
               </div>
@@ -146,26 +146,26 @@ export default function PlanFileMenu({
             {preview.errors.length === 0 && (
               <>
                 <div className="text-sm space-y-0.5">
-                  {preview.itinerary.title && <div><span className="text-[#9fb0d3]">Title:</span> {preview.itinerary.title}</div>}
-                  {preview.itinerary.scheduled_date && <div><span className="text-[#9fb0d3]">Date:</span> {preview.itinerary.scheduled_date}{preview.itinerary.start_time ? ` · ${preview.itinerary.start_time}` : ""}</div>}
-                  {preview.itinerary.lesson_title && <div><span className="text-[#9fb0d3]">Lesson:</span> {preview.itinerary.lesson_title}</div>}
-                  {preview.itinerary.bible_passage && <div><span className="text-[#9fb0d3]">Passage:</span> {preview.itinerary.bible_passage}</div>}
-                  {preview.itinerary.memory_verse && <div><span className="text-[#9fb0d3]">Verse:</span> <span className="italic">{preview.itinerary.memory_verse.slice(0, 120)}{preview.itinerary.memory_verse.length > 120 ? "…" : ""}</span></div>}
+                  {preview.itinerary.title && <div><span className="text-muted">Title:</span> {preview.itinerary.title}</div>}
+                  {preview.itinerary.scheduled_date && <div><span className="text-muted">Date:</span> {preview.itinerary.scheduled_date}{preview.itinerary.start_time ? ` · ${preview.itinerary.start_time}` : ""}</div>}
+                  {preview.itinerary.lesson_title && <div><span className="text-muted">Lesson:</span> {preview.itinerary.lesson_title}</div>}
+                  {preview.itinerary.bible_passage && <div><span className="text-muted">Passage:</span> {preview.itinerary.bible_passage}</div>}
+                  {preview.itinerary.memory_verse && <div><span className="text-muted">Verse:</span> <span className="italic">{preview.itinerary.memory_verse.slice(0, 120)}{preview.itinerary.memory_verse.length > 120 ? "…" : ""}</span></div>}
                 </div>
                 <div className="card p-3">
-                  <div className="text-xs text-[#9fb0d3] mb-1">{preview.sections.length} sections · {total} min</div>
+                  <div className="text-xs text-muted mb-1">{preview.sections.length} sections · {total} min</div>
                   <ol className="text-sm space-y-0.5">
                     {preview.sections.map((s, i) => (
                       <li key={i} className="flex justify-between gap-2">
                         <span className="truncate"><span className="mr-1" aria-hidden>{SECTION_ICON[s.section_type]}</span>{s.title}</span>
-                        <span className="text-[#9fb0d3] font-mono tabular-nums shrink-0">{s.duration_minutes ?? 0} min</span>
+                        <span className="text-muted font-mono tabular-nums shrink-0">{s.duration_minutes ?? 0} min</span>
                       </li>
                     ))}
                   </ol>
                 </div>
                 {preview.deck && preview.deck.cards.length > 0 && (
                   <div className="card p-3">
-                    <div className="text-xs text-[#9fb0d3] mb-1">🃏 {preview.deck.cards.length} cue card{preview.deck.cards.length === 1 ? "" : "s"}</div>
+                    <div className="text-xs text-muted mb-1">🃏 {preview.deck.cards.length} cue card{preview.deck.cards.length === 1 ? "" : "s"}</div>
                     <ol className="text-sm space-y-0.5">
                       {preview.deck.cards.map((c, i) => <li key={i} className="truncate">{i + 1}. {c.title || "Untitled card"}</li>)}
                     </ol>
@@ -174,7 +174,7 @@ export default function PlanFileMenu({
                     )}
                   </div>
                 )}
-                <p className="text-xs text-[#9fb0d3]">
+                <p className="text-xs text-muted">
                   This replaces all {sections.length} current section{sections.length === 1 ? "" : "s"} on this Sunday. Fields left blank in the file keep their current value.
                 </p>
               </>

@@ -92,7 +92,7 @@ export default function PirAdminPage() {
 
       <div className="card p-3 space-y-2">
         <div className="flex gap-2 flex-wrap items-center">
-          <span className="text-xs text-[#9fb0d3] uppercase">Category</span>
+          <span className="text-xs text-muted uppercase">Category</span>
           <button onClick={() => setFilterCat("all")} className={"btn " + (filterCat === "all" ? "btn-primary" : "btn-ghost")}>All</button>
           {categories.map((c) => (
             <button key={c} onClick={() => setFilterCat(c)} className={"btn " + (filterCat === c ? "btn-primary" : "btn-ghost")}>{c}</button>
@@ -159,7 +159,7 @@ export default function PirAdminPage() {
             <div className="flex items-start gap-2">
               <div className="flex-1">
                 <div className="font-semibold">{p.question}</div>
-                <div className="text-xs text-[#9fb0d3] mt-1">
+                <div className="text-xs text-muted mt-1">
                   {p.category ? `${p.category} · ` : ""}
                   {p.numeric_target !== null ? `target: ${p.numeric_target}${p.unit ? " " + p.unit : ""}` : "no numeric target"}
                   {p.accepted_answer ? ` · ${p.accepted_answer}` : ""}
@@ -173,7 +173,7 @@ export default function PirAdminPage() {
             </div>
           </div>
         ))}
-        {items.length === 0 && <div className="text-sm text-[#9fb0d3] text-center p-4">No questions. Add some above or run the seed SQL.</div>}
+        {items.length === 0 && <div className="text-sm text-muted text-center p-4">No questions. Add some above or run the seed SQL.</div>}
       </div>
     </div>
   );

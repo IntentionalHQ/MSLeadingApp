@@ -44,10 +44,10 @@ export default function CardQuickEdit({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] h-full overflow-y-auto overscroll-y-contain bg-[#0b1220] text-[#e6ecf5]">
+    <div className="fixed inset-0 z-[60] h-full overflow-y-auto overscroll-y-contain bg-ink text-cream">
       <div className="mx-auto w-full max-w-2xl px-4 pb-28 pt-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="text-xs font-semibold uppercase tracking-widest text-[#9fb0d3]">Editing card {index + 1} of {total} · clock paused</div>
+          <div className="text-xs font-semibold uppercase tracking-widest text-muted">Editing card {index + 1} of {total} · clock paused</div>
           <button type="button" className="btn btn-ghost !min-h-0 !px-3 !py-1.5 text-sm" onClick={onCancel} disabled={busy}>Cancel</button>
         </div>
         <div>
@@ -72,7 +72,7 @@ export default function CardQuickEdit({
           <AutoTextarea ref={transRef} rows={2} defaultValue={card.transition ?? ""} />
         </div>
       </div>
-      <div className="fixed inset-x-0 bottom-0 z-[61] border-t border-[#1f2a44] bg-[#0b1220]/95 p-3 backdrop-blur">
+      <div className="fixed inset-x-0 bottom-0 z-[61] border-t border-line2 bg-ink/95 p-3 backdrop-blur">
         <div className="mx-auto grid max-w-2xl grid-cols-3 gap-2">
           <button type="button" className="btn btn-ghost btn-lg" onClick={onCancel} disabled={busy}>Cancel</button>
           <button type="button" className="btn btn-primary btn-lg col-span-2" onClick={save} disabled={busy}>{busy ? "Saving…" : "Save & resume"}</button>

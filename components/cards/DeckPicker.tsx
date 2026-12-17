@@ -53,7 +53,7 @@ export default function DeckPicker({
           </button>
         )}
         {decks !== null && decks.length === 0 && !current && (
-          <span className="text-xs text-[#9fb0d3]">No decks yet — make one here or on the Cards tab.</span>
+          <span className="text-xs text-muted">No decks yet — make one here or on the Cards tab.</span>
         )}
       </div>
     </div>

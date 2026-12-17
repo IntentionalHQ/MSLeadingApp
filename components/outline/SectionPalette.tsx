@@ -21,7 +21,7 @@ const PALETTE_LABEL: Record<SectionType, string> = {
 export default function SectionPalette({ onAdd }: { onAdd: (type: SectionType) => void }) {
   return (
     <div className="card p-3">
-      <div className="text-sm text-[#9fb0d3] mb-2">Add a section:</div>
+      <div className="text-sm text-muted mb-2">Add a section:</div>
       <div className="flex flex-wrap gap-2">
         {SECTION_PALETTE_ORDER.map((type) => (
           <button

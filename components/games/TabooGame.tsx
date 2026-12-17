@@ -166,7 +166,7 @@ export default function TabooGame({ itineraryId, backHref, backLabel = "← All 
     return (
       <div className="card p-4">
         <h1>🚫 Bible Taboo</h1>
-        <p className="mt-2 text-[#9fb0d3]">Need two teams to play. Set them up in Teams.</p>
+        <p className="mt-2 text-muted">Need two teams to play. Set them up in Teams.</p>
         <Link href="/teams" className="btn btn-primary mt-3">Go to Teams</Link>
       </div>
     );
@@ -185,7 +185,7 @@ export default function TabooGame({ itineraryId, backHref, backLabel = "← All 
       <div className="grid grid-cols-2 gap-2">
         {[teamA, teamB].map((t, i) => (
           <div key={t.id} className={"card p-3 text-center " + (turn === i && !gameOver ? "ring-2 ring-yellow-400" : "")}>
-            <div className="text-xs text-[#9fb0d3]">{turn === i && !gameOver ? "Describing now" : ""}</div>
+            <div className="text-xs text-muted">{turn === i && !gameOver ? "Describing now" : ""}</div>
             <div className="font-bold">{t.icon} {t.name}</div>
             <div className="text-3xl font-bold mt-1">{scores[i]}</div>
           </div>
@@ -204,7 +204,7 @@ export default function TabooGame({ itineraryId, backHref, backLabel = "← All 
       ) : !roundActive ? (
         <div className="card p-6 text-center space-y-3">
           <div className="text-lg"><b>{currentTeam?.name}</b>'s turn to describe</div>
-          <div className="text-sm text-[#9fb0d3]">
+          <div className="text-sm text-muted">
             One player describes each answer to their team without saying the word or any
             banned words. {ROUND_SECONDS}s per round — score as many as you can. First to {WIN_TARGET} wins.
           </div>
@@ -213,13 +213,13 @@ export default function TabooGame({ itineraryId, backHref, backLabel = "← All 
       ) : (
         <div className="card p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <div className="text-xs uppercase text-[#9fb0d3]">
+            <div className="text-xs uppercase text-muted">
               {current?.category}{current?.testament ? ` · ${current.testament}` : ""} · {current?.difficulty}
             </div>
             <div className="font-mono text-2xl">{fmt(seconds)}</div>
           </div>
 
-          <div className="p-5 rounded bg-[#0b1220] border border-yellow-600 text-center">
+          <div className="p-5 rounded bg-ink border border-yellow-600 text-center">
             <div className="text-[11px] uppercase tracking-wide text-yellow-500">Describe this</div>
             <div className="text-3xl font-bold mt-1">{current?.text}</div>
           </div>
@@ -233,7 +233,7 @@ export default function TabooGame({ itineraryId, backHref, backLabel = "← All 
                 ))}
               </div>
             ) : (
-              <div className="text-sm text-[#9fb0d3] text-center">Just don't say the answer itself.</div>
+              <div className="text-sm text-muted text-center">Just don't say the answer itself.</div>
             )}
           </div>
 
@@ -252,7 +252,7 @@ export default function TabooGame({ itineraryId, backHref, backLabel = "← All 
         </div>
       )}
 
-      <div className="text-xs text-[#9fb0d3] text-center">
+      <div className="text-xs text-muted text-center">
         {used.length} of {pool.length} cards used
       </div>
     </div>

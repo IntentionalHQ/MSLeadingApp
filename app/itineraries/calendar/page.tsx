@@ -13,6 +13,7 @@ import {
 } from "@/lib/calendar";
 import type { Itinerary } from "@/lib/types";
 import PageHeader from "@/components/PageHeader";
+import SundaysTabs from "@/components/nav/SundaysTabs";
 import StatusTag from "@/components/StatusTag";
 
 type View = "month" | "list";
@@ -24,10 +25,10 @@ const byStart = (a: Itinerary, b: Itinerary) =>
 
 /** Bar colours: past is grey; upcoming follows the outline's status. */
 function barClass(it: Itinerary, today: string): string {
-  if ((it.scheduled_date ?? "") < today) return "bg-[#1f2a44] text-[#9fb0d3]";
+  if ((it.scheduled_date ?? "") < today) return "bg-line2 text-muted";
   if (it.status === "ready") return "bg-green-700 text-white";
   if (it.status === "draft") return "bg-amber-600 text-white";
-  return "bg-blue-600 text-white";
+  return "bg-cream text-ink";
 }
 
 /** "11a" / "9:30a" for the narrow month squares. */
@@ -139,7 +140,7 @@ export default function CalendarPage() {
       type="button"
       onClick={() => pickView(v)}
       aria-pressed={view === v}
-      className={"px-4 min-h-[40px] rounded-lg text-sm font-semibold " + (view === v ? "bg-[#3b82f6] text-white" : "text-[#9fb0d3]")}
+      className={"px-4 min-h-[40px] rounded-lg text-sm font-semibold " + (view === v ? "bg-cream text-ink" : "text-muted")}
     >
       {text}
     </button>
@@ -147,7 +148,10 @@ export default function CalendarPage() {
 
   return (
     <div className="space-y-3">
-      <PageHeader title="Calendar" backHref="/itineraries" backLabel="Sundays" />
+      <div>
+        <SundaysTabs />
+        <PageHeader title="Calendar" />
+      </div>
 
       {/* Row 1: Today + view switch. Row 2: ‹ Month › */}
       <div className="flex items-center justify-between gap-2">
@@ -160,7 +164,7 @@ export default function CalendarPage() {
             Today
           </button>
         ) : <span />}
-        <div className="flex p-1 rounded-xl bg-[#121a2b] border border-[#1f2a44]">
+        <div className="flex p-1 rounded-xl bg-raised border border-line2">
           {seg("month", "Month")}
           {seg("list", "List")}
         </div>
@@ -172,7 +176,7 @@ export default function CalendarPage() {
             <button type="button" onClick={() => setMonth((m) => addMonths(m, -1))} className="btn btn-ghost !px-4" aria-label="Previous month">‹</button>
             <div className="text-center">
               <div className="text-xl font-bold">{MONTH_NAMES[month.getMonth()]} {month.getFullYear()}</div>
-              <div className="text-xs text-[#9fb0d3]">
+              <div className="text-xs text-muted">
                 {planned} of {monthSundays.length} Sundays planned{notReady > 0 ? ` · ${notReady} not ready yet` : ""}
               </div>
             </div>
@@ -180,13 +184,13 @@ export default function CalendarPage() {
           </div>
 
           <div className="card overflow-hidden select-none touch-pan-y" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-            <div className="grid grid-cols-[minmax(0,2fr)_repeat(6,minmax(0,1fr))] border-b border-[#1f2a44] text-[11px] text-[#9fb0d3] text-center">
+            <div className="grid grid-cols-[minmax(0,2fr)_repeat(6,minmax(0,1fr))] border-b border-line2 text-[11px] text-muted text-center">
               {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => (
-                <div key={i} className={"py-1.5 " + (i === 0 ? "text-blue-300 font-semibold" : "")}>{d}</div>
+                <div key={i} className={"py-1.5 " + (i === 0 ? "text-cream font-semibold" : "")}>{d}</div>
               ))}
             </div>
             {weeks.map((week) => (
-              <div key={ymd(week[0])} className="grid grid-cols-[minmax(0,2fr)_repeat(6,minmax(0,1fr))] border-b border-[#1f2a44]/60 last:border-b-0">
+              <div key={ymd(week[0])} className="grid grid-cols-[minmax(0,2fr)_repeat(6,minmax(0,1fr))] border-b border-line2/60 last:border-b-0">
                 {week.map((d, col) => {
                   const key = ymd(d);
                   const inMonth = d.getMonth() === month.getMonth();
@@ -200,15 +204,15 @@ export default function CalendarPage() {
                       onClick={() => setOpenDay(key)}
                       aria-label={`${niceDay(key)}${list.length ? `, ${list.length} planned` : ""}`}
                       className={
-                        "relative min-h-[80px] sm:min-h-[96px] p-0.5 flex flex-col items-stretch text-left border-r border-[#1f2a44]/60 last:border-r-0 " +
-                        (col === 0 ? "bg-[#0f1830] " : "") +
+                        "relative min-h-[80px] sm:min-h-[96px] p-0.5 flex flex-col items-stretch text-left border-r border-line2/60 last:border-r-0 " +
+                        (col === 0 ? "bg-raised2 " : "") +
                         (inMonth ? "" : "opacity-40")
                       }
                     >
                       <span
                         className={
                           "self-center mt-0.5 mb-0.5 text-xs w-6 h-6 flex items-center justify-center rounded-full " +
-                          (isToday ? "bg-[#3b82f6] text-white font-semibold" : "")
+                          (isToday ? "bg-cream text-ink font-semibold" : "")
                         }
                       >
                         {d.getDate()}
@@ -222,7 +226,7 @@ export default function CalendarPage() {
                           {label(it)}
                         </span>
                       ))}
-                      {list.length > 2 && <span className="text-[10px] text-[#9fb0d3] px-1">+{list.length - 2} more</span>}
+                      {list.length > 2 && <span className="text-[10px] text-muted px-1">+{list.length - 2} more</span>}
                       {gap && (
                         <span className="block rounded border border-dashed border-amber-500/70 text-amber-300 text-[10px] text-center leading-[16px] mx-0.5">
                           Plan
@@ -235,16 +239,16 @@ export default function CalendarPage() {
             ))}
           </div>
 
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#9fb0d3]">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
             <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-green-700" />Ready</span>
             <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-amber-600" />In progress</span>
-            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-[#1f2a44]" />Past</span>
+            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-line2" />Past</span>
             <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm border border-dashed border-amber-500" />Not planned</span>
           </div>
         </>
       ) : (
         <div className="space-y-2">
-          <div className="text-xs text-[#9fb0d3]">
+          <div className="text-xs text-muted">
             Next {LIST_SUNDAYS} Sundays · {listSundays.filter((d) => byDay.has(d)).length} planned
           </div>
           {listSundays.map((d) => {
@@ -253,7 +257,7 @@ export default function CalendarPage() {
             return (
               <div key={d} className={"card p-3 flex gap-3 " + (list.length === 0 && loaded ? "border-dashed !border-amber-600/60" : "")}>
                 <div className="w-12 shrink-0 text-center">
-                  <div className="text-[11px] text-[#9fb0d3]">{MONTH_NAMES[date.getMonth()].slice(0, 3)}</div>
+                  <div className="text-[11px] text-muted">{MONTH_NAMES[date.getMonth()].slice(0, 3)}</div>
                   <div className="text-2xl font-bold leading-tight">{date.getDate()}</div>
                 </div>
                 <div className="flex-1 min-w-0 space-y-2">
@@ -273,12 +277,12 @@ export default function CalendarPage() {
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2 flex-wrap">
                           <span className="font-semibold truncate">
-                            {parseClock(it.start_time) !== null && <span className="text-blue-300 font-mono tabular-nums mr-1.5">{formatClock(parseClock(it.start_time)!)}</span>}
+                            {parseClock(it.start_time) !== null && <span className="text-cream font-mono tabular-nums mr-1.5">{formatClock(parseClock(it.start_time)!)}</span>}
                             {label(it)}
                           </span>
                           <StatusTag status={it.status} />
                         </span>
-                        {it.bible_passage && <span className="block text-xs text-[#9fb0d3] truncate">{it.bible_passage}</span>}
+                        {it.bible_passage && <span className="block text-xs text-muted truncate">{it.bible_passage}</span>}
                       </span>
                     </button>
                   ))}
@@ -319,21 +323,21 @@ function DaySheet({ day, today, list, onClose }: { day: string; today: string; l
         </div>
 
         {list.length === 0 && (
-          <p className="text-sm text-[#9fb0d3]">{past ? "Nothing was planned this day." : isSunday ? "Nothing planned for this Sunday yet." : "Nothing planned this day."}</p>
+          <p className="text-sm text-muted">{past ? "Nothing was planned this day." : isSunday ? "Nothing planned for this Sunday yet." : "Nothing planned this day."}</p>
         )}
 
         {list.map((it) => (
-          <div key={it.id} className="rounded-lg bg-[#0b1220] border border-[#1f2a44] p-3 space-y-2">
+          <div key={it.id} className="rounded-lg bg-ink border border-line2 p-3 space-y-2">
             <div>
               <div className="font-semibold flex items-center gap-2 flex-wrap">
-                {parseClock(it.start_time) !== null && <span className="text-blue-300 font-mono tabular-nums">{formatClock(parseClock(it.start_time)!)}</span>}
+                {parseClock(it.start_time) !== null && <span className="text-cream font-mono tabular-nums">{formatClock(parseClock(it.start_time)!)}</span>}
                 <span>{it.title}</span>
                 <StatusTag status={it.status} />
               </div>
               {(it.lesson_title || it.bible_passage) && (
-                <div className="text-sm text-[#9fb0d3]">{[it.lesson_title, it.bible_passage].filter(Boolean).join(" · ")}</div>
+                <div className="text-sm text-muted">{[it.lesson_title, it.bible_passage].filter(Boolean).join(" · ")}</div>
               )}
-              {it.slot_minutes ? <div className="text-xs text-[#9fb0d3]">{it.slot_minutes} min slot</div> : null}
+              {it.slot_minutes ? <div className="text-xs text-muted">{it.slot_minutes} min slot</div> : null}
             </div>
             <div className="grid grid-cols-3 gap-2">
               <Link href={`/itineraries/${it.id}/edit`} className="btn btn-ghost">Edit</Link>

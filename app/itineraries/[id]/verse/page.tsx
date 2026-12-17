@@ -100,7 +100,7 @@ export default function VerseCheckPage() {
                 <div className="font-bold">{t.icon} {t.name}</div>
                 <div className="text-2xl font-mono">{count}</div>
               </div>
-              <div className="text-xs text-[#9fb0d3] mt-1">
+              <div className="text-xs text-muted mt-1">
                 Applied so far: <span className="font-mono">{wasApplied}</span>
               </div>
               <div className="flex gap-1 mt-2">
@@ -110,7 +110,7 @@ export default function VerseCheckPage() {
               <ul className="mt-2 space-y-1">
                 {teamStudents.map((s) => (
                   <li key={s.id}>
-                    <button onClick={() => toggle(s.id)} className={"w-full text-left p-3 rounded-lg text-base " + (done.has(s.id) ? "bg-green-700/40 border border-green-500" : "bg-[#0b1220] border border-[#1f2a44]")}>
+                    <button onClick={() => toggle(s.id)} className={"w-full text-left p-3 rounded-lg text-base " + (done.has(s.id) ? "bg-green-700/40 border border-green-500" : "bg-ink border border-line2")}>
                       {done.has(s.id) ? "✅ " : "☐ "}{s.name}
                     </button>
                   </li>
@@ -124,7 +124,7 @@ export default function VerseCheckPage() {
       <button onClick={syncFromChecks} disabled={saving} className="btn btn-primary btn-lg w-full">
         {flash || "Sync check-marks → team totals"}
       </button>
-      <p className="text-xs text-[#9fb0d3]">Adjusts each team's applied points to match how many students are checked. Safe to press multiple times — it only applies the difference.</p>
+      <p className="text-xs text-muted">Adjusts each team's applied points to match how many students are checked. Safe to press multiple times — it only applies the difference.</p>
     </div>
   );
 }

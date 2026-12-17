@@ -89,11 +89,11 @@ export default function SummaryPage() {
     <div className="space-y-4">
       <PageHeader title="Summary" backHref={`/itineraries/${id}/lead`} backLabel="Leader" />
       <div className="card p-4 space-y-1">
-        <div><span className="text-[#9fb0d3] text-sm">Date:</span> {it.scheduled_date ?? "—"}</div>
-        <div><span className="text-[#9fb0d3] text-sm">Lesson:</span> {it.lesson_title ?? "—"}</div>
-        <div><span className="text-[#9fb0d3] text-sm">Passage:</span> {it.bible_passage ?? "—"}</div>
-        <div><span className="text-[#9fb0d3] text-sm">Game{gameNames.length > 1 ? "s" : ""}:</span> {gamePlayed ?? "—"}</div>
-        <div><span className="text-[#9fb0d3] text-sm">Winner:</span> {winnerId ? teams.find((t) => t.id === winnerId)?.name ?? "?" : "—"}</div>
+        <div><span className="text-muted text-sm">Date:</span> {it.scheduled_date ?? "—"}</div>
+        <div><span className="text-muted text-sm">Lesson:</span> {it.lesson_title ?? "—"}</div>
+        <div><span className="text-muted text-sm">Passage:</span> {it.bible_passage ?? "—"}</div>
+        <div><span className="text-muted text-sm">Game{gameNames.length > 1 ? "s" : ""}:</span> {gamePlayed ?? "—"}</div>
+        <div><span className="text-muted text-sm">Winner:</span> {winnerId ? teams.find((t) => t.id === winnerId)?.name ?? "?" : "—"}</div>
       </div>
 
       <div className="grid grid-cols-2 gap-3">

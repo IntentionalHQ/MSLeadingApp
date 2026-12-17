@@ -407,7 +407,7 @@ export default function EditItineraryPage() {
         <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
           <div className="card p-4 w-full max-w-md space-y-3">
             <h2>Mark this outline before you go?</h2>
-            <p className="text-sm text-[#9fb0d3]">Your edits are already saved. Pick a status so the home screen shows whether this Sunday is still in progress or ready to lead.</p>
+            <p className="text-sm text-muted">Your edits are already saved. Pick a status so the home screen shows whether this Sunday is still in progress or ready to lead.</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button type="button" className="btn btn-primary !bg-amber-600 hover:!bg-amber-500" onClick={async () => { await setStatus("draft"); const to = leaveTo; setLeaveTo(null); router.push(to); }}>✎ In progress, then leave</button>
               <button type="button" className="btn btn-primary !bg-green-600 hover:!bg-green-500" onClick={async () => { await setStatus("ready"); const to = leaveTo; setLeaveTo(null); router.push(to); }}>✓ Ready to go, then leave</button>
@@ -423,7 +423,7 @@ export default function EditItineraryPage() {
       {dupTime !== null && (
         <div className="card p-4 space-y-2">
           <div className="font-semibold">Duplicate for another service</div>
-          <p className="text-sm text-[#9fb0d3]">Copies every section, the lesson, passage, and verse onto a second plan for {it.scheduled_date ?? "the same date"}. Progress starts fresh.</p>
+          <p className="text-sm text-muted">Copies every section, the lesson, passage, and verse onto a second plan for {it.scheduled_date ?? "the same date"}. Progress starts fresh.</p>
           <label>Start time of the other service</label>
           <input value={dupTime} placeholder="11:00 AM" autoFocus onChange={(e) => { setDupTime(e.target.value); setDupErr(null); }} onKeyDown={(e) => { if (e.key === "Enter") duplicateService(); }} />
           {dupErr && <div className="text-xs text-red-400">{dupErr}</div>}
@@ -483,7 +483,7 @@ export default function EditItineraryPage() {
       <div ref={listRef} className="space-y-2">
         {sections.map((s, i) => (
           <div key={s.id}>
-            {dragging && dragging.overIndex === i && <div className="h-0.5 bg-blue-500 rounded mb-2" />}
+            {dragging && dragging.overIndex === i && <div className="h-0.5 bg-cream rounded mb-2" />}
             <SectionRow
               section={s}
               index={i}
@@ -504,8 +504,8 @@ export default function EditItineraryPage() {
             />
           </div>
         ))}
-        {dragging && dragging.overIndex === sections.length && <div className="h-0.5 bg-blue-500 rounded" />}
-        {sections.length === 0 && <div className="card p-4 text-sm text-[#9fb0d3]">No sections yet — add one below.</div>}
+        {dragging && dragging.overIndex === sections.length && <div className="h-0.5 bg-cream rounded" />}
+        {sections.length === 0 && <div className="card p-4 text-sm text-muted">No sections yet — add one below.</div>}
       </div>
 
       <SectionPalette onAdd={addSection} />

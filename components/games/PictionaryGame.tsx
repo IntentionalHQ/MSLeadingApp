@@ -109,7 +109,7 @@ export default function PictionaryGame({ itineraryId, backHref, backLabel = "←
     return (
       <div className="card p-4">
         <h1>🎨 Bible Pictionary</h1>
-        <p className="mt-2 text-[#9fb0d3]">Need two teams to play. Set them up in Teams.</p>
+        <p className="mt-2 text-muted">Need two teams to play. Set them up in Teams.</p>
         <Link href="/teams" className="btn btn-primary mt-3">Go to Teams</Link>
       </div>
     );
@@ -125,8 +125,8 @@ export default function PictionaryGame({ itineraryId, backHref, backLabel = "←
       {/* Scoreboard */}
       <div className="grid grid-cols-2 gap-2">
         {[teamA, teamB].map((t, i) => (
-          <div key={t.id} className={"card p-3 text-center " + (turn === i && !gameOver ? "border-blue-500" : "")}>
-            <div className="text-xs text-[#9fb0d3]">{turn === i && !gameOver ? "Drawing now" : ""}</div>
+          <div key={t.id} className={"card p-3 text-center " + (turn === i && !gameOver ? "border-cream" : "")}>
+            <div className="text-xs text-muted">{turn === i && !gameOver ? "Drawing now" : ""}</div>
             <div className="font-bold">{t.icon} {t.name}</div>
             <div className="text-3xl font-bold mt-1">{scores[i]}</div>
           </div>
@@ -146,23 +146,23 @@ export default function PictionaryGame({ itineraryId, backHref, backLabel = "←
           <div className="text-lg">
             <b>{currentTeam?.name}</b>'s turn to draw
           </div>
-          <div className="text-sm text-[#9fb0d3]">First to {WIN_TARGET} points wins.</div>
+          <div className="text-sm text-muted">First to {WIN_TARGET} points wins.</div>
           <button onClick={drawPrompt} className="btn btn-primary btn-lg">Draw a Prompt</button>
         </div>
       ) : (
         <div className="card p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <div className="text-xs uppercase text-[#9fb0d3]">
+            <div className="text-xs uppercase text-muted">
               {current.category} · {current.difficulty}{current.testament ? ` · ${current.testament}` : ""}
             </div>
             <div className="font-mono text-2xl">{fmt(seconds)}</div>
           </div>
 
           {current.revealed ? (
-            <div className="p-6 rounded bg-[#0b1220] border border-yellow-600 text-center">
+            <div className="p-6 rounded bg-ink border border-yellow-600 text-center">
               <div className="text-xs text-yellow-500 uppercase">Draw this — teammates don't peek</div>
               <div className="text-3xl font-bold mt-2">{current.text}</div>
-              {current.hint && <div className="text-sm text-[#9fb0d3] mt-2">Hint: {current.hint}</div>}
+              {current.hint && <div className="text-sm text-muted mt-2">Hint: {current.hint}</div>}
             </div>
           ) : (
             <button onClick={() => setCurrent({ ...current, revealed: true })} className="btn btn-primary btn-lg w-full">
@@ -187,7 +187,7 @@ export default function PictionaryGame({ itineraryId, backHref, backLabel = "←
         </div>
       )}
 
-      <div className="text-xs text-[#9fb0d3] text-center">
+      <div className="text-xs text-muted text-center">
         {used.length} of {pool.length} prompts used
       </div>
     </div>

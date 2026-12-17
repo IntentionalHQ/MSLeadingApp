@@ -196,7 +196,7 @@ export default function TrueFalseShowdownGame({
     return (
       <div className="space-y-3">
         {Header}
-        <p className="text-sm text-[#9fb0d3] text-center py-8">Loading statements…</p>
+        <p className="text-sm text-muted text-center py-8">Loading statements…</p>
       </div>
     );
   }
@@ -206,7 +206,7 @@ export default function TrueFalseShowdownGame({
     return (
       <div className="space-y-3">
         {Header}
-        <div className="card p-4 space-y-2 text-sm text-[#9fb0d3]">
+        <div className="card p-4 space-y-2 text-sm text-muted">
           <p>
             Pick two sides of the room: <b className="text-green-300">TRUE</b> on one side,
             <b className="text-red-300"> FALSE</b> on the other. Read each statement out loud —
@@ -218,7 +218,7 @@ export default function TrueFalseShowdownGame({
 
         <div className="card p-4 space-y-3">
           <div>
-            <label className="text-xs uppercase text-[#9fb0d3]">Students playing (optional)</label>
+            <label className="text-xs uppercase text-muted">Students playing (optional)</label>
             <input
               type="number"
               inputMode="numeric"
@@ -226,9 +226,9 @@ export default function TrueFalseShowdownGame({
               value={startInput}
               onChange={(e) => setStartInput(e.target.value)}
               placeholder="e.g. 24 — leave blank to skip the counter"
-              className="mt-1 w-full rounded-lg bg-[#0f1830] border border-[#22304f] px-3 py-2 text-white placeholder:text-[#5b6b8c]"
+              className="mt-1 w-full rounded-lg bg-raised2 border border-line3 px-3 py-2 text-white placeholder:text-tab-off"
             />
-            <p className="text-[11px] text-[#9fb0d3] mt-1">
+            <p className="text-[11px] text-muted mt-1">
               Enter a number and the app tracks how many are still standing. Leave blank to just
               call out statements and eyeball the room.
             </p>
@@ -236,16 +236,16 @@ export default function TrueFalseShowdownGame({
 
           <button
             onClick={() => setRamp((v) => !v)}
-            className="flex items-center justify-between w-full rounded-lg bg-[#0f1830] border border-[#22304f] px-3 py-2"
+            className="flex items-center justify-between w-full rounded-lg bg-raised2 border border-line3 px-3 py-2"
           >
             <span className="text-sm">Ramp difficulty (easy → hard)</span>
-            <span className={"text-xs font-bold px-2 py-0.5 rounded " + (ramp ? "bg-green-700 text-white" : "bg-[#1f2a44] text-[#9fb0d3]")}>{ramp ? "ON" : "OFF"}</span>
+            <span className={"text-xs font-bold px-2 py-0.5 rounded " + (ramp ? "bg-green-700 text-white" : "bg-line2 text-muted")}>{ramp ? "ON" : "OFF"}</span>
           </button>
 
           <button onClick={start} className="btn btn-primary btn-lg w-full">Start Showdown</button>
         </div>
 
-        <p className="text-xs text-[#9fb0d3] text-center">{count} statements loaded</p>
+        <p className="text-xs text-muted text-center">{count} statements loaded</p>
       </div>
     );
   }
@@ -258,7 +258,7 @@ export default function TrueFalseShowdownGame({
         <div className="card p-6 text-center space-y-3">
           <div className="text-4xl">🏆</div>
           <div className="text-2xl font-bold">We have a winner!</div>
-          <div className="text-lg text-[#9fb0d3]">Lasted {round} round{round === 1 ? "" : "s"}.</div>
+          <div className="text-lg text-muted">Lasted {round} round{round === 1 ? "" : "s"}.</div>
           <div className="flex gap-2 justify-center flex-wrap pt-1">
             <button onClick={() => setScreen("menu")} className="btn btn-primary btn-lg">Play Again</button>
             {itineraryId && <Link href={`/itineraries/${itineraryId}/summary`} className="btn btn-ghost btn-lg">To Summary</Link>}
@@ -276,11 +276,11 @@ export default function TrueFalseShowdownGame({
       {Header}
 
       <div className="flex items-center justify-between text-sm">
-        <span className="text-[#9fb0d3]">Round <b className="text-white">{round}</b></span>
+        <span className="text-muted">Round <b className="text-white">{round}</b></span>
         <div className="flex items-center gap-2">
           <DiffPill d={tier} />
           {tracking && (
-            <span className="text-[#9fb0d3]">Standing: <b className="text-white">{standing}</b></span>
+            <span className="text-muted">Standing: <b className="text-white">{standing}</b></span>
           )}
         </div>
       </div>
@@ -288,7 +288,7 @@ export default function TrueFalseShowdownGame({
       {cur && (
         <div className="card p-4 space-y-4">
           <div className="flex items-center gap-2 flex-wrap">
-            {cur.testament && <span className="text-[10px] uppercase text-[#9fb0d3]">{cur.testament === "OT" ? "Old Testament" : "New Testament"}</span>}
+            {cur.testament && <span className="text-[10px] uppercase text-muted">{cur.testament === "OT" ? "Old Testament" : "New Testament"}</span>}
           </div>
 
           <div className="text-center text-xl font-semibold leading-snug">{cur.statement}</div>
@@ -300,7 +300,7 @@ export default function TrueFalseShowdownGame({
               (revealed
                 ? answerIsTrue
                   ? "border-green-500 bg-green-900/40 ring-2 ring-green-400"
-                  : "border-[#22304f] opacity-40"
+                  : "border-line3 opacity-40"
                 : "border-green-700 bg-green-900/10")
             }>
               <div className="text-2xl">✅</div>
@@ -312,7 +312,7 @@ export default function TrueFalseShowdownGame({
               (revealed
                 ? !answerIsTrue
                   ? "border-red-500 bg-red-900/40 ring-2 ring-red-400"
-                  : "border-[#22304f] opacity-40"
+                  : "border-line3 opacity-40"
                 : "border-red-700 bg-red-900/10")
             }>
               <div className="text-2xl">❌</div>
@@ -322,12 +322,12 @@ export default function TrueFalseShowdownGame({
           </div>
 
           {revealed && (
-            <div className="rounded-lg bg-[#0f1830] border border-[#22304f] px-3 py-2 text-center space-y-1">
+            <div className="rounded-lg bg-raised2 border border-line3 px-3 py-2 text-center space-y-1">
               <div className="text-sm">
                 Answer: <b className={answerIsTrue ? "text-green-300" : "text-red-300"}>{answerIsTrue ? "TRUE" : "FALSE"}</b>
               </div>
-              {cur.explanation && <div className="text-xs text-[#9fb0d3]">💡 {cur.explanation}</div>}
-              {cur.reference && <div className="text-[11px] font-semibold text-blue-300">📖 {cur.reference}</div>}
+              {cur.explanation && <div className="text-xs text-muted">💡 {cur.explanation}</div>}
+              {cur.reference && <div className="text-[11px] font-semibold text-cream">📖 {cur.reference}</div>}
             </div>
           )}
 
@@ -336,8 +336,8 @@ export default function TrueFalseShowdownGame({
           ) : (
             <div className="space-y-3">
               {tracking && (
-                <div className="rounded-lg bg-[#0f1830] border border-[#22304f] p-3 space-y-2">
-                  <div className="text-xs text-[#9fb0d3] text-center">How many are still standing?</div>
+                <div className="rounded-lg bg-raised2 border border-line3 p-3 space-y-2">
+                  <div className="text-xs text-muted text-center">How many are still standing?</div>
                   <div className="flex items-center justify-center gap-2">
                     <button onClick={() => setStandingSafe(standing - 5)} className="btn btn-ghost">−5</button>
                     <button onClick={() => setStandingSafe(standing - 1)} className="btn btn-ghost">−1</button>
@@ -347,7 +347,7 @@ export default function TrueFalseShowdownGame({
                       min={0}
                       value={standing}
                       onChange={(e) => setStandingSafe(parseInt(e.target.value, 10) || 0)}
-                      className="w-20 text-center rounded-lg bg-[#0b1220] border border-[#22304f] px-2 py-1 text-2xl font-bold text-white"
+                      className="w-20 text-center rounded-lg bg-ink border border-line3 px-2 py-1 text-2xl font-bold text-white"
                     />
                     <button onClick={() => setStandingSafe(standing + 1)} className="btn btn-ghost">+1</button>
                   </div>
@@ -365,7 +365,7 @@ export default function TrueFalseShowdownGame({
       )}
 
       <div className="flex justify-between items-center pt-1">
-        <span className="text-xs text-[#9fb0d3]">{count} statements</span>
+        <span className="text-xs text-muted">{count} statements</span>
         <button onClick={declareWinner} className="btn btn-ghost">Finish / Winner</button>
       </div>
     </div>

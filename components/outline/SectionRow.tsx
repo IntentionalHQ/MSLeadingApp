@@ -63,7 +63,7 @@ export default function SectionRow({
           {...dragHandleProps}
           role="button"
           aria-label="Drag to reorder"
-          className="touch-none cursor-grab select-none text-[#9fb0d3] px-2 py-3 flex items-center"
+          className="touch-none cursor-grab select-none text-muted px-2 py-3 flex items-center"
         >
           ⠿
         </span>
@@ -72,22 +72,22 @@ export default function SectionRow({
           onClick={onToggle}
           className="flex-1 flex items-center gap-2 py-3 pr-3 text-left min-w-0"
         >
-          <span className="text-[#9fb0d3] text-sm w-5 shrink-0">{index + 1}.</span>
+          <span className="text-muted text-sm w-5 shrink-0">{index + 1}.</span>
           <span className="text-xl w-7 text-center shrink-0" aria-hidden>{SECTION_ICON[type]}</span>
           <span className="flex-1 min-w-0">
             <span className="block truncate">{section.title}</span>
-            {gameSub && <span className="block text-xs text-[#9fb0d3] truncate">{gameSub}</span>}
+            {gameSub && <span className="block text-xs text-muted truncate">{gameSub}</span>}
           </span>
-          <span className="text-xs font-mono text-[#9fb0d3] tabular-nums shrink-0 text-right">
+          <span className="text-xs font-mono text-muted tabular-nums shrink-0 text-right">
             {row.startMin !== null && <span>{formatClock(row.startMin)} · </span>}
             {dur} min
           </span>
-          <span className={`shrink-0 text-[#9fb0d3] transition-transform ${expanded ? "rotate-90" : ""}`} aria-hidden>›</span>
+          <span className={`shrink-0 text-muted transition-transform ${expanded ? "rotate-90" : ""}`} aria-hidden>›</span>
         </button>
       </div>
 
       {expanded && (
-        <div key={`${section.id}:${type}`} className="border-t border-[#1f2a44] mt-2 pt-3 px-3 pb-3 space-y-2">
+        <div key={`${section.id}:${type}`} className="border-t border-line2 mt-2 pt-3 px-3 pb-3 space-y-2">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
               <label>Title</label>
@@ -131,26 +131,26 @@ export default function SectionRow({
                 placeholder={'e.g. "Trust in the LORD with all your heart…" — Proverbs 3:5'}
                 onBlur={(e) => { const v = e.target.value || null; if (v !== memoryVerse) onVerseChange(v); }}
               />
-              <div className="text-xs text-[#9fb0d3] mt-1">Shown on the leading screen and used by the Memory Verse Check.</div>
+              <div className="text-xs text-muted mt-1">Shown on the leading screen and used by the Memory Verse Check.</div>
             </div>
           )}
           {type === "memory_verse_check" && (
-            <div className="p-3 rounded bg-[#0b1220] border border-[#1f2a44]">
-              <div className="text-xs text-[#9fb0d3]">Memory verse</div>
+            <div className="p-3 rounded bg-ink border border-line2">
+              <div className="text-xs text-muted">Memory verse</div>
               {memoryVerse ? (
                 <div className="italic whitespace-pre-line mt-1">{memoryVerse}</div>
               ) : (
-                <div className="text-sm text-[#9fb0d3] mt-1">No memory verse set yet · add or open the Memory Verse section to enter it.</div>
+                <div className="text-sm text-muted mt-1">No memory verse set yet · add or open the Memory Verse section to enter it.</div>
               )}
             </div>
           )}
           {type === "bible_reading" && (
-            <div className="p-3 rounded bg-[#0b1220] border border-[#1f2a44]">
-              <div className="text-xs text-[#9fb0d3]">Bible passage</div>
+            <div className="p-3 rounded bg-ink border border-line2">
+              <div className="text-xs text-muted">Bible passage</div>
               {biblePassage ? (
                 <div className="font-semibold mt-1">{biblePassage}</div>
               ) : (
-                <div className="text-sm text-[#9fb0d3] mt-1">
+                <div className="text-sm text-muted mt-1">
                   No passage set yet ·{" "}
                   <button type="button" className="underline" onClick={() => focusField("bible_passage")}>Set it above</button>
                 </div>
@@ -177,7 +177,7 @@ export default function SectionRow({
                 ))}
               </select>
               {chosenReady && (
-                <div className="text-xs text-[#9fb0d3] mt-1">{(GAMES_BY_ID as any)[section.chosen_game!].short}</div>
+                <div className="text-xs text-muted mt-1">{(GAMES_BY_ID as any)[section.chosen_game!].short}</div>
               )}
             </div>
           )}

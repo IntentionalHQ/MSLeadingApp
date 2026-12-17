@@ -83,14 +83,14 @@ export default function PromptsAdminPage() {
 
       <div className="card p-3 space-y-2">
         <div className="flex gap-2 flex-wrap items-center">
-          <span className="text-xs text-[#9fb0d3] uppercase">Category</span>
+          <span className="text-xs text-muted uppercase">Category</span>
           <button onClick={() => setFilterCat("all")} className={"btn " + (filterCat === "all" ? "btn-primary" : "btn-ghost")}>All</button>
           {CATEGORIES.map((c) => (
             <button key={c} onClick={() => setFilterCat(c)} className={"btn " + (filterCat === c ? "btn-primary" : "btn-ghost")}>{c}</button>
           ))}
         </div>
         <div className="flex gap-2 flex-wrap items-center">
-          <span className="text-xs text-[#9fb0d3] uppercase">Difficulty</span>
+          <span className="text-xs text-muted uppercase">Difficulty</span>
           <button onClick={() => setFilterDiff("all")} className={"btn " + (filterDiff === "all" ? "btn-primary" : "btn-ghost")}>All</button>
           {DIFFS.map((d) => (
             <button key={d} onClick={() => setFilterDiff(d)} className={"btn " + (filterDiff === d ? "btn-primary" : "btn-ghost")}>{d}</button>
@@ -140,7 +140,7 @@ export default function PromptsAdminPage() {
             <div className="flex items-center gap-2">
               <div className="flex-1">
                 <div className="font-bold">{p.text}</div>
-                <div className="text-xs text-[#9fb0d3]">
+                <div className="text-xs text-muted">
                   {p.category} · {p.difficulty}{p.testament ? ` · ${p.testament}` : ""}{p.hint ? ` · hint: ${p.hint}` : ""}
                 </div>
               </div>
@@ -150,7 +150,7 @@ export default function PromptsAdminPage() {
             </div>
           </div>
         ))}
-        {items.length === 0 && <div className="text-sm text-[#9fb0d3] text-center p-4">No prompts. Add some above.</div>}
+        {items.length === 0 && <div className="text-sm text-muted text-center p-4">No prompts. Add some above.</div>}
       </div>
     </div>
   );

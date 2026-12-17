@@ -272,10 +272,10 @@ export default function GuessTheFakeGame({
               "rounded-lg border-2 p-3 flex items-start gap-3 transition-all " +
               (isFake ? "border-red-500 bg-red-900/40 ring-2 ring-red-400 " : "") +
               (isTrue ? "border-green-600 bg-green-900/20 " : "") +
-              (!revealed ? "border-[#2a3a5c] " : "")
+              (!revealed ? "border-line3 " : "")
             }
           >
-            <span className={"text-sm font-bold text-white px-2.5 py-1 rounded " + (isFake ? "bg-red-600" : isTrue ? "bg-green-700" : "bg-[#1f2a44]")}>{LETTERS[i]}</span>
+            <span className={"text-sm font-bold text-white px-2.5 py-1 rounded " + (isFake ? "bg-red-600" : isTrue ? "bg-green-700" : "bg-line2")}>{LETTERS[i]}</span>
             <div className="flex-1">
               <div className="font-semibold">{s.text}</div>
               {isFake && <div className="text-[11px] text-red-300 mt-1">❌ This one is FAKE</div>}
@@ -294,9 +294,9 @@ export default function GuessTheFakeGame({
   // Orientation for players — where this is in the Bible + a spoiler-free setup.
   const RefContext = ({ q }: { q: Q }) =>
     q.reference || q.context ? (
-      <div className="rounded-lg bg-[#0f1830] border border-[#22304f] px-3 py-2 text-center">
-        {q.reference && <div className="text-[11px] font-semibold text-blue-300">📖 {q.reference}</div>}
-        {q.context && <div className="text-xs text-[#9fb0d3] mt-0.5">{q.context}</div>}
+      <div className="rounded-lg bg-raised2 border border-line3 px-3 py-2 text-center">
+        {q.reference && <div className="text-[11px] font-semibold text-cream">📖 {q.reference}</div>}
+        {q.context && <div className="text-xs text-muted mt-0.5">{q.context}</div>}
       </div>
     ) : null;
 
@@ -304,7 +304,7 @@ export default function GuessTheFakeGame({
     return (
       <div className="space-y-3">
         {Header}
-        <p className="text-sm text-[#9fb0d3] text-center py-8">Loading questions…</p>
+        <p className="text-sm text-muted text-center py-8">Loading questions…</p>
       </div>
     );
   }
@@ -314,29 +314,29 @@ export default function GuessTheFakeGame({
     return (
       <div className="space-y-3">
         {Header}
-        <p className="text-sm text-[#9fb0d3]">
+        <p className="text-sm text-muted">
           Read the three statements out loud. Two are <b>true</b>, one is <b>fake</b>. Pick a mode:
         </p>
         <div className="grid gap-2">
-          <button onClick={startGroup} className="card p-4 text-left hover:border-blue-500 transition-colors">
+          <button onClick={startGroup} className="card p-4 text-left hover:border-cream transition-colors">
             <div className="font-bold text-lg">👥 Whole Group</div>
-            <div className="text-sm text-[#9fb0d3] mt-1">
+            <div className="text-sm text-muted mt-1">
               Go through rounds one at a time — everyone guesses together. Optional right/wrong tally.
             </div>
           </button>
           <button
             onClick={startTeam}
             disabled={!hasTeams}
-            className={"card p-4 text-left transition-colors " + (hasTeams ? "hover:border-blue-500" : "opacity-50 cursor-not-allowed")}
+            className={"card p-4 text-left transition-colors " + (hasTeams ? "hover:border-cream" : "opacity-50 cursor-not-allowed")}
           >
             <div className="font-bold text-lg">⚔️ Teams</div>
-            <div className="text-sm text-[#9fb0d3] mt-1">
+            <div className="text-sm text-muted mt-1">
               Two teams alternate. Each round both teams get the <b>same difficulty</b>. Correct answers score by difficulty — Easy 1, Medium 2, Hard 3.
             </div>
             {!hasTeams && <div className="text-[11px] text-amber-300 mt-2">Needs two teams — <Link href="/teams" className="underline">set up teams</Link> first.</div>}
           </button>
         </div>
-        <p className="text-xs text-[#9fb0d3] text-center">{allQ.length} questions loaded</p>
+        <p className="text-xs text-muted text-center">{allQ.length} questions loaded</p>
       </div>
     );
   }
@@ -347,19 +347,19 @@ export default function GuessTheFakeGame({
       <div className="space-y-3">
         {Header}
         <div className="flex items-center justify-between text-sm">
-          <span className="text-[#9fb0d3]">Round {gRound}</span>
-          <span className="text-[#9fb0d3]">Correct: <b className="text-white">{gRight}</b> / {gAnswered}</span>
+          <span className="text-muted">Round {gRound}</span>
+          <span className="text-muted">Correct: <b className="text-white">{gRight}</b> / {gAnswered}</span>
         </div>
         {gCur && (
           <div className="card p-4 space-y-3">
             <div className="flex items-center gap-2">
-              <span className="text-xs uppercase text-[#9fb0d3]">{gCur.q.topic}</span>
+              <span className="text-xs uppercase text-muted">{gCur.q.topic}</span>
               <DiffPill d={gCur.q.difficulty} />
             </div>
             <RefContext q={gCur.q} />
-            <div className="text-center text-sm text-[#9fb0d3]">Which statement is the fake?</div>
+            <div className="text-center text-sm text-muted">Which statement is the fake?</div>
             <StatementList d={gCur} revealed={gRevealed} />
-            {gRevealed && <div className="text-xs text-[#9fb0d3] text-center">💡 {gCur.q.explanation}</div>}
+            {gRevealed && <div className="text-xs text-muted text-center">💡 {gCur.q.explanation}</div>}
 
             {!gRevealed ? (
               <button onClick={() => setGRevealed(true)} className="btn btn-primary btn-lg w-full">👁 Reveal the Fake</button>
@@ -410,10 +410,10 @@ export default function GuessTheFakeGame({
           {[teamA, teamB].map((t, i) => {
             const active = !roundDone && currentTeamIdx === i;
             return (
-              <div key={t.id} className={"card p-3 text-center " + (active ? "ring-2 ring-blue-400" : "")}>
+              <div key={t.id} className={"card p-3 text-center " + (active ? "ring-2 ring-cream" : "")}>
                 <div className="font-bold">{t.icon} {t.name}</div>
                 <div className="text-3xl font-bold mt-1">{scores[i]}</div>
-                {active && <div className="text-[11px] text-blue-300 mt-1">Your turn</div>}
+                {active && <div className="text-[11px] text-cream mt-1">Your turn</div>}
               </div>
             );
           })}
@@ -421,10 +421,10 @@ export default function GuessTheFakeGame({
 
         <div className="card p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs uppercase text-[#9fb0d3]">Round {tRoundNum}</span>
+            <span className="text-xs uppercase text-muted">Round {tRoundNum}</span>
             <div className="flex items-center gap-2">
               <DiffPill d={tRound.difficulty} />
-              <span className="text-[10px] text-[#9fb0d3]">worth {WEIGHT[tRound.difficulty]} pt{WEIGHT[tRound.difficulty] === 1 ? "" : "s"}</span>
+              <span className="text-[10px] text-muted">worth {WEIGHT[tRound.difficulty]} pt{WEIGHT[tRound.difficulty] === 1 ? "" : "s"}</span>
             </div>
           </div>
 
@@ -438,10 +438,10 @@ export default function GuessTheFakeGame({
               <RefContext q={d.q} />
               <div className="text-center text-sm">
                 <span className="font-bold text-white">{currentTeam.icon} {currentTeam.name}</span>
-                <span className="text-[#9fb0d3]"> — which statement is the fake?</span>
+                <span className="text-muted"> — which statement is the fake?</span>
               </div>
               <StatementList d={d} revealed={tRound.revealed} />
-              {tRound.revealed && <div className="text-xs text-[#9fb0d3] text-center">💡 {d.q.explanation}</div>}
+              {tRound.revealed && <div className="text-xs text-muted text-center">💡 {d.q.explanation}</div>}
 
               {!tRound.revealed ? (
                 <button onClick={revealTeam} className="btn btn-primary btn-lg w-full">👁 Reveal the Fake</button>

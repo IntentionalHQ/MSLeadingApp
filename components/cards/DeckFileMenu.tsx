@@ -70,14 +70,14 @@ export default function DeckFileMenu({ deck, cards, onApply }: { deck: CueDeck; 
               <span className="mr-2" aria-hidden>⬇️</span>
               <span>
                 <span className="block">Download template</span>
-                <span className="block text-xs text-[#9fb0d3] font-normal">This deck as a spreadsheet, with instructions for filling it in</span>
+                <span className="block text-xs text-muted font-normal">This deck as a spreadsheet, with instructions for filling it in</span>
               </span>
             </button>
             <button type="button" className="btn btn-ghost w-full justify-start text-left" onClick={() => { setOpen(false); fileRef.current?.click(); }}>
               <span className="mr-2" aria-hidden>⬆️</span>
               <span>
                 <span className="block">Upload completed template</span>
-                <span className="block text-xs text-[#9fb0d3] font-normal">Replaces every card in this deck. File is not saved anywhere.</span>
+                <span className="block text-xs text-muted font-normal">Replaces every card in this deck. File is not saved anywhere.</span>
               </span>
             </button>
           </div>
@@ -92,16 +92,16 @@ export default function DeckFileMenu({ deck, cards, onApply }: { deck: CueDeck; 
           <div className="card p-4 w-full max-w-lg space-y-3 max-h-[90vh] overflow-y-auto">
             <div>
               <h2>Import cue cards</h2>
-              <div className="text-xs text-[#9fb0d3] truncate">{fileName}</div>
+              <div className="text-xs text-muted truncate">{fileName}</div>
             </div>
             {preview.errors.length > 0 && (
-              <div className="p-3 rounded bg-[#0b1220] border border-red-600 text-sm space-y-1">
+              <div className="p-3 rounded bg-ink border border-red-600 text-sm space-y-1">
                 <div className="text-red-400 font-semibold">Can&apos;t import this file:</div>
                 {preview.errors.map((m, i) => <div key={i}>{m}</div>)}
               </div>
             )}
             {preview.warnings.length > 0 && (
-              <div className="p-3 rounded bg-[#0b1220] border border-amber-600 text-sm space-y-1">
+              <div className="p-3 rounded bg-ink border border-amber-600 text-sm space-y-1">
                 <div className="text-amber-400 font-semibold">Heads up:</div>
                 {preview.warnings.map((m, i) => <div key={i}>{m}</div>)}
               </div>
@@ -110,20 +110,20 @@ export default function DeckFileMenu({ deck, cards, onApply }: { deck: CueDeck; 
               <>
                 {(preview.deck.title || preview.deck.passage) && (
                   <div className="text-sm">
-                    {preview.deck.title && <div><span className="text-[#9fb0d3]">Title:</span> {preview.deck.title}</div>}
-                    {preview.deck.passage && <div><span className="text-[#9fb0d3]">Passage:</span> {preview.deck.passage}</div>}
+                    {preview.deck.title && <div><span className="text-muted">Title:</span> {preview.deck.title}</div>}
+                    {preview.deck.passage && <div><span className="text-muted">Passage:</span> {preview.deck.passage}</div>}
                   </div>
                 )}
                 <div className="card p-3 space-y-2">
-                  <div className="text-xs text-[#9fb0d3]">{preview.cards.length} card{preview.cards.length === 1 ? "" : "s"}</div>
+                  <div className="text-xs text-muted">{preview.cards.length} card{preview.cards.length === 1 ? "" : "s"}</div>
                   {preview.cards.map((c, i) => (
                     <div key={i} className="text-sm">
-                      <div className="font-semibold">{i + 1}. {c.title || "Untitled card"}{c.scripture_ref && <span className="text-[#9fb0d3] font-normal"> · {c.scripture_ref}</span>}</div>
+                      <div className="font-semibold">{i + 1}. {c.title || "Untitled card"}{c.scripture_ref && <span className="text-muted font-normal"> · {c.scripture_ref}</span>}</div>
                       <ul className="mt-0.5">{c.bullets.map((b) => <CueBulletView key={b.id} bullet={b} size="sm" />)}</ul>
                     </div>
                   ))}
                 </div>
-                <p className="text-xs text-[#9fb0d3]">This replaces all {cards.length} current card{cards.length === 1 ? "" : "s"} in this deck.</p>
+                <p className="text-xs text-muted">This replaces all {cards.length} current card{cards.length === 1 ? "" : "s"} in this deck.</p>
               </>
             )}
             <div className="flex gap-2 justify-end">

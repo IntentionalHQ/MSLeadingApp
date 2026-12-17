@@ -254,7 +254,7 @@ function SignIn({ onRequest }: { onRequest: () => void }) {
         <form onSubmit={sendCode} className="space-y-4">
           <div>
             <h1>Sign in</h1>
-            <p className="text-sm text-[#9fb0d3] mt-1">We'll email you a code.</p>
+            <p className="text-sm text-muted mt-1">We'll email you a code.</p>
           </div>
           <div>
             <label htmlFor="email">Email</label>
@@ -271,8 +271,8 @@ function SignIn({ onRequest }: { onRequest: () => void }) {
         <form onSubmit={verify} className="space-y-4">
           <div>
             <h1>Check your email</h1>
-            <p className="text-sm text-[#9fb0d3] mt-1">
-              We sent a code to <span className="text-[#e6ecf5] font-semibold">{email}</span>.
+            <p className="text-sm text-muted mt-1">
+              We sent a code to <span className="text-cream font-semibold">{email}</span>.
               It can take a minute. Check spam if it doesn't show.
             </p>
           </div>
@@ -288,10 +288,10 @@ function SignIn({ onRequest }: { onRequest: () => void }) {
             {busy ? "Checking…" : "Sign in"}
           </button>
           <div className="flex justify-between text-sm">
-            <button type="button" className="text-[#9fb0d3] underline" onClick={() => { setStep("email"); setError(""); }}>
+            <button type="button" className="text-muted underline" onClick={() => { setStep("email"); setError(""); }}>
               Use a different email
             </button>
-            <button type="button" className="text-[#9fb0d3] underline disabled:no-underline disabled:opacity-60"
+            <button type="button" className="text-muted underline disabled:no-underline disabled:opacity-60"
               disabled={wait > 0 || busy} onClick={() => sendCode()}>
               {wait > 0 ? `Resend in ${wait}s` : "Send a new code"}
             </button>
@@ -300,9 +300,9 @@ function SignIn({ onRequest }: { onRequest: () => void }) {
       )}
       {error && <p role="alert" className="text-sm text-red-400 mt-4">{error}</p>}
       {step === "email" && (
-        <p className="text-sm text-[#9fb0d3] mt-5 pt-4 border-t border-[#1f2a44] text-center">
+        <p className="text-sm text-muted mt-5 pt-4 border-t border-line2 text-center">
           New here?{" "}
-          <button type="button" onClick={onRequest} className="text-[#e6ecf5] font-semibold underline">
+          <button type="button" onClick={onRequest} className="text-cream font-semibold underline">
             Request an account
           </button>
         </p>
@@ -339,12 +339,12 @@ function RequestAccount({ onBack }: { onBack: () => void }) {
           {done === "approved" ? (
             <>
               <h1>You already have an account</h1>
-              <p className="text-sm text-[#9fb0d3]">Sign in with that email and we'll send you a code.</p>
+              <p className="text-sm text-muted">Sign in with that email and we'll send you a code.</p>
             </>
           ) : (
             <>
               <h1>You're in</h1>
-              <p className="text-sm text-[#9fb0d3]">
+              <p className="text-sm text-muted">
                 Sign in with that email to view the Sunday plans now. Kennen will
                 approve your account soon to unlock chat, the calendar and the rest,
                 and we'll email you when he does.
@@ -362,7 +362,7 @@ function RequestAccount({ onBack }: { onBack: () => void }) {
       <form onSubmit={submit} className="space-y-4">
         <div>
           <h1>Request an account</h1>
-          <p className="text-sm text-[#9fb0d3] mt-1">You can view the plans right away. Kennen approves full access.</p>
+          <p className="text-sm text-muted mt-1">You can view the plans right away. Kennen approves full access.</p>
         </div>
         <div>
           <label htmlFor="req-name">Your name</label>
@@ -381,7 +381,7 @@ function RequestAccount({ onBack }: { onBack: () => void }) {
         <button className="btn btn-primary w-full" disabled={busy || !name.trim() || !email.trim()}>
           {busy ? "Sending…" : "Send request"}
         </button>
-        <button type="button" className="text-sm text-[#9fb0d3] underline w-full" onClick={onBack}>
+        <button type="button" className="text-sm text-muted underline w-full" onClick={onBack}>
           I already have an account
         </button>
       </form>
@@ -398,16 +398,16 @@ function Holding({ kind, email, onCheck }: { kind: "pending" | "archived"; email
         {kind === "pending" ? (
           <>
             <h1>Waiting for approval</h1>
-            <p className="text-sm text-[#9fb0d3]">
-              Your request for <span className="text-[#e6ecf5] font-semibold">{email}</span> is in.
+            <p className="text-sm text-muted">
+              Your request for <span className="text-cream font-semibold">{email}</span> is in.
               Kennen will approve it soon, and we'll email you when you're in.
             </p>
           </>
         ) : (
           <>
             <h1>Account switched off</h1>
-            <p className="text-sm text-[#9fb0d3]">
-              <span className="text-[#e6ecf5] font-semibold">{email}</span> no longer has access.
+            <p className="text-sm text-muted">
+              <span className="text-cream font-semibold">{email}</span> no longer has access.
               Ask Kennen if that's a mistake.
             </p>
           </>

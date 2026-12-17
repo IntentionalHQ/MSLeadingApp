@@ -28,7 +28,7 @@ export default function OfflineBanner() {
   if (online && pending === 0) return null;
 
   return (
-    <div className={"text-center text-xs py-1 -mx-4 mb-2 " + (online ? "bg-blue-900/40 text-blue-300" : "bg-yellow-900/40 text-yellow-300")}>
+    <div className={"text-center text-xs py-1 -mx-4 mb-2 " + (online ? "bg-raised2 text-cream" : "bg-yellow-900/40 text-yellow-300")}>
       {online ? `Syncing ${pending} pending change${pending === 1 ? "" : "s"}…` : `Offline — ${pending} pending change${pending === 1 ? "" : "s"} will sync when reconnected`}
     </div>
   );

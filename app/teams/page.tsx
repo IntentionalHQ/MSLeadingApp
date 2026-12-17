@@ -127,14 +127,14 @@ export default function TeamsPage() {
           <div className="flex items-center justify-between">
             <div>
               <div className="font-bold">{contest.name}</div>
-              <div className="text-xs text-[#9fb0d3]">
+              <div className="text-xs text-muted">
                 {contest.start_date ?? "—"} → {contest.end_date ?? "—"}
                 {contest.duration_months ? ` · ${contest.duration_months} month${contest.duration_months === 1 ? "" : "s"}` : contest.weeks ? ` · ${contest.weeks} weeks` : ""}
               </div>
             </div>
             {(() => {
               const label = seasonTimeLeft(contest.end_date);
-              return label ? <div className="text-xs font-semibold text-[#9fb0d3] text-right">{label}</div> : null;
+              return label ? <div className="text-xs font-semibold text-muted text-right">{label}</div> : null;
             })()}
           </div>
         </div>
@@ -168,7 +168,7 @@ export default function TeamsPage() {
             return (
               <li key={h.id} className="flex justify-between">
                 <span>{t?.name ?? "?"} {h.points > 0 ? "+" : ""}{h.points} {h.reason ? `— ${h.reason}` : ""}</span>
-                <span className="text-[#9fb0d3]">{new Date(h.created_at).toLocaleString()}</span>
+                <span className="text-muted">{new Date(h.created_at).toLocaleString()}</span>
               </li>
             );
           })}
@@ -187,7 +187,7 @@ export default function TeamsPage() {
         </div>
         {unassigned.length > 0 && (
           <>
-            <h3 className="mt-3 text-sm font-semibold text-[#9fb0d3]">Unassigned</h3>
+            <h3 className="mt-3 text-sm font-semibold text-muted">Unassigned</h3>
             <ul className="mt-1 space-y-1">
               {unassigned.map((s) => (
                 <li key={s.id} className="flex justify-between items-center gap-2">
@@ -224,10 +224,10 @@ export default function TeamsPage() {
                 {roster.map((s) => (
                   <li key={s.id} className="flex justify-between items-center">
                     <span>{s.name}</span>
-                    <button onClick={() => assign(s.id, null)} className="text-xs text-[#9fb0d3]">unassign</button>
+                    <button onClick={() => assign(s.id, null)} className="text-xs text-muted">unassign</button>
                   </li>
                 ))}
-                {roster.length === 0 && <li className="text-xs text-[#9fb0d3]">No students yet</li>}
+                {roster.length === 0 && <li className="text-xs text-muted">No students yet</li>}
               </ul>
             </div>
           );
@@ -334,7 +334,7 @@ function NewSeasonModal({ teams, onClose, onCreated }: { teams: Team[]; onClose:
           </div>
         </div>
 
-        <p className="text-xs text-[#9fb0d3]">Starting a new season renames the teams to the mascots above, resets all scores to 0, and un-assigns students (their names are kept) so you can re-shuffle the roster.</p>
+        <p className="text-xs text-muted">Starting a new season renames the teams to the mascots above, resets all scores to 0, and un-assigns students (their names are kept) so you can re-shuffle the roster.</p>
         {err && <p className="text-red-400 text-sm">{err}</p>}
         <div className="flex gap-2 justify-end">
           <button onClick={onClose} className="btn btn-ghost">Cancel</button>

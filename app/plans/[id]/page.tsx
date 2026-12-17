@@ -26,7 +26,7 @@ export default function PlanView() {
     })();
   }, [id]);
 
-  if (it === undefined) return <p className="text-sm text-[#9fb0d3]">Loading…</p>;
+  if (it === undefined) return <p className="text-sm text-muted">Loading…</p>;
   if (it === null) return <PageHeader title="Plan not found" backHref="/plans" backLabel="Plans" />;
 
   // Running clock: each section starts where the last one ended, unless it
@@ -42,7 +42,7 @@ export default function PlanView() {
   const field = (label: string, value: string | null) =>
     value ? (
       <div>
-        <div className="text-xs font-semibold text-[#9fb0d3] uppercase tracking-wide">{label}</div>
+        <div className="text-xs font-semibold text-muted uppercase tracking-wide">{label}</div>
         <p className="text-sm whitespace-pre-wrap break-words mt-0.5">{value}</p>
       </div>
     ) : null;
@@ -56,7 +56,7 @@ export default function PlanView() {
         subtitle={
           <span className="inline-flex flex-wrap items-center gap-2">
             {it.scheduled_date ?? "No date"}
-            {parseClock(it.start_time) !== null && <span className="text-blue-300">{formatClock(parseClock(it.start_time)!)}</span>}
+            {parseClock(it.start_time) !== null && <span className="text-cream">{formatClock(parseClock(it.start_time)!)}</span>}
             {total > 0 && <span>{total} min</span>}
             <StatusTag status={it.status} />
           </span>
@@ -72,7 +72,7 @@ export default function PlanView() {
       )}
 
       {sections.length === 0 ? (
-        <p className="text-sm text-[#9fb0d3]">No sections planned yet.</p>
+        <p className="text-sm text-muted">No sections planned yet.</p>
       ) : (
         <ol className="space-y-2">
           {timed.map(({ s, start }) => (
@@ -84,12 +84,12 @@ export default function PlanView() {
                     <span className="truncate">{s.title || SECTION_LABEL[s.section_type]}</span>
                   </div>
                   {s.title && s.title !== SECTION_LABEL[s.section_type] && (
-                    <div className="text-xs text-[#9fb0d3]">{SECTION_LABEL[s.section_type]}</div>
+                    <div className="text-xs text-muted">{SECTION_LABEL[s.section_type]}</div>
                   )}
                 </div>
                 <div className="text-xs text-right shrink-0">
-                  {start !== null && <div className="text-blue-300">{formatClock(start)}</div>}
-                  {s.duration_minutes ? <div className="text-[#9fb0d3]">{s.duration_minutes} min</div> : null}
+                  {start !== null && <div className="text-cream">{formatClock(start)}</div>}
+                  {s.duration_minutes ? <div className="text-muted">{s.duration_minutes} min</div> : null}
                 </div>
               </div>
               {field("What to do", s.instructions)}

@@ -12,7 +12,7 @@ export default function StandaloneGameStubPage() {
     return (
       <div className="card p-6 space-y-3">
         <h1>Unknown game</h1>
-        <p className="text-sm text-[#9fb0d3]">No game type matches "{game}".</p>
+        <p className="text-sm text-muted">No game type matches "{game}".</p>
         <Link href="/games" className="btn btn-primary">← Back to games</Link>
       </div>
     );
@@ -28,10 +28,10 @@ export default function StandaloneGameStubPage() {
 
       <div className="card p-4 space-y-3">
         <div>
-          <div className="text-xs uppercase text-[#9fb0d3]">How to play</div>
+          <div className="text-xs uppercase text-muted">How to play</div>
           <p className="mt-1">{def.description}</p>
         </div>
-        <div className="p-3 rounded bg-[#0b1220] border border-yellow-600 text-sm">
+        <div className="p-3 rounded bg-ink border border-yellow-600 text-sm">
           🚧 This game hasn't been built yet. Framework is in place — we'll wire up
           the play screen next.
         </div>

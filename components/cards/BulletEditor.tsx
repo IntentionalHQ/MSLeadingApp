@@ -44,12 +44,12 @@ export default function BulletEditor({ bullets, onChange }: { bullets: CueBullet
       {bullets.map((b, i) => {
         const bg = colorBg(b.color);
         return (
-          <div key={b.id} className="rounded-lg border border-[#1f2a44]" style={{ background: bg !== "transparent" ? bg : "#0b1220" }}>
+          <div key={b.id} className="rounded-lg border border-line2" style={{ background: bg !== "transparent" ? bg : "#0A0A0A" }}>
             <div className="flex items-center gap-1.5 p-1.5">
               <button
                 type="button"
                 onClick={() => setOpen((o) => (o === b.id ? null : b.id))}
-                className={"shrink-0 flex items-center gap-0.5 rounded-md px-1.5 min-h-[36px] text-[#9fb0d3] " + (open === b.id ? "bg-[#28345a]" : "bg-[#1f2a44]")}
+                className={"shrink-0 flex items-center gap-0.5 rounded-md px-1.5 min-h-[36px] text-muted " + (open === b.id ? "bg-hover" : "bg-line2")}
                 aria-label="Mark this bullet"
                 aria-expanded={open === b.id}
                 title="Symbols and highlight"
@@ -79,15 +79,15 @@ export default function BulletEditor({ bullets, onChange }: { bullets: CueBullet
                 }}
               />
               {/* Phones: the text box gets the whole row; move/delete live in the toolbar below. */}
-              <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="hidden sm:inline-flex shrink-0 text-[#9fb0d3] px-1 disabled:opacity-30" aria-label="Move up">↑</button>
-              <button type="button" onClick={() => move(i, 1)} disabled={i === bullets.length - 1} className="hidden sm:inline-flex shrink-0 text-[#9fb0d3] px-1 disabled:opacity-30" aria-label="Move down">↓</button>
+              <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="hidden sm:inline-flex shrink-0 text-muted px-1 disabled:opacity-30" aria-label="Move up">↑</button>
+              <button type="button" onClick={() => move(i, 1)} disabled={i === bullets.length - 1} className="hidden sm:inline-flex shrink-0 text-muted px-1 disabled:opacity-30" aria-label="Move down">↓</button>
               <span className="hidden sm:inline-flex shrink-0 items-center">
-                <Confirm label="✕" title="Delete bullet" confirmLabel="Delete" className="text-[#9fb0d3] hover:text-red-400 px-1" onConfirm={() => remove(b.id)} />
+                <Confirm label="✕" title="Delete bullet" confirmLabel="Delete" className="text-muted hover:text-red-400 px-1" onConfirm={() => remove(b.id)} />
               </span>
             </div>
 
             {open === b.id && (
-              <div className="border-t border-[#1f2a44] px-2 py-2 space-y-2">
+              <div className="border-t border-line2 px-2 py-2 space-y-2">
                 <div className="flex flex-wrap gap-1">
                   {CUE_SYMBOLS.map(({ id, short, label, icon: Icon }) => {
                     const on = b.symbols.includes(id);
@@ -96,7 +96,7 @@ export default function BulletEditor({ bullets, onChange }: { bullets: CueBullet
                         key={id}
                         type="button"
                         onClick={() => toggleSymbol(b.id, id)}
-                        className={"flex items-center gap-1 rounded-full border px-2 py-1 text-xs font-medium " + (on ? "border-blue-500 bg-[#1a2540] text-blue-300" : "border-[#2a3654] bg-[#121a2b] text-[#9fb0d3]")}
+                        className={"flex items-center gap-1 rounded-full border px-2 py-1 text-xs font-medium " + (on ? "border-cream bg-raised2 text-cream" : "border-line3 bg-raised text-muted")}
                         title={label}
                         aria-pressed={on}
                       >
@@ -106,18 +106,18 @@ export default function BulletEditor({ bullets, onChange }: { bullets: CueBullet
                   })}
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs text-[#9fb0d3] mr-1">Highlight</span>
+                  <span className="text-xs text-muted mr-1">Highlight</span>
                   {CUE_COLORS.map((c) => (
                     <button
                       key={c.id || "none"}
                       type="button"
                       onClick={() => update(b.id, { color: c.id as CueColor })}
-                      className={"h-7 w-7 rounded-full border-2 " + (b.color === c.id ? "border-[#e6ecf5]" : "border-[#2a3654]")}
+                      className={"h-7 w-7 rounded-full border-2 " + (b.color === c.id ? "border-cream" : "border-line3")}
                       style={{ background: c.id ? c.bg.replace(/0\.2\d\)/, "0.75)") : "transparent" }}
                       title={c.label}
                       aria-label={c.label}
                       aria-pressed={b.color === c.id}
-                    >{!c.id && <span className="text-xs text-[#9fb0d3]">–</span>}</button>
+                    >{!c.id && <span className="text-xs text-muted">–</span>}</button>
                   ))}
                 </div>
                 <div className="flex gap-2 sm:hidden">
@@ -131,7 +131,7 @@ export default function BulletEditor({ bullets, onChange }: { bullets: CueBullet
         );
       })}
       <button type="button" onClick={add} className="btn btn-ghost w-full !min-h-[40px] text-sm">+ Bullet</button>
-      <div className="hidden sm:block text-xs text-[#9fb0d3]">Enter = new line inside the bullet · Shift+Enter = next bullet</div>
+      <div className="hidden sm:block text-xs text-muted">Enter = new line inside the bullet · Shift+Enter = next bullet</div>
     </div>
   );
 }

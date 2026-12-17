@@ -50,7 +50,7 @@ function PresentInner() {
   };
 
   if (!deck || !cards) {
-    return <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0b1220] text-[#9fb0d3]">Loading cards…</div>;
+    return <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink text-muted">Loading cards…</div>;
   }
   return (
     <CardPresenter

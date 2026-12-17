@@ -65,18 +65,18 @@ export default function AdminHubPage() {
         {BANKS.map((b) => {
           const s = stats[b.table];
           return (
-            <Link key={b.table} href={b.href} className="card p-4 hover:border-blue-500 transition-colors">
+            <Link key={b.table} href={b.href} className="card p-4 hover:border-cream transition-colors">
               <div className="flex items-start gap-3">
                 <div className="text-3xl leading-none">{b.icon}</div>
                 <div className="flex-1">
                   <div className="flex items-center gap-2">
                     <div className="font-bold text-lg">{b.title}</div>
-                    <span className="text-xs px-2 py-0.5 rounded bg-[#1f2a44] text-[#9fb0d3]">
+                    <span className="text-xs px-2 py-0.5 rounded bg-line2 text-muted">
                       {s?.loading ? "…" : s?.count === -1 ? "table not created" : `${s?.count} entries`}
                     </span>
                   </div>
-                  <div className="text-sm text-[#9fb0d3] mt-1">{b.subtitle}</div>
-                  <div className="text-xs text-[#9fb0d3] mt-2">
+                  <div className="text-sm text-muted mt-1">{b.subtitle}</div>
+                  <div className="text-xs text-muted mt-2">
                     Used by: {b.usedBy.join(", ")}
                   </div>
                 </div>

@@ -139,7 +139,7 @@ export default function FourCornersGame({ itineraryId, backHref, backLabel = "â†
         </div>
       ) : !current ? (
         <div className="card p-6 text-center space-y-3">
-          <div className="text-sm text-[#9fb0d3]">
+          <div className="text-sm text-muted">
             Label the four corners of the room <b>A</b>, <b>B</b>, <b>C</b>, <b>D</b>. Read each
             question, kids run to the corner of their answer, then reveal. Great for a big group â€”
             everyone answers every time.
@@ -148,7 +148,7 @@ export default function FourCornersGame({ itineraryId, backHref, backLabel = "â†
         </div>
       ) : (
         <div className="card p-4 space-y-3">
-          <div className="text-xs uppercase text-[#9fb0d3]">Question {asked}</div>
+          <div className="text-xs uppercase text-muted">Question {asked}</div>
           <div className="text-xl font-semibold text-center">{current.text}</div>
 
           <div className="grid grid-cols-2 gap-2">
@@ -168,7 +168,7 @@ export default function FourCornersGame({ itineraryId, backHref, backLabel = "â†
                 >
                   <div className="flex items-center justify-between">
                     <span className={"text-xs font-bold text-white px-2 py-0.5 rounded " + c.chip}>{c.key}</span>
-                    <span className="text-[10px] text-[#9fb0d3]">{c.label}</span>
+                    <span className="text-[10px] text-muted">{c.label}</span>
                   </div>
                   <div className="font-semibold mt-1">{stripLabel(choice)}</div>
                   {isAnswer && <div className="text-[11px] text-green-400 mt-1">âœ… Correct</div>}
@@ -192,14 +192,14 @@ export default function FourCornersGame({ itineraryId, backHref, backLabel = "â†
           )}
 
           <div className="flex justify-between items-center pt-1">
-            <span className="text-xs text-[#9fb0d3]">{used.length} of {pool.length} used</span>
+            <span className="text-xs text-muted">{used.length} of {pool.length} used</span>
             <button onClick={() => setFinished(true)} className="btn btn-ghost">Finish Game</button>
           </div>
         </div>
       )}
 
       {pool.length === 0 && (
-        <p className="text-xs text-[#9fb0d3] text-center">Loading questionsâ€¦ (need 4-choice questions in the bank)</p>
+        <p className="text-xs text-muted text-center">Loading questionsâ€¦ (need 4-choice questions in the bank)</p>
       )}
     </div>
   );

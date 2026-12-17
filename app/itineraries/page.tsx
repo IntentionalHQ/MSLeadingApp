@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { todayLocal, parseClock, formatClock } from "@/lib/dates";
 import PageHeader from "@/components/PageHeader";
+import SundaysTabs from "@/components/nav/SundaysTabs";
 import Confirm from "@/components/Confirm";
 import type { Itinerary } from "@/lib/types";
 import StatusTag from "@/components/StatusTag";
@@ -41,9 +42,9 @@ export default function ItinerariesPage() {
     <li key={it.id} className="card p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
       <div className="min-w-0">
         <div className="font-semibold truncate flex items-center gap-2"><span className="truncate">{it.title}</span>{!useTemplate && <StatusTag status={it.status} />}</div>
-        <div className="text-xs text-[#9fb0d3]">
+        <div className="text-xs text-muted">
           {it.lesson_title ?? "—"} · {it.scheduled_date ?? new Date(it.created_at).toLocaleDateString()}
-          {parseClock(it.start_time) !== null && <span className="text-blue-300"> · {formatClock(parseClock(it.start_time)!)}</span>}
+          {parseClock(it.start_time) !== null && <span className="text-cream"> · {formatClock(parseClock(it.start_time)!)}</span>}
         </div>
       </div>
       <div className="flex gap-2 shrink-0">
@@ -60,13 +61,13 @@ export default function ItinerariesPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="Sundays"
-        right={<>
-          <Link href="/itineraries/calendar" className="btn btn-ghost">🗓️ Calendar</Link>
-          <Link href="/itineraries/new" className="btn btn-primary">+ New Sunday</Link>
-        </>}
-      />
+      <div>
+        <SundaysTabs />
+        <PageHeader
+          title="Sundays"
+          right={<Link href="/itineraries/new" className="btn btn-primary">+ New Sunday</Link>}
+        />
+      </div>
 
       {upcoming.length > 0 && (
         <div>
@@ -83,7 +84,7 @@ export default function ItinerariesPage() {
       )}
 
       {sundays.length === 0 && (
-        <p className="text-sm text-[#9fb0d3]">No Sundays yet. Plan your first one.</p>
+        <p className="text-sm text-muted">No Sundays yet. Plan your first one.</p>
       )}
 
       {templates.length > 0 && (
@@ -96,13 +97,13 @@ export default function ItinerariesPage() {
       {trashed.length > 0 && (
         <div>
           <h2 className="mt-6 mb-1">Recently deleted</h2>
-          <p className="text-xs text-[#9fb0d3] mb-2">Kept for {TRASH_DAYS} days, then removed for good.</p>
+          <p className="text-xs text-muted mb-2">Kept for {TRASH_DAYS} days, then removed for good.</p>
           <ul className="space-y-2">
             {trashed.map((it) => (
               <li key={it.id} className="card p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 opacity-80">
                 <div className="min-w-0">
-                  <div className="font-semibold truncate">{it.title}{it.is_template && <span className="text-xs text-[#9fb0d3] font-normal"> · template</span>}</div>
-                  <div className="text-xs text-[#9fb0d3]">
+                  <div className="font-semibold truncate">{it.title}{it.is_template && <span className="text-xs text-muted font-normal"> · template</span>}</div>
+                  <div className="text-xs text-muted">
                     {it.lesson_title ?? "—"} · {it.scheduled_date ?? new Date(it.created_at).toLocaleDateString()} · {daysLeft(it.deleted_at!)} day{daysLeft(it.deleted_at!) === 1 ? "" : "s"} left
                   </div>
                 </div>

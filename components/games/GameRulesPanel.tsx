@@ -30,7 +30,7 @@ export default function GameRulesPanel() {
 
   const block = (title: string, items: string[]) => (
     <div>
-      <div className="text-xs uppercase tracking-wide text-[#9fb0d3] mb-1">{title}</div>
+      <div className="text-xs uppercase tracking-wide text-muted mb-1">{title}</div>
       <ol className="space-y-1.5 text-sm list-decimal pl-5">
         {items.map((t, i) => <li key={i}>{t}</li>)}
       </ol>
@@ -46,11 +46,11 @@ export default function GameRulesPanel() {
         className="w-full flex items-center justify-between gap-2 p-4 text-left"
       >
         <span className="font-semibold"><span className="mr-2" aria-hidden>{def.icon}</span>Rules: {def.label}</span>
-        <span className={`text-[#9fb0d3] transition-transform ${open ? "rotate-90" : ""}`} aria-hidden>›</span>
+        <span className={`text-muted transition-transform ${open ? "rotate-90" : ""}`} aria-hidden>›</span>
       </button>
       {open && (
-        <div className="px-4 pb-4 space-y-4 border-t border-[#1f2a44] pt-3">
-          <p className="text-sm text-[#9fb0d3]">{def.description}</p>
+        <div className="px-4 pb-4 space-y-4 border-t border-line2 pt-3">
+          <p className="text-sm text-muted">{def.description}</p>
           {block("Setup", rules.setup)}
           {block("How to play", rules.play)}
           {block("Scoring", rules.scoring)}

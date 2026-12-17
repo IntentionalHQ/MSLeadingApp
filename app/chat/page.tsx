@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useMe } from "@/lib/me";
+import HouseMark from "@/components/nav/HouseMark";
 
 // The one group chat, "MS School Leading". Every approved leader sees it;
 // the database (v22) refuses anyone else. New messages arrive live through
@@ -32,7 +33,7 @@ export default function ChatPage() {
   const { session } = useMe();
   // Local preview (not signed in): the database won't show chat to a visitor.
   if (!session) return (
-    <div className="card p-4 text-sm text-[#9fb0d3]">
+    <div className="card p-4 text-sm text-muted">
       Local preview: chat needs a real sign-in. Tap "Sign in" in the yellow bar.
     </div>
   );
@@ -68,7 +69,8 @@ function Chat() {
     const fit = () => {
       if (!el) return;
       el.style.top = `${vv?.offsetTop ?? 0}px`;
-      el.style.height = `${vv?.height ?? window.innerHeight}px`;
+      // Leave room for the bottom tabs (TabBar sets --tabbar-h; 0 while typing).
+      el.style.height = `calc(${vv?.height ?? window.innerHeight}px - var(--tabbar-h, 0px))`;
     };
     fit();
     vv?.addEventListener("resize", fit);
@@ -156,7 +158,7 @@ function Chat() {
     const newDay = !prev || new Date(prev.created_at).toDateString() !== new Date(m.created_at).toDateString();
     if (newDay)
       rows.push(
-        <div key={"d" + m.id} className="text-center text-xs text-[#9fb0d3] py-2">{dayLabel(m.created_at)}</div>
+        <div key={"d" + m.id} className="text-center text-xs text-muted py-2">{dayLabel(m.created_at)}</div>
       );
     const mine = m.user_id === profile.id;
     const startsGroup = newDay || !prev || prev.user_id !== m.user_id ||
@@ -164,15 +166,15 @@ function Chat() {
     rows.push(
       <div key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"} ${startsGroup ? "mt-3" : "mt-0.5"}`}>
         {startsGroup && (
-          <div className="text-xs text-[#9fb0d3] mb-1 px-1">
-            {!mine && <span className="font-semibold text-[#c7d2ea]">{m.sender_name || "Someone"}</span>}
+          <div className="text-xs text-muted mb-1 px-1">
+            {!mine && <span className="font-semibold text-soft">{m.sender_name || "Someone"}</span>}
             {!mine && " · "}
             {time(m.created_at)}
           </div>
         )}
         <div
           className={`max-w-[80%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[15px] leading-snug ${
-            mine ? "bg-[#3b82f6] text-white rounded-br-md" : "bg-[#1f2a44] text-[#e6ecf5] rounded-bl-md"
+            mine ? "bg-cream text-ink rounded-br-md" : "bg-line2 text-cream rounded-bl-md"
           }`}
         >
           {m.body}
@@ -182,17 +184,16 @@ function Chat() {
   });
 
   return (
-    <div ref={box} className="fixed inset-x-0 top-0 z-50 flex flex-col bg-[#0b1220]" style={{ height: "100dvh" }}>
-      <header className="shrink-0 border-b border-[#1f2a44] bg-[#0b1220]/95 backdrop-blur">
+    <div ref={box} className="fixed inset-x-0 top-0 z-50 flex flex-col bg-ink" style={{ height: "calc(100dvh - var(--tabbar-h, 0px))" }}>
+      <header className="shrink-0 border-b border-line2 bg-ink/95 backdrop-blur">
         <div className="max-w-3xl mx-auto flex items-center gap-3 px-3 py-2" style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}>
-          <Link href="/" aria-label="Back to MS Leading"
-            className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#121a2b] border border-[#2a3654] text-lg active:scale-95">
-            ←
+          <Link href="/" aria-label="CHC Lead home" className="inline-flex items-center justify-center w-11 h-11 -ml-1 text-cream">
+            <HouseMark size={30} />
           </Link>
           <div className="min-w-0">
-            <div className="font-bold truncate">MS School Leading</div>
-            <div className="text-xs text-[#9fb0d3] flex items-center gap-1.5">
-              <span className={`inline-block w-2 h-2 rounded-full ${live ? "bg-green-400" : "bg-[#4b5878]"}`} aria-hidden />
+            <div className="font-semibold truncate">MS School Leading</div>
+            <div className="text-xs text-muted flex items-center gap-1.5">
+              <span className={`inline-block w-2 h-2 rounded-full ${live ? "bg-green-400" : "bg-tab-off"}`} aria-hidden />
               {live ? "Live" : "Connecting…"}
             </div>
           </div>
@@ -204,19 +205,19 @@ function Chat() {
         <div className="max-w-3xl w-full mx-auto px-3 pb-3">
           {more && (
             <div className="text-center pt-3">
-              <button type="button" className="text-sm text-[#9fb0d3] underline" onClick={loadEarlier}>Load earlier messages</button>
+              <button type="button" className="text-sm text-muted underline" onClick={loadEarlier}>Load earlier messages</button>
             </div>
           )}
           {loading ? (
-            <p className="text-center text-sm text-[#9fb0d3] py-8">Loading…</p>
+            <p className="text-center text-sm text-muted py-8">Loading…</p>
           ) : msgs.length === 0 && !error ? (
-            <p className="text-center text-sm text-[#9fb0d3] py-8">No messages yet. Say hi 👋</p>
+            <p className="text-center text-sm text-muted py-8">No messages yet. Say hi 👋</p>
           ) : null}
           {rows}
         </div>
       </div>
 
-      <form onSubmit={send} className="shrink-0 border-t border-[#1f2a44] bg-[#0b1220]"
+      <form onSubmit={send} className="shrink-0 border-t border-line2 bg-ink"
         style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}>
         {error && <p role="alert" className="max-w-3xl mx-auto text-xs text-red-400 px-3 pt-2">{error}</p>}
         <div className="max-w-3xl mx-auto flex items-end gap-2 px-3 pt-2">

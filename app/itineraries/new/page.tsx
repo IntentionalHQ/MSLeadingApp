@@ -148,16 +148,16 @@ function NewSundayInner() {
 
         {sourceId && preview.length > 0 && (
           <div className="card p-3 space-y-1">
-            <div className="text-xs text-[#9fb0d3]">Copies {preview.length} section{preview.length === 1 ? "" : "s"}:</div>
+            <div className="text-xs text-muted">Copies {preview.length} section{preview.length === 1 ? "" : "s"}:</div>
             <ul className="text-sm space-y-0.5">
               {preview.map((s) => (
                 <li key={s.id} className="flex justify-between gap-2">
                   <span className="truncate"><span className="mr-1" aria-hidden>{SECTION_ICON[s.section_type]}</span>{s.title}</span>
-                  <span className="text-[#9fb0d3] font-mono tabular-nums shrink-0">{s.duration_minutes ?? 0} min</span>
+                  <span className="text-muted font-mono tabular-nums shrink-0">{s.duration_minutes ?? 0} min</span>
                 </li>
               ))}
             </ul>
-            <div className="text-xs text-[#9fb0d3] font-mono tabular-nums pt-1 border-t border-[#1f2a44]">Total {totalMinutes(preview)} min</div>
+            <div className="text-xs text-muted font-mono tabular-nums pt-1 border-t border-line2">Total {totalMinutes(preview)} min</div>
           </div>
         )}
 

@@ -230,7 +230,7 @@ export default function DeckEditorPage() {
             <label>Goal time (min)</label>
             <input type="number" inputMode="numeric" min={0} defaultValue={deck.goal_minutes ?? ""} placeholder="20"
               onBlur={(e) => { const v = e.target.value ? parseInt(e.target.value, 10) : null; if (v !== deck.goal_minutes) patchDeck({ goal_minutes: Number.isNaN(v as number) ? null : v }); }} />
-            <div className="text-xs text-[#9fb0d3] mt-1">The presenter counts down from this next to the running clock.</div>
+            <div className="text-xs text-muted mt-1">The presenter counts down from this next to the running clock.</div>
           </div>
         </div>
         {/* Name each section colour in use; the presenter shows "● name · → ● next name". */}
@@ -252,7 +252,7 @@ export default function DeckEditorPage() {
                 </div>
               ))}
             </div>
-            <div className="text-xs text-[#9fb0d3] mt-1">Shown while presenting as where you are and what's next.</div>
+            <div className="text-xs text-muted mt-1">Shown while presenting as where you are and what's next.</div>
           </div>
         )}
       </div>
@@ -265,34 +265,34 @@ export default function DeckEditorPage() {
 
       {tab === "cards" && (<>
       {/* Cards */}
-      {cards.length > 0 && <div className="text-xs text-[#9fb0d3] -mb-1">Tap a card to edit it. Drag ⠿ to reorder.</div>}
+      {cards.length > 0 && <div className="text-xs text-muted -mb-1">Tap a card to edit it. Drag ⠿ to reorder.</div>}
       <div ref={listRef} className="space-y-5">
         {cards.map((c, i) => {
           const isOpen = expanded === c.id;
           const warn = cardFitWarning(c);
           return (
             <div key={c.id}>
-              {dragging && dragging.overIndex === i && <div className="h-0.5 bg-blue-500 rounded mb-2" />}
+              {dragging && dragging.overIndex === i && <div className="h-0.5 bg-cream rounded mb-2" />}
               <div
                 id={`card-${c.id}`}
-                className={`card overflow-hidden border-2 border-[#2f3d60] shadow-lg shadow-black/30 ${dragging?.id === c.id ? "opacity-50" : ""}`}
+                className={`card overflow-hidden border-2 border-line3 shadow-lg shadow-black/30 ${dragging?.id === c.id ? "opacity-50" : ""}`}
                 style={colorSolid(c.color) ? { borderLeft: `5px solid ${colorSolid(c.color)}` } : undefined}
               >
                 {/* Header band: a lighter strip with the card number, so each card reads as its own block. */}
-                <div className="flex items-stretch bg-[#172138] border-b border-[#2a3654]">
-                  <span onPointerDown={startDrag(c.id)} role="button" aria-label="Drag to reorder" className="touch-none cursor-grab select-none text-[#9fb0d3] px-2 py-3 flex items-center">⠿</span>
+                <div className="flex items-stretch bg-raised2 border-b border-line3">
+                  <span onPointerDown={startDrag(c.id)} role="button" aria-label="Drag to reorder" className="touch-none cursor-grab select-none text-muted px-2 py-3 flex items-center">⠿</span>
                   <button type="button" onClick={() => openCard(expanded === c.id ? null : c.id)} className="flex-1 flex items-center gap-2 py-3 pr-3 text-left min-w-0">
-                    <span className="shrink-0 rounded-md bg-[#2a3654] px-1.5 py-0.5 text-xs font-mono text-[#e6ecf5]">{i + 1}/{cards.length}</span>
+                    <span className="shrink-0 rounded-md bg-line3 px-1.5 py-0.5 text-xs font-mono text-cream">{i + 1}/{cards.length}</span>
                     <span className="flex-1 min-w-0">
-                      <span className="block truncate font-semibold">{c.title || <span className="text-[#9fb0d3] font-normal">Untitled card</span>}</span>
+                      <span className="block truncate font-semibold">{c.title || <span className="text-muted font-normal">Untitled card</span>}</span>
                       {(c.scripture_ref || warn) && (
                         <span className="block text-xs truncate">
-                          {c.scripture_ref && <span className="text-[#9fb0d3]">{c.scripture_ref}</span>}
-                          {warn && <span className="text-[#9fb0d3]">{c.scripture_ref ? " · " : ""}scrolls on phone</span>}
+                          {c.scripture_ref && <span className="text-muted">{c.scripture_ref}</span>}
+                          {warn && <span className="text-muted">{c.scripture_ref ? " · " : ""}scrolls on phone</span>}
                         </span>
                       )}
                     </span>
-                    <span className={"shrink-0 rounded-lg px-2.5 py-1 text-xs font-semibold " + (isOpen ? "bg-[#1f2a44] text-[#9fb0d3]" : "bg-blue-600 text-white")}>{isOpen ? "Done" : "✎ Edit"}</span>
+                    <span className={"shrink-0 rounded-lg px-2.5 py-1 text-xs font-semibold " + (isOpen ? "bg-line2 text-muted" : "bg-cream text-ink")}>{isOpen ? "Done" : "✎ Edit"}</span>
                   </button>
                 </div>
 
@@ -318,19 +318,19 @@ export default function DeckEditorPage() {
                 {!isOpen && (c.bullets.length > 0 || c.key_line || c.transition) && (
                   <div role="button" tabIndex={0} onClick={() => openCard(c.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openCard(c.id); } }} className="px-3 pb-3 -mt-1 cursor-pointer" title="Tap to edit this card">
                     <ul className="space-y-0.5">{filledBullets(c.bullets).map((b) => <CueBulletView key={b.id} bullet={b} size="sm" />)}</ul>
-                    {c.key_line && <div className="mt-2 text-sm italic border-l-2 border-blue-500 pl-2 text-[#e6ecf5]">“{c.key_line}”</div>}
-                    {c.transition && <div className="mt-2 text-sm border-l-2 border-purple-500 pl-2 text-[#9fb0d3]">{c.transition}</div>}
+                    {c.key_line && <div className="mt-2 text-sm italic border-l-2 border-cream pl-2 text-cream">“{c.key_line}”</div>}
+                    {c.transition && <div className="mt-2 text-sm border-l-2 border-muted pl-2 text-muted">{c.transition}</div>}
                   </div>
                 )}
 
                 {isOpen && (
-                  <div className="border-t border-[#1f2a44] mt-1 pt-3 px-3 pb-3 space-y-3">
+                  <div className="border-t border-line2 mt-1 pt-3 px-3 pb-3 space-y-3">
                     <div>
                       <label>Card title</label>
                       <AutoTextarea rows={1} defaultValue={c.title} placeholder="Jairus Had Everything. The Woman Had Nothing. Both Needed Jesus."
                         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); (e.target as HTMLTextAreaElement).blur(); } }}
                         onBlur={(e) => { const v = e.target.value.replace(/\s+/g, " ").trim(); if (v !== c.title) patchCard(c.id, { title: v }); }} />
-                      <div className="text-xs text-[#9fb0d3] mt-1">A conversational headline that tells you what this section is about in one glance.</div>
+                      <div className="text-xs text-muted mt-1">A conversational headline that tells you what this section is about in one glance.</div>
                     </div>
                     <div>
                       <label>Scripture (optional)</label>
@@ -345,15 +345,15 @@ export default function DeckEditorPage() {
                             key={col.id || "none"}
                             type="button"
                             onClick={() => { if (col.id !== c.color) patchCard(c.id, { color: col.id }); }}
-                            className={"h-8 w-8 rounded-full border-2 " + (c.color === col.id ? "border-[#e6ecf5]" : "border-[#2a3654]")}
+                            className={"h-8 w-8 rounded-full border-2 " + (c.color === col.id ? "border-cream" : "border-line3")}
                             style={{ background: colorSolid(col.id) ?? "transparent" }}
                             title={col.label}
                             aria-label={col.label}
                             aria-pressed={c.color === col.id}
-                          >{!col.id && <span className="text-xs text-[#9fb0d3]">–</span>}</button>
+                          >{!col.id && <span className="text-xs text-muted">–</span>}</button>
                         ))}
                       </div>
-                      <div className="text-xs text-[#9fb0d3] mt-1">Give the cards of one part of the message the same colour so they read as a group.</div>
+                      <div className="text-xs text-muted mt-1">Give the cards of one part of the message the same colour so they read as a group.</div>
                     </div>
                     <div>
                       <label>Memory triggers (3–5 bullets)</label>
@@ -369,7 +369,7 @@ export default function DeckEditorPage() {
                       <AutoTextarea rows={2} defaultValue={c.transition ?? ""} placeholder="She reaches out, touches his robe, and is healed. But what Jesus calls her next might be even more powerful."
                         onBlur={(e) => { if ((e.target.value || null) !== c.transition) patchCard(c.id, { transition: e.target.value || null }); }} />
                     </div>
-                    {warn && <div className="text-xs text-[#9fb0d3]">{warn}</div>}
+                    {warn && <div className="text-xs text-muted">{warn}</div>}
                     <div className="flex flex-wrap gap-2 pt-1">
                       <button type="button" onClick={() => reorder(i, i - 1)} disabled={i === 0} className="btn btn-ghost" aria-label="Move up">↑</button>
                       <button type="button" onClick={() => reorder(i, i + 1)} disabled={i === cards.length - 1} className="btn btn-ghost" aria-label="Move down">↓</button>
@@ -382,8 +382,8 @@ export default function DeckEditorPage() {
             </div>
           );
         })}
-        {dragging && dragging.overIndex === cards.length && <div className="h-0.5 bg-blue-500 rounded" />}
-        {cards.length === 0 && <div className="card p-4 text-sm text-[#9fb0d3]">No cards yet. Add one below, or download the Excel template and have it filled in.</div>}
+        {dragging && dragging.overIndex === cards.length && <div className="h-0.5 bg-cream rounded" />}
+        {cards.length === 0 && <div className="card p-4 text-sm text-muted">No cards yet. Add one below, or download the Excel template and have it filled in.</div>}
       </div>
 
       <button type="button" onClick={addCard} className="btn btn-ghost w-full btn-lg">+ Add card</button>
@@ -397,13 +397,13 @@ export default function DeckEditorPage() {
             <AutoTextarea rows={4} defaultValue={deck.notes ?? ""} placeholder="What this message was about, who it was for, what you hoped would land. Anything future-you needs to pick it back up."
               onBlur={(e) => { if ((e.target.value || null) !== deck.notes) patchDeck({ notes: e.target.value || null }); }} />
           </div>
-          {cards.length === 0 && <div className="card p-4 text-sm text-[#9fb0d3]">Add cards on the Cue Cards tab; each one gets its own notes section here.</div>}
+          {cards.length === 0 && <div className="card p-4 text-sm text-muted">Add cards on the Cue Cards tab; each one gets its own notes section here.</div>}
           {cards.map((c, i) => (
-            <div key={c.id} className="card overflow-hidden border-2 border-[#2f3d60] shadow-lg shadow-black/30 p-4 pt-0 space-y-2">
-              <div className="-mx-4 mb-2 flex items-baseline gap-2 min-w-0 bg-[#172138] border-b border-[#2a3654] px-4 py-2.5">
-                <span className="shrink-0 rounded-md bg-[#2a3654] px-1.5 py-0.5 text-xs font-mono text-[#e6ecf5]">{i + 1}/{cards.length}</span>
-                <span className="font-semibold truncate">{c.title || <span className="text-[#9fb0d3] font-normal">Untitled card</span>}</span>
-                {c.scripture_ref && <span className="text-xs text-[#9fb0d3] shrink-0">{c.scripture_ref}</span>}
+            <div key={c.id} className="card overflow-hidden border-2 border-line3 shadow-lg shadow-black/30 p-4 pt-0 space-y-2">
+              <div className="-mx-4 mb-2 flex items-baseline gap-2 min-w-0 bg-raised2 border-b border-line3 px-4 py-2.5">
+                <span className="shrink-0 rounded-md bg-line3 px-1.5 py-0.5 text-xs font-mono text-cream">{i + 1}/{cards.length}</span>
+                <span className="font-semibold truncate">{c.title || <span className="text-muted font-normal">Untitled card</span>}</span>
+                {c.scripture_ref && <span className="text-xs text-muted shrink-0">{c.scripture_ref}</span>}
               </div>
               {c.notes_stale && (
                 <div className="rounded-lg border border-amber-600 bg-amber-900/30 text-amber-200 text-sm px-3 py-2 flex flex-wrap items-center justify-between gap-2">

@@ -31,13 +31,13 @@ export default function GamesHub({
           <Link
             key={g.id}
             href={hrefFor(g.id)}
-            className="card p-4 transition-colors hover:border-blue-500"
+            className="card p-4 transition-colors hover:border-cream"
           >
             <div className="flex items-start gap-3">
               <div className="text-3xl leading-none">{g.icon}</div>
               <div className="flex-1">
                 <div className="font-bold text-lg">{g.label}</div>
-                <div className="text-sm text-[#9fb0d3] mt-1">{g.short}</div>
+                <div className="text-sm text-muted mt-1">{g.short}</div>
               </div>
             </div>
           </Link>
@@ -46,10 +46,10 @@ export default function GamesHub({
 
       {comingSoon.length > 0 && (
         <details className="card p-3">
-          <summary className="text-sm text-[#9fb0d3] cursor-pointer">Coming soon ({comingSoon.length})</summary>
+          <summary className="text-sm text-muted cursor-pointer">Coming soon ({comingSoon.length})</summary>
           <ul className="mt-2 space-y-1.5">
             {comingSoon.map((g) => (
-              <li key={g.id} className="text-sm text-[#9fb0d3]">
+              <li key={g.id} className="text-sm text-muted">
                 <span className="mr-1" aria-hidden>{g.icon}</span>{g.label} — {g.short}
               </li>
             ))}

@@ -227,10 +227,10 @@ export default function VerseHuntGame({
     cur ? (
       <div className="card p-4 space-y-4">
         <div className="flex items-center justify-between">
-          <span className="text-xs uppercase text-[#9fb0d3]">Round {roundNum}</span>
+          <span className="text-xs uppercase text-muted">Round {roundNum}</span>
           <div className="flex items-center gap-2">
             <DiffPill d={cur.difficulty} />
-            <span className="text-[10px] text-[#9fb0d3]">
+            <span className="text-[10px] text-muted">
               worth {VERSE_HUNT_WEIGHT[cur.difficulty]} pt{VERSE_HUNT_WEIGHT[cur.difficulty] === 1 ? "" : "s"}
             </span>
           </div>
@@ -243,20 +243,20 @@ export default function VerseHuntGame({
         </div>
 
         {cur.books && (
-          <div className="rounded-lg bg-[#0f1830] border border-[#22304f] px-3 py-2 text-center">
-            <div className="text-[10px] uppercase tracking-wide text-[#9fb0d3]">Stuck? Point them to a book</div>
-            <div className="text-sm font-semibold text-blue-300 mt-0.5">📚 {cur.books}</div>
+          <div className="rounded-lg bg-raised2 border border-line3 px-3 py-2 text-center">
+            <div className="text-[10px] uppercase tracking-wide text-muted">Stuck? Point them to a book</div>
+            <div className="text-sm font-semibold text-cream mt-0.5">📚 {cur.books}</div>
           </div>
         )}
 
         {showHint ? (
-          <div className="text-center text-xs text-[#9fb0d3]">
-            Judge's example: <b className="text-blue-300">{cur.hint}</b>
+          <div className="text-center text-xs text-muted">
+            Judge's example: <b className="text-cream">{cur.hint}</b>
             <div className="mt-0.5">(kids can read <b>any</b> verse that fits)</div>
           </div>
         ) : (
           <div className="text-center">
-            <button onClick={() => setShowHint(true)} className="text-xs text-[#9fb0d3] underline">
+            <button onClick={() => setShowHint(true)} className="text-xs text-muted underline">
               Show judge's example
             </button>
           </div>
@@ -270,7 +270,7 @@ export default function VerseHuntGame({
     return (
       <div className="space-y-3">
         {Header}
-        <p className="text-sm text-[#9fb0d3] text-center py-8">Loading prompts…</p>
+        <p className="text-sm text-muted text-center py-8">Loading prompts…</p>
       </div>
     );
   }
@@ -280,14 +280,14 @@ export default function VerseHuntGame({
     return (
       <div className="space-y-3">
         {Header}
-        <p className="text-sm text-[#9fb0d3]">
+        <p className="text-sm text-muted">
           The leader reads a <b>category</b> out loud. Teams search their Bibles together — the first
           person with a verse that fits <b>stands up</b> and reads it. If the judge approves, that team
           scores. When the timer runs out, the round is a <b>tie</b> and nobody scores.
         </p>
 
         <div className="card p-4 space-y-2">
-          <div className="text-xs uppercase text-[#9fb0d3]">Time per round</div>
+          <div className="text-xs uppercase text-muted">Time per round</div>
           <div className="grid grid-cols-3 gap-2">
             {TIME_OPTIONS.map((t) => (
               <button
@@ -307,26 +307,26 @@ export default function VerseHuntGame({
           <button
             onClick={startTeams}
             disabled={!hasTeams}
-            className={"card p-4 text-left transition-colors " + (hasTeams ? "hover:border-blue-500" : "opacity-50 cursor-not-allowed")}
+            className={"card p-4 text-left transition-colors " + (hasTeams ? "hover:border-cream" : "opacity-50 cursor-not-allowed")}
           >
             <div className="font-bold text-lg">⚔️ Teams</div>
-            <div className="text-sm text-[#9fb0d3] mt-1">
+            <div className="text-sm text-muted mt-1">
               Your two teams race the same prompt. Tap the team that found it first — scores by
               difficulty (Easy 1, Medium 2, Hard 3).
             </div>
             {!hasTeams && <div className="text-[11px] text-amber-300 mt-2">Needs two teams — <Link href="/teams" className="underline">set up teams</Link> first.</div>}
           </button>
 
-          <button onClick={startFree} className="card p-4 text-left hover:border-blue-500 transition-colors">
+          <button onClick={startFree} className="card p-4 text-left hover:border-cream transition-colors">
             <div className="font-bold text-lg">👥 Free Play</div>
-            <div className="text-sm text-[#9fb0d3] mt-1">
+            <div className="text-sm text-muted mt-1">
               Just deals prompts with a timer — no scoring. Great for the whole group, or for three or
               more teams where you keep score on a whiteboard.
             </div>
           </button>
         </div>
 
-        <p className="text-xs text-[#9fb0d3] text-center">{prompts.length} prompts loaded</p>
+        <p className="text-xs text-muted text-center">{prompts.length} prompts loaded</p>
       </div>
     );
   }
@@ -356,7 +356,7 @@ export default function VerseHuntGame({
 
           {running && (
             <div className="space-y-2">
-              <div className="text-center text-xs text-[#9fb0d3]">Who stood up first with a verse the judge approves?</div>
+              <div className="text-center text-xs text-muted">Who stood up first with a verse the judge approves?</div>
               <div className="grid grid-cols-2 gap-2">
                 <button onClick={() => endRound(0)} className="btn btn-primary btn-lg">
                   {teamA.icon} {teamA.name} ✓

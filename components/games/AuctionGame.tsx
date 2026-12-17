@@ -118,7 +118,7 @@ export default function AuctionGame({ itineraryId, backHref, backLabel = "← Al
     return (
       <div className="card p-4">
         <h1>💰 Bible Auction</h1>
-        <p className="mt-2 text-[#9fb0d3]">Need two teams to play. Set them up in Teams.</p>
+        <p className="mt-2 text-muted">Need two teams to play. Set them up in Teams.</p>
         <Link href="/teams" className="btn btn-primary mt-3">Go to Teams</Link>
       </div>
     );
@@ -134,8 +134,8 @@ export default function AuctionGame({ itineraryId, backHref, backLabel = "← Al
       {/* Scoreboard */}
       <div className="grid grid-cols-2 gap-2">
         {[teamA, teamB].map((t, i) => (
-          <div key={t.id} className={"card p-3 text-center " + (turn === i && !gameOver ? "border-blue-500" : "")}>
-            <div className="text-xs text-[#9fb0d3]">{turn === i && !gameOver ? "Bidding now" : ""}</div>
+          <div key={t.id} className={"card p-3 text-center " + (turn === i && !gameOver ? "border-cream" : "")}>
+            <div className="text-xs text-muted">{turn === i && !gameOver ? "Bidding now" : ""}</div>
             <div className="font-bold">{t.icon} {t.name}</div>
             <div className="text-3xl font-bold mt-1">{fmt(cash[i])}</div>
           </div>
@@ -147,7 +147,7 @@ export default function AuctionGame({ itineraryId, backHref, backLabel = "← Al
           <div className="text-2xl">
             🎉 {gameOver.winnerIdx === null ? "It's a tie!" : `${(gameOver.winnerIdx === 0 ? teamA : teamB).name} wins!`}
           </div>
-          <div className="text-sm text-[#9fb0d3]">
+          <div className="text-sm text-muted">
             Final: {teamA.name} {fmt(cash[0])} · {teamB.name} {fmt(cash[1])} · {rounds} round{rounds === 1 ? "" : "s"}
           </div>
           <div className="flex gap-2 justify-center flex-wrap">
@@ -160,8 +160,8 @@ export default function AuctionGame({ itineraryId, backHref, backLabel = "← Al
           {phase === "bid" && (
             <>
               <div className="text-center">
-                <div className="text-sm text-[#9fb0d3]">{currentTeam?.name}'s turn</div>
-                <div className="text-xs text-[#9fb0d3] mt-1">
+                <div className="text-sm text-muted">{currentTeam?.name}'s turn</div>
+                <div className="text-xs text-muted mt-1">
                   Bank: <b>{fmt(currentCash)}</b> · Right answer doubles the bet · Wrong loses it
                 </div>
               </div>
@@ -190,7 +190,7 @@ export default function AuctionGame({ itineraryId, backHref, backLabel = "← Al
 
           {(phase === "question" || phase === "answer") && current && (
             <>
-              <div className="flex items-center justify-between text-xs uppercase text-[#9fb0d3]">
+              <div className="flex items-center justify-between text-xs uppercase text-muted">
                 <span>{currentTeam?.name} · {DIFF_LABEL[current.difficulty]}</span>
                 <span>Bid: <b className="text-white">{fmt(Math.floor(Number(bid)))}</b></span>
               </div>
@@ -198,12 +198,12 @@ export default function AuctionGame({ itineraryId, backHref, backLabel = "← Al
 
               {current.format === "multiple_choice" && current.choices && (
                 <div className="grid gap-1">
-                  {current.choices.map((c, i) => <div key={i} className="p-2 rounded bg-[#0b1220] border border-[#1f2a44]">{c}</div>)}
+                  {current.choices.map((c, i) => <div key={i} className="p-2 rounded bg-ink border border-line2">{c}</div>)}
                 </div>
               )}
 
               {showAnswer && (
-                <div className="p-3 rounded bg-[#0b1220] border border-yellow-600">
+                <div className="p-3 rounded bg-ink border border-yellow-600">
                   <div className="text-xs text-yellow-500 uppercase">Correct answer</div>
                   <div className="font-bold mt-1">{current.correct_answer}</div>
                 </div>
@@ -229,7 +229,7 @@ export default function AuctionGame({ itineraryId, backHref, backLabel = "← Al
 
       {history.length > 0 && !gameOver && (
         <div className="card p-3">
-          <div className="text-xs uppercase text-[#9fb0d3] mb-1">Recent rounds</div>
+          <div className="text-xs uppercase text-muted mb-1">Recent rounds</div>
           <ol className="text-sm space-y-1">
             {history.slice(0, 5).map((h, i) => (
               <li key={i} className="flex justify-between gap-2">
@@ -243,7 +243,7 @@ export default function AuctionGame({ itineraryId, backHref, backLabel = "← Al
         </div>
       )}
 
-      <div className="text-xs text-[#9fb0d3] text-center">
+      <div className="text-xs text-muted text-center">
         {rounds} round{rounds === 1 ? "" : "s"} played · {used.length} questions used
       </div>
     </div>

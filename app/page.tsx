@@ -5,14 +5,22 @@ import { supabase } from "@/lib/supabase";
 import { todayLocal, parseClock, formatClock } from "@/lib/dates";
 import type { Itinerary } from "@/lib/types";
 import StatusTag from "@/components/StatusTag";
+import { ScoreCard } from "@/components/ScoreBar";
+
+const STATUS_WORD: Record<string, string> = { draft: "Work in progress", ready: "Ready to go" };
+
+// "2026-12-20" → "Sunday, Dec 20"
+function longDate(d: string): string {
+  return new Date(d + "T00:00:00").toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
+}
 
 function heroLabel(date: string, today: string): { text: string; cls: string } {
   if (date === today) return { text: "Today", cls: "text-green-400" };
   const diffDays = Math.round(
     (Date.parse(date + "T00:00:00") - Date.parse(today + "T00:00:00")) / 86400000
   );
-  if (diffDays <= 7) return { text: "This Sunday", cls: "text-[#9fb0d3]" };
-  return { text: "Next up", cls: "text-[#9fb0d3]" };
+  if (diffDays <= 7) return { text: "This Sunday", cls: "text-muted" };
+  return { text: "Next up", cls: "text-muted" };
 }
 
 export default function Home() {
@@ -61,10 +69,10 @@ export default function Home() {
     <li key={it.id} className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
       <div className="min-w-0">
         <div className="font-semibold truncate flex items-center gap-2"><span className="truncate">{it.title}</span><StatusTag status={it.status} /></div>
-        {it.lesson_title && <div className="text-xs text-[#9fb0d3] truncate">{it.lesson_title}</div>}
-        <div className="text-xs text-[#9fb0d3]">
+        {it.lesson_title && <div className="text-xs text-muted truncate">{it.lesson_title}</div>}
+        <div className="text-xs text-muted">
           {it.scheduled_date ?? new Date(it.created_at).toLocaleDateString()}
-          {parseClock(it.start_time) !== null && <span className="text-blue-300"> · {formatClock(parseClock(it.start_time)!)}</span>}
+          {parseClock(it.start_time) !== null && <span className="text-cream"> · {formatClock(parseClock(it.start_time)!)}</span>}
         </div>
       </div>
       <div className="flex gap-2 shrink-0">
@@ -75,75 +83,91 @@ export default function Home() {
   );
 
   return (
-    <div className="space-y-4">
-      <div className="card p-4">
-        <h1>Ready to lead?</h1>
-        <p className="text-sm text-[#9fb0d3] mt-1">Start a Sunday, or jump straight into a game.</p>
-        {hero ? (
+    <div className="space-y-5">
+      {/* This Sunday: the cream card, one obvious button */}
+      <section className="rounded-[28px] bg-cream text-ink p-5 sm:p-6 space-y-4">
+        {loading ? (
+          <p className="text-muted-ink">Loading…</p>
+        ) : hero ? (
           <>
-            <div className="mt-3 text-xs uppercase">
-              {label && <span className={label.cls}>{label.text}</span>}
-              {hero.scheduled_date ? <span className="text-[#9fb0d3]"> · {hero.scheduled_date}</span> : null}
+            <div className="flex items-center justify-between gap-2 text-sm font-medium">
+              <span>
+                {label?.text}
+                {hero.scheduled_date ? <span className="text-muted-ink"> · {longDate(hero.scheduled_date)}</span> : null}
+              </span>
+              {heroes.length > 1 && <span className="text-muted-ink">{heroes.length} services</span>}
             </div>
-            {heroes.length > 1 && (
-              <div className="text-xs text-[#9fb0d3] mt-0.5">{heroes.length} services</div>
-            )}
-            <div className={heroes.length > 1 ? "mt-2 space-y-2" : ""}>
+            <div className="space-y-5">
               {heroes.map((h) => (
-                <div key={h.id} className={heroes.length > 1 ? "p-3 rounded-lg bg-[#0b1220] border border-[#1f2a44]" : ""}>
-                  <div className="text-xl font-bold flex items-center gap-2 flex-wrap">
-                    <span>
-                      {parseClock(h.start_time) !== null && <span className="text-blue-300 font-mono tabular-nums mr-2">{formatClock(parseClock(h.start_time)!)}</span>}
-                      {h.title}
-                    </span>
-                    <StatusTag status={h.status} />
+                <div key={h.id} className={heroes.length > 1 ? "pt-4 border-t border-ink/15 first:pt-0 first:border-0" : ""}>
+                  <div className="flex items-start justify-between gap-3">
+                    <h1 className="text-[34px] sm:text-[42px] leading-[1.05] font-semibold tracking-tight">{h.title}</h1>
+                    {h.status && STATUS_WORD[h.status] && (
+                      <span className="mt-2 shrink-0 rounded-full border border-ink px-2.5 py-0.5 text-xs font-medium">{STATUS_WORD[h.status]}</span>
+                    )}
                   </div>
-                  {h.lesson_title && (
-                    <div className="text-sm text-[#9fb0d3]">
-                      {h.lesson_title}{h.bible_passage ? ` · ${h.bible_passage}` : ""}
-                    </div>
-                  )}
-                  <div className="mt-3 grid grid-cols-3 gap-2">
-                    <Link href={`/itineraries/${h.id}/edit`} className="btn btn-ghost btn-lg">Edit</Link>
-                    <Link href={`/itineraries/${h.id}/lead`} className="btn btn-primary btn-lg col-span-2">▶ Lead</Link>
+                  <div className="mt-1.5 text-lg text-muted-ink">
+                    {parseClock(h.start_time) !== null && <span className="tabular-nums">{formatClock(parseClock(h.start_time)!)}</span>}
+                    {parseClock(h.start_time) !== null && (h.lesson_title || h.bible_passage) ? " · " : ""}
+                    {[h.lesson_title, h.bible_passage].filter(Boolean).join(" · ")}
                   </div>
+                  <Link href={`/itineraries/${h.id}/lead`}
+                    className="mt-4 flex items-center justify-center gap-2.5 h-[60px] rounded-full bg-ink text-cream text-[19px] font-semibold active:scale-[.98] transition-transform">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden><path d="M3 1.5v13l11-6.5z" /></svg>
+                    Lead
+                  </Link>
+                  <Link href={`/itineraries/${h.id}/edit`}
+                    className="mt-1 flex items-center justify-center h-11 text-base font-medium underline underline-offset-4">
+                    Edit the plan
+                  </Link>
                 </div>
               ))}
             </div>
           </>
         ) : (
-          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <Link href="/itineraries/new" className="btn btn-primary btn-lg w-full">➕ Plan this Sunday</Link>
-            <Link href="/games" className="btn btn-ghost btn-lg w-full">🎮 Play a Game</Link>
-          </div>
+          <>
+            <div>
+              <h1 className="text-[34px] leading-[1.05] font-semibold tracking-tight">Ready to lead?</h1>
+              <p className="mt-1.5 text-lg text-muted-ink">Nothing is planned yet.</p>
+            </div>
+            <Link href="/itineraries/new"
+              className="flex items-center justify-center h-[60px] rounded-full bg-ink text-cream text-[19px] font-semibold active:scale-[.98] transition-transform">
+              Plan this Sunday
+            </Link>
+            <Link href="/games" className="flex items-center justify-center h-11 text-base font-medium underline underline-offset-4">
+              Play a game
+            </Link>
+          </>
         )}
-      </div>
+      </section>
 
-      <div className="card p-4">
-        <h2>Upcoming Sundays</h2>
+      <ScoreCard />
+
+      <section>
+        <h2 className="px-1 mb-1 text-[15px] font-medium text-muted">Upcoming Sundays</h2>
         {loading ? (
-          <p className="text-sm text-[#9fb0d3] mt-2">Loading…</p>
+          <p className="text-sm text-muted px-1 py-2">Loading…</p>
         ) : upcoming.length === 0 ? (
-          <div className="mt-2">
-            <p className="text-sm text-[#9fb0d3]">{hero ? "Nothing planned after the next one yet." : "Nothing planned yet."}</p>
-            <Link href="/itineraries/new" className="btn btn-primary w-full mt-3">➕ Plan a Sunday</Link>
+          <div className="px-1">
+            <p className="text-sm text-muted py-2">{hero ? "Nothing planned after the next one yet." : "Nothing planned yet."}</p>
+            <Link href="/itineraries/new" className="btn btn-ghost w-full mt-1">+ Plan a Sunday</Link>
           </div>
         ) : (
-          <ul className="mt-2 divide-y divide-[#1f2a44]">{upcoming.map((it) => row(it))}</ul>
+          <ul className="divide-y divide-line">{upcoming.map((it) => row(it))}</ul>
         )}
-      </div>
+      </section>
 
-      <div className="card p-4">
-        <h2>Recent Sundays</h2>
+      <section>
+        <h2 className="px-1 mb-1 text-[15px] font-medium text-muted">Recent Sundays</h2>
         {loading ? (
-          <p className="text-sm text-[#9fb0d3] mt-2">Loading…</p>
+          <p className="text-sm text-muted px-1 py-2">Loading…</p>
         ) : past.length === 0 ? (
-          <p className="text-sm text-[#9fb0d3] mt-2">No past Sundays yet.</p>
+          <p className="text-sm text-muted px-1 py-2">No past Sundays yet.</p>
         ) : (
-          <ul className="mt-2 divide-y divide-[#1f2a44]">{past.map((it) => row(it))}</ul>
+          <ul className="divide-y divide-line">{past.map((it) => row(it))}</ul>
         )}
         <Link href="/itineraries" className="btn btn-ghost w-full mt-3">View all Sundays</Link>
-      </div>
+      </section>
     </div>
   );
 }

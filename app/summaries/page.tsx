@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import PageHeader from "@/components/PageHeader";
+import SundaysTabs from "@/components/nav/SundaysTabs";
 import type { Contest } from "@/lib/types";
 
 export default function SummariesPage() {
@@ -21,11 +22,14 @@ export default function SummariesPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="History" />
+      <div>
+        <SundaysTabs />
+        <PageHeader title="History" />
+      </div>
       <div>
         <h2>Seasons</h2>
         {contests.length === 0 ? (
-          <p className="text-sm text-[#9fb0d3] mt-2">No past seasons yet.</p>
+          <p className="text-sm text-muted mt-2">No past seasons yet.</p>
         ) : (
           <ul className="space-y-2 mt-2">
             {contests.map((c) => {
@@ -37,9 +41,9 @@ export default function SummariesPage() {
                   <div className="flex justify-between">
                     <div>
                       <div className="font-bold">{c.name}</div>
-                      <div className="text-xs text-[#9fb0d3]">{c.start_date ?? "—"} → {c.end_date ?? "—"}{c.duration_months ? ` · ${c.duration_months} month${c.duration_months === 1 ? "" : "s"}` : c.weeks ? ` · ${c.weeks} weeks` : ""}</div>
+                      <div className="text-xs text-muted">{c.start_date ?? "—"} → {c.end_date ?? "—"}{c.duration_months ? ` · ${c.duration_months} month${c.duration_months === 1 ? "" : "s"}` : c.weeks ? ` · ${c.weeks} weeks` : ""}</div>
                     </div>
-                    {winner && <div className="text-right"><div className="text-xs text-[#9fb0d3]">Winner</div><div className="font-semibold">🏆 {winner.name}</div></div>}
+                    {winner && <div className="text-right"><div className="text-xs text-muted">Winner</div><div className="font-semibold">🏆 {winner.name}</div></div>}
                   </div>
                   {teamRows.length > 0 && (
                     <ul className="mt-2 text-sm">
@@ -60,17 +64,17 @@ export default function SummariesPage() {
 
       <div>
         <h2>Sundays</h2>
-        {items.length === 0 && <p className="text-sm text-[#9fb0d3] mt-2">No summaries yet.</p>}
+        {items.length === 0 && <p className="text-sm text-muted mt-2">No summaries yet.</p>}
         <ul className="space-y-2 mt-2">
           {items.map((s) => (
             <li key={s.id} className="card p-3">
               <details>
                 <summary className="cursor-pointer flex justify-between items-center gap-2">
                   <span className="font-bold truncate">{s.lesson_title ?? "Sunday"}</span>
-                  <span className="text-sm text-[#9fb0d3] shrink-0">{s.date}{s.game_played ? ` · ${s.game_played}` : ""}</span>
+                  <span className="text-sm text-muted shrink-0">{s.date}{s.game_played ? ` · ${s.game_played}` : ""}</span>
                 </summary>
                 <div className="mt-2 text-sm">{s.bible_passage ?? ""}</div>
-                <div className="text-sm text-[#9fb0d3] mt-1">Game: {s.game_played ?? "—"}</div>
+                <div className="text-sm text-muted mt-1">Game: {s.game_played ?? "—"}</div>
                 {s.team_points && (
                   <ul className="mt-2 text-sm">
                     {Object.entries(s.team_points).map(([tid, p]: any) => (

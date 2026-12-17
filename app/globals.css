@@ -3,19 +3,21 @@
 @tailwind utilities;
 
 html, body { height: 100%; overflow-x: clip; } /* phones only scroll up and down; a too-wide row must wrap, never pan */
-body { background: #0b1220; color: #e6ecf5; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-.card { background: #121a2b; border: 1px solid #1f2a44; border-radius: 12px; }
-.btn { display:inline-flex; align-items:center; justify-content:center; padding: 12px 16px; min-height: 44px;
-       border-radius: 10px; font-weight: 600; transition: transform .08s ease, background .12s ease; user-select: none; }
+body { background: #0A0A0A; color: #F6F4EE; font-family: var(--font-outfit), system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+.card { background: #131312; border: 1px solid #262623; border-radius: 20px; }
+.btn { display:inline-flex; align-items:center; justify-content:center; gap: 6px; padding: 12px 18px; min-height: 44px;
+       border-radius: 999px; font-weight: 600; transition: transform .08s ease, background .12s ease; user-select: none; }
 .btn:active { transform: scale(.97); }
 .btn:disabled { opacity: .4; }
-.btn-primary { background:#3b82f6; color:white; }
-.btn-primary:hover { background:#2563eb; }
-.btn-ghost { background:#1f2a44; color:#e6ecf5; }
-.btn-ghost:hover { background:#28345a; }
+.btn-primary { background:#F6F4EE; color:#0A0A0A; }
+.btn-primary:hover { background:#FFFFFF; }
+.btn-ghost { background:#171716; color:#F6F4EE; border: 1px solid #33322E; }
+.btn-ghost:hover { background:#2E2D2A; }
 .btn-danger { background:#dc2626; color:white; }
-.btn-lg { padding: 22px 24px; font-size: 20px; border-radius: 14px; }
-input, textarea, select { background:#0b1220; border:1px solid #2a3654; border-radius:8px; padding:10px 12px; color:#e6ecf5; width:100%; min-height:44px; }
-label { font-size: 13px; color:#9fb0d3; display:block; margin-bottom:4px; }
-h1 { font-size: 22px; font-weight: 700; }
-h2 { font-size: 18px; font-weight: 700; }
+.btn-lg { padding: 18px 24px; font-size: 19px; min-height: 60px; }
+input, textarea, select { background:#131312; border:1px solid #33322E; border-radius:14px; padding:10px 14px; color:#F6F4EE; width:100%; min-height:44px; }
+input::placeholder, textarea::placeholder { color:#8F8C84; }
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid #F6F4EE; outline-offset: 1px; }
+label { font-size: 13px; color:#A8A59C; display:block; margin-bottom:4px; }
+h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.2px; }
+h2 { font-size: 18px; font-weight: 600; }
