@@ -8,8 +8,21 @@
 -- signed-in people in. After this, archiving or deleting an account cuts that
 -- person off from all data, not just chat and accounts.
 --
+-- One exception: REQUESTED (pending) people may READ the two tables the
+-- view-only Plans pages use (itineraries, itinerary_sections). Nothing else,
+-- and no writes.
+--
+-- AFTER THIS RUNS: every NEW table needs an approved-only policy like the
+-- ones below, never the old "for all to anon ... using (true)" pattern.
+--
 -- Needs v22_accounts_chat.sql (it defines is_approved()). Safe to re-run.
 -- When it's time, rename it to the next vNN_ number and run it.
+
+-- Signed up at all: approved, or requested and waiting (view-only).
+create or replace function public.is_signed_up() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles where id = auth.uid() and status in ('pending', 'approved'));
+$$;
 
 do $$
 declare
@@ -29,3 +42,10 @@ begin
     execute format('revoke all on %I from anon;', t);
   end loop;
 end$$;
+
+-- View-only Plans for requested people: read, nothing more.
+drop policy if exists itineraries_signed_up_read on itineraries;
+create policy itineraries_signed_up_read on itineraries for select to authenticated using (is_signed_up());
+
+drop policy if exists itinerary_sections_signed_up_read on itinerary_sections;
+create policy itinerary_sections_signed_up_read on itinerary_sections for select to authenticated using (is_signed_up());

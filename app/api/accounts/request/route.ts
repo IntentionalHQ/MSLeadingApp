@@ -9,12 +9,20 @@ import { sendEmail } from "@/lib/server/email";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
+// Every outcome a stranger could see gets the same answer, so the form can't
+// be used to check whether an email belongs to a leader.
+const DONE = { ok: true, state: "pending" as const };
+
+// Most requests that may wait at once. Stops someone flooding the admins'
+// inboxes with made-up emails; real people rarely hit it.
+const MAX_WAITING = 20;
+
 export async function POST(req: Request) {
   let body: { name?: string; email?: string; website?: string };
   try { body = await req.json(); } catch { return json({ error: "Bad request." }, 400); }
 
   // "website" is a hidden field people never see. Bots fill it in.
-  if (body.website) return json({ ok: true, state: "pending" });
+  if (body.website) return json(DONE);
 
   const name = (body.name ?? "").trim().slice(0, 80);
   const email = (body.email ?? "").trim().toLowerCase();
@@ -29,10 +37,11 @@ export async function POST(req: Request) {
   }
 
   const { data: existing } = await db.from("profiles").select("*").eq("email", email).maybeSingle<Profile>();
-  if (existing) {
-    if (existing.status === "approved") return json({ ok: true, state: "approved" });
-    return json({ ok: true, state: "pending" }); // already asked (or switched off): say nothing more
-  }
+  if (existing) return json(DONE); // already has an account or already asked: no new email to the admins
+
+  const { count: waiting } = await db.from("profiles").select("id", { count: "exact", head: true }).eq("status", "pending");
+  if ((waiting ?? 0) >= MAX_WAITING)
+    return json({ error: "Too many requests are waiting right now. Ask Kennen directly." }, 429);
 
   const { data: created, error } = await db.auth.admin.createUser({
     email,
@@ -65,5 +74,5 @@ export async function POST(req: Request) {
       button: { label: "Review the request", url: `${appUrl()}/settings#accounts` },
     });
   }
-  return json({ ok: true, state: "pending" });
+  return json(DONE);
 }
