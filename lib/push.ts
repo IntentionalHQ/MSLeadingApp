@@ -1,7 +1,7 @@
 "use client";
 // Phone notifications for chat ("web push"). Turning them on asks the
 // phone's permission, gets a push address from the phone's browser, and
-// saves it (v24 save_push_subscription). The server then sends to that
+// saves it (v26 save_push_subscription). The server then sends to that
 // address whenever a new chat message arrives (app/api/push/chat).
 //
 // iPhone: push only works once the app is on the Home Screen

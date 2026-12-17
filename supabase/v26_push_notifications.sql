@@ -1,27 +1,22 @@
--- v24: calendar events, bot reminders, and push notifications for chat.
+-- v26: push notifications for chat.
 --
---   calendar_events     plain events on the calendar (not Sunday plans):
---                       title, day, optional start/end time, place, notes
---   bot_reminders       a message the bot posts into the group chat at a set
---                       time: once, every day, or every week
 --   push_subscriptions  one row per phone/computer that said "yes, notify me"
+--   chat_messages.is_bot  true for messages the database posts itself (the
+--                         "CHC Lead bot" event reminders from v24), so the
+--                         chat and notifications can show them as the bot
 --
--- How the pieces fit:
---   * Every minute, pg_cron (a timer built into the database) runs
---     send_due_reminders(), which posts any due reminder into chat_messages
---     as the bot.
---   * Every new chat message (from a person or the bot) makes the database
---     call the app's /api/push/chat with pg_net (the database's way of
---     calling a web address). The app then sends a push notification to
---     everyone who turned them on, except whoever sent it.
+-- How it works: every new chat message (from a person or the bot) makes the
+-- database call the app's /api/push/chat with pg_net (the database's way of
+-- calling a web address). The app then sends a push notification to every
+-- approved leader who turned them on, except whoever sent it.
 --
--- Needs v22 (profiles, chat_messages, is_approved()). Safe to re-run.
--- Only approved leaders can see or change any of it (same rule as v23).
+-- Needs v22 (profiles, chat_messages, is_approved()). Works with or without
+-- v24. Safe to re-run. Only approved leaders can turn notifications on.
 --
--- AFTER RUNNING: set the push address and secret (two lines, see the bottom).
--- Until then, chat and reminders work; only the phone notifications are off.
+-- AFTER RUNNING: set the push address and secret (see the bottom; the real
+-- values are in supabase/v26_push_config.local.sql, which is not in git).
+-- Until then chat works as always; only the phone notifications are off.
 
-create extension if not exists pg_cron;
 create extension if not exists pg_net with schema extensions;
 
 -- Settings the database needs but the website must never see. The "private"
@@ -30,113 +25,25 @@ create schema if not exists private;
 revoke all on schema private from public, anon, authenticated;
 create table if not exists private.app_config (key text primary key, value text not null);
 
--- ---------------------------------------------------------- calendar_events
-create table if not exists calendar_events (
-  id          uuid primary key default gen_random_uuid(),
-  title       text not null check (char_length(btrim(title)) between 1 and 120),
-  event_date  date not null,
-  start_time  text,            -- "18:30" (24-hour); blank = all day
-  end_time    text,
-  location    text,
-  notes       text,
-  created_by  uuid default auth.uid() references auth.users(id) on delete set null,
-  created_at  timestamptz not null default now()
-);
-create index if not exists calendar_events_date_idx on calendar_events (event_date);
-
-alter table calendar_events enable row level security;
-drop policy if exists calendar_events_approved_only on calendar_events;
-create policy calendar_events_approved_only on calendar_events for all to authenticated
-  using (is_approved()) with check (is_approved());
-revoke all on calendar_events from anon, authenticated;
-grant select, insert, update, delete on calendar_events to authenticated;
-
--- ------------------------------------------------------------ bot_reminders
-create table if not exists bot_reminders (
-  id           uuid primary key default gen_random_uuid(),
-  body         text not null check (char_length(btrim(body)) between 1 and 2000),
-  send_at      timestamptz not null,             -- the next time it posts
-  repeat       text not null default 'none' check (repeat in ('none', 'daily', 'weekly')),
-  tz           text not null default 'America/New_York', -- so "every week at 9 AM" stays 9 AM across daylight saving
-  event_id     uuid references calendar_events(id) on delete cascade,
-  done         boolean not null default false,   -- a one-time reminder that has posted
-  last_sent_at timestamptz,
-  created_by   uuid default auth.uid() references auth.users(id) on delete set null,
-  created_at   timestamptz not null default now()
-);
-create index if not exists bot_reminders_due_idx on bot_reminders (send_at) where not done;
-
-alter table bot_reminders enable row level security;
-drop policy if exists bot_reminders_approved_only on bot_reminders;
-create policy bot_reminders_approved_only on bot_reminders for all to authenticated
-  using (is_approved()) with check (is_approved());
-revoke all on bot_reminders from anon, authenticated;
-grant select, insert, update, delete on bot_reminders to authenticated;
-
--- ------------------------------------------------- chat: messages from the bot
+-- ------------------------------------------------- chat: which posts are the bot's
+-- A message with no signed-in person behind it can only come from the
+-- database itself or the server's master key (the browser can't post without
+-- a login). Its own trigger, so it never fights with chat_message_stamp,
+-- which v22 and v24 own.
 alter table chat_messages add column if not exists is_bot boolean not null default false;
 
--- Same stamp as v22, plus: a message with no signed-in person behind it can
--- only come from the database's own timer or the server's master key (the
--- browser can't insert without a login), so it is the bot's.
-create or replace function public.chat_message_stamp() returns trigger
+create or replace function public.chat_message_bot_flag() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  new.created_at := now();
-  new.body := btrim(new.body);
-  if auth.uid() is null then
-    new.user_id := null;
-    new.is_bot := true;
-    new.sender_name := coalesce(nullif(btrim(new.sender_name), ''), 'CHC Bot');
-  else
-    new.user_id := auth.uid();
-    new.is_bot := false;
-    select coalesce(nullif(full_name, ''), split_part(email, '@', 1)) into new.sender_name
-    from profiles where id = auth.uid();
-  end if;
+  new.is_bot := auth.uid() is null;
   return new;
 end;
 $$;
+revoke all on function public.chat_message_bot_flag() from public, anon, authenticated;
 
--- ------------------------------------------------------ posting due reminders
-create or replace function public.send_due_reminders() returns integer
-language plpgsql security definer set search_path = public as $$
-declare
-  r     record;
-  step  interval;
-  nxt   timestamptz;
-  sent  integer := 0;
-begin
-  for r in
-    select * from bot_reminders where not done and send_at <= now()
-    order by send_at for update skip locked
-  loop
-    -- If the database was asleep and woke up hours late, don't post stale
-    -- reminders; just move on to the next time.
-    if r.send_at > now() - interval '1 hour' then
-      insert into chat_messages (body) values (r.body);
-      sent := sent + 1;
-    end if;
-
-    if r.repeat = 'none' then
-      update bot_reminders set done = true, last_sent_at = now() where id = r.id;
-    else
-      step := case r.repeat when 'daily' then interval '1 day' else interval '7 days' end;
-      nxt := r.send_at;
-      loop -- step on the local clock, so 9 AM stays 9 AM after the clocks change
-        nxt := ((nxt at time zone r.tz) + step) at time zone r.tz;
-        exit when nxt > now();
-      end loop;
-      update bot_reminders set send_at = nxt, last_sent_at = now() where id = r.id;
-    end if;
-  end loop;
-  return sent;
-end;
-$$;
-revoke all on function public.send_due_reminders() from public, anon, authenticated;
-
--- Run it every minute. (Re-running this file just updates the same job.)
-select cron.schedule('send-bot-reminders', '* * * * *', 'select public.send_due_reminders()');
+drop trigger if exists chat_message_bot_flag on chat_messages;
+create trigger chat_message_bot_flag before insert on chat_messages
+  for each row execute function public.chat_message_bot_flag();
 
 -- ------------------------------------------------------- push subscriptions
 create table if not exists push_subscriptions (

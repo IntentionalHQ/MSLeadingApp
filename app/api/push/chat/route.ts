@@ -1,6 +1,6 @@
 // POST /api/push/chat  { id }   (called by the database, not by people)
 //
-// Every new chat message makes the database (v24 trigger) call this route
+// Every new chat message makes the database (v26 trigger) call this route
 // with the message id and a shared secret. We look the message up with the
 // master key and send a push notification to every approved leader who
 // turned notifications on, except whoever sent it.
