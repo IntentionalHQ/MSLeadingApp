@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { useMe } from "@/lib/me";
 import { todayLocal, parseClock, formatClock } from "@/lib/dates";
 import type { Itinerary } from "@/lib/types";
 import { ScoreCard } from "@/components/ScoreBar";
@@ -24,6 +25,7 @@ function heroLabel(date: string, today: string): { text: string; cls: string } {
 }
 
 export default function Home() {
+  const { can } = useMe();
   const [heroes, setHeroes] = useState<Itinerary[]>([]); // every service on the next upcoming date
   const [loading, setLoading] = useState(true);
   const today = todayLocal();
@@ -94,7 +96,7 @@ export default function Home() {
           <div className="flex items-center gap-3">
             <div className="flex-1 min-w-0">
               <h1 className="text-xl leading-tight font-semibold">Nothing planned yet</h1>
-              <Link href="/games" className="text-sm text-muted-ink underline underline-offset-4">or play a game</Link>
+              {can("games") && <Link href="/games" className="text-sm text-muted-ink underline underline-offset-4">or play a game</Link>}
             </div>
             <Link href="/itineraries/new"
               className="shrink-0 flex items-center justify-center h-11 px-5 rounded-full bg-ink text-cream font-semibold active:scale-[.98] transition-transform">

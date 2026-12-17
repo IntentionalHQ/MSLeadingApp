@@ -2,8 +2,9 @@
 import { createContext, useContext } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
+import type { FeatureKey, FeatureMap } from "@/lib/features";
 
-export type Role = "user" | "admin";
+export type Role = "user" | "manager" | "admin";
 export type Status = "pending" | "approved" | "archived";
 
 export type Profile = {
@@ -21,7 +22,16 @@ export type Profile = {
 
 // session is null only in the localhost preview (see AuthGate), where nobody
 // is signed in and the database treats the app as a visitor.
-export type Me = { session: Session | null; profile: Profile; refresh: () => Promise<void> };
+// features: which switchable parts are admin-only (v28); can(key) answers
+// "may I see it?" for this person (admins and managers always may).
+export type Me = {
+  session: Session | null;
+  profile: Profile;
+  refresh: () => Promise<void>;
+  features: FeatureMap;
+  can: (key: FeatureKey) => boolean;
+  refreshFeatures: () => Promise<void>;
+};
 
 export const MeContext = createContext<Me | null>(null);
 

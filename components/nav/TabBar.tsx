@@ -21,7 +21,7 @@ const TABS: { href: string; label: string; draw: React.ReactNode; match: (p: str
   { href: "/", label: "Today", match: (p) => p === "/" || under(p, ["/events"]),
     draw: <><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4" /></> },
   // Plans: the list of Sundays, History and Cards.
-  { href: "/itineraries", label: "Plans", match: (p) => under(p, ["/itineraries", "/summaries", "/cards", "/plans"]),
+  { href: "/itineraries", label: "Plans", match: (p) => under(p, ["/itineraries", "/summaries", "/cards", "/plans", "/sermons"]),
     draw: <><rect x="5" y="4" width="14" height="17" rx="2.5" /><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3" /></> },
   // Tools: Games and Teams.
   { href: "/games", label: "Tools", match: (p) => under(p, ["/games", "/teams"]),
@@ -50,7 +50,7 @@ function useTyping(): boolean {
 
 export default function TabBar() {
   const pathname = usePathname() || "/";
-  const { profile, session } = useMe();
+  const { profile, session, can } = useMe();
   // Unread chat messages for THIS account (v27), shown on the Chat tab.
   const unread = useUnread(!!session && profile.status === "approved");
   const typing = useTyping();
@@ -78,6 +78,8 @@ export default function TabBar() {
       style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}>
       <div className="max-w-xl mx-auto grid grid-cols-4 px-2 pt-2">
         {TABS.map((t) => {
+          // Games library marked admin-only: Tools opens on Teams instead.
+          if (t.href === "/games" && !can("games")) t = { ...t, href: "/teams" };
           const active = t.match(pathname);
           return (
             <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined}

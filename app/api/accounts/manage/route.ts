@@ -5,6 +5,7 @@
 //   restore  archived → approved, un-ban (no email)
 //   delete   permanently delete the login and profile (chat messages stay,
 //            under the name they were sent with)
+//   role     { role: 'user' | 'manager' | 'admin' } for an approved account
 //
 // Runs with the service key, after checking the caller is an approved admin.
 // The database rules (v22) already refuse archived people, even before their
@@ -27,7 +28,7 @@ export async function POST(req: Request) {
   // so the route doesn't even admit it exists. Unverifiable = not an admin.
   if (!me || me.role !== "admin" || me.status !== "approved") return json({ error: "Not found" }, 404);
 
-  let body: { action?: string; userId?: string };
+  let body: { action?: string; userId?: string; role?: string };
   try { body = await req.json(); } catch { return json({ error: "Bad request." }, 400); }
   const { action, userId } = body;
   if (!userId) return json({ error: "Missing account." }, 400);
@@ -75,6 +76,19 @@ export async function POST(req: Request) {
       const { error } = await db.auth.admin.deleteUser(userId);
       if (error) return json({ error: error.message }, 500);
       return json({ ok: true }); // profile goes with it (on delete cascade)
+    }
+
+    case "role": {
+      const role = body.role;
+      if (role !== "user" && role !== "manager" && role !== "admin") return json({ error: "Unknown role." }, 400);
+      if (target.status !== "approved") return json({ error: "Approve them first." }, 400);
+      const { error } = await db.from("profiles").update({ role }).eq("id", userId);
+      if (error) {
+        // The Manager role arrives with the v28 database change.
+        if (error.code === "23514") return json({ error: "Run the v28 database update in Supabase first." }, 400);
+        return json({ error: error.message }, 500);
+      }
+      return json({ ok: true });
     }
 
     default:

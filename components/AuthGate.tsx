@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { MeContext, callApi, type Profile } from "@/lib/me";
+import { DEFAULT_FEATURES, FEATURES, canUse, featureForPath, type FeatureKey, type FeatureMap } from "@/lib/features";
 
 // Sign-in with an emailed code. Public sign-ups are OFF in Supabase, so only
 // people with a login can get a code (shouldCreateUser: false). New people use
@@ -18,6 +19,7 @@ const EMAIL_KEY = "msleading-last-email";
 const ME_KEY = "msleading-me"; // last known profile, so a leader offline on Sunday isn't stuck
 const RESEND_SECONDS = 60;
 const REAL_LOGIN_KEY = "msleading-real-login"; // localhost only: "1" = show the real sign-in
+const FEATURES_KEY = "msleading-features"; // last known admin-only switches (v28), for offline
 
 // Running `npm run dev` on this computer? Then sign-in can be skipped, the way
 // Scurry It Up does it. Never true on chclead.com or the live site: those are
@@ -53,6 +55,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [profile, setProfile] = useState<ProfileState>(undefined);
   const [localPreview, setLocalPreview] = useState(false);
+  const [legacy, setLegacy] = useState(false); // no profiles table yet (before v22): nowhere to save a name
+  const [features, setFeatures] = useState<FeatureMap>(cachedFeatures);
 
   useEffect(() => {
     const wantsRealLogin = sessionStorage.getItem(REAL_LOGIN_KEY) === "1";
@@ -85,6 +89,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       // Before the v22 migration has run there's no profiles table: let
       // signed-in leaders straight in, the way it worked before.
       if (error.code === "PGRST205" || error.code === "42P01") {
+        setLegacy(true);
         setProfile(legacyProfile(session!));
         return;
       }
@@ -97,21 +102,38 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     setProfile((data as Profile) ?? null);
   }, [userId, session]);
 
+  // Which parts the admin marked admin-only. Before v28 runs there's no
+  // table: the starting values in lib/features.ts apply.
+  const refreshFeatures = useCallback(async () => {
+    if (!userId) return;
+    const { data, error } = await supabase.from("feature_access").select("key, admin_only");
+    if (error) { if (error.code === "PGRST205" || error.code === "42P01") setFeatures(DEFAULT_FEATURES); return; }
+    const map = { ...DEFAULT_FEATURES };
+    for (const r of (data ?? []) as { key: string; admin_only: boolean }[])
+      if (r.key in map) map[r.key as FeatureKey] = r.admin_only;
+    localStorage.setItem(FEATURES_KEY, JSON.stringify(map));
+    setFeatures(map);
+  }, [userId]);
+
   useEffect(() => {
     if (!userId) { setProfile(undefined); return; }
     refresh();
+    refreshFeatures();
     // Re-check when they come back to the app: approval lets them in,
     // archiving puts them out, without a reload.
-    const onFocus = () => { if (document.visibilityState === "visible") refresh(); };
+    const onFocus = () => { if (document.visibilityState === "visible") { refresh(); refreshFeatures(); } };
     document.addEventListener("visibilitychange", onFocus);
     return () => document.removeEventListener("visibilitychange", onFocus);
-  }, [userId, refresh]);
+  }, [userId, refresh, refreshFeatures]);
 
   if (session === undefined) return null;
   if (!session && localPreview) {
     const showSignIn = () => { sessionStorage.setItem(REAL_LOGIN_KEY, "1"); setLocalPreview(false); };
     return (
-      <MeContext.Provider value={{ session: null, profile: LOCAL_PROFILE, refresh: async () => {} }}>
+      <MeContext.Provider value={{
+        session: null, profile: LOCAL_PROFILE, refresh: async () => {},
+        features: DEFAULT_FEATURES, can: () => true, refreshFeatures: async () => {},
+      }}>
         <div className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs bg-amber-900/90 text-amber-100">
           <span>Local preview, not signed in. Chat and Accounts need a real sign-in.</span>
           <button type="button" onClick={showSignIn} className="underline font-semibold shrink-0">Sign in</button>
@@ -127,9 +149,19 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   if (profile === undefined) return null;
   if (!profile) return <Holding kind="pending" email={session.user.email ?? ""} onCheck={refresh} />;
   if (profile.status === "archived") return <Holding kind="archived" email={session.user.email ?? ""} onCheck={refresh} />;
+  // Every account needs a name, not just an email. Requests already ask for
+  // one; this catches older logins (and anyone whose name got blanked).
+  // Requested people can't edit their profile yet, so only approved ones.
+  if (!legacy && profile.status === "approved" && !profile.full_name.trim())
+    return <AskName profile={profile} onSaved={refresh} />;
   return (
-    <MeContext.Provider value={{ session, profile, refresh }}>
-      {profile.status === "pending" ? <ViewOnly>{children}</ViewOnly> : children}
+    <MeContext.Provider value={{
+      session, profile, refresh, features, refreshFeatures,
+      can: (key) => canUse(profile, features, key),
+    }}>
+      {profile.status === "pending"
+        ? <ViewOnly>{children}</ViewOnly>
+        : <FeatureGuard profile={profile} features={features}>{children}</FeatureGuard>}
     </MeContext.Provider>
   );
 }
@@ -145,6 +177,25 @@ function ViewOnly({ children }: { children: React.ReactNode }) {
   const ok = viewOnlyAllowed(path);
   useEffect(() => { if (!ok) router.replace(VIEW_ONLY_HOME); }, [ok, router]);
   return ok ? <>{children}</> : null;
+}
+
+// A page the admin marked admin-only sends users back to Today.
+function FeatureGuard({ profile, features, children }: { profile: Profile; features: FeatureMap; children: React.ReactNode }) {
+  const path = usePathname() || "/";
+  const router = useRouter();
+  const key = featureForPath(path);
+  const ok = !key || canUse(profile, features, key);
+  useEffect(() => { if (!ok) router.replace("/"); }, [ok, router]);
+  return ok ? <>{children}</> : null;
+}
+
+function cachedFeatures(): FeatureMap {
+  if (typeof window === "undefined") return DEFAULT_FEATURES;
+  try {
+    const saved = JSON.parse(localStorage.getItem(FEATURES_KEY) ?? "null");
+    if (!saved) return DEFAULT_FEATURES;
+    return Object.fromEntries(FEATURES.map((f) => [f.key, typeof saved[f.key] === "boolean" ? saved[f.key] : f.adminOnly])) as FeatureMap;
+  } catch { return DEFAULT_FEATURES; }
 }
 
 function cachedProfile(userId: string): Profile | null {
@@ -383,6 +434,48 @@ function RequestAccount({ onBack }: { onBack: () => void }) {
         </button>
         <button type="button" className="text-sm text-muted underline w-full" onClick={onBack}>
           I already have an account
+        </button>
+      </form>
+      {error && <p role="alert" className="text-sm text-red-400 mt-4">{error}</p>}
+    </Shell>
+  );
+}
+
+function AskName({ profile, onSaved }: { profile: Profile; onSaved: () => Promise<void> }) {
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    const full = name.trim().replace(/\s+/g, " ");
+    if (!full) return;
+    setBusy(true);
+    setError("");
+    const { error } = await supabase.from("profiles").update({ full_name: full }).eq("id", profile.id);
+    if (error) { setBusy(false); setError("Couldn't save your name. Try again."); return; }
+    await onSaved();
+  }
+
+  return (
+    <Shell>
+      <form onSubmit={save} className="space-y-4">
+        <div>
+          <h1>What&apos;s your name?</h1>
+          <p className="text-sm text-muted mt-1">
+            So the team knows who <span className="text-cream font-semibold">{profile.email}</span> is in chat.
+          </p>
+        </div>
+        <div>
+          <label htmlFor="ask-name">Your name</label>
+          <input id="ask-name" autoComplete="name" required autoFocus maxLength={80}
+            value={name} onChange={(e) => setName(e.target.value)} placeholder="First and last name" />
+        </div>
+        <button className="btn btn-primary w-full" disabled={busy || !name.trim()}>
+          {busy ? "Saving…" : "Continue"}
+        </button>
+        <button type="button" className="text-sm text-muted underline w-full" onClick={() => supabase.auth.signOut()}>
+          Sign out
         </button>
       </form>
       {error && <p role="alert" className="text-sm text-red-400 mt-4">{error}</p>}

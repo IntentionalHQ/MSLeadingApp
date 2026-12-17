@@ -7,6 +7,7 @@ import { disablePush, enablePush, pushState, type PushState } from "@/lib/push";
 import PageHeader from "@/components/PageHeader";
 import Avatar from "@/components/Avatar";
 import { removeProfilePhoto, setProfilePhoto } from "@/lib/avatar";
+import { FEATURES, ROLE_LABEL, type FeatureKey } from "@/lib/features";
 
 export default function SettingsPage() {
   const { profile, session } = useMe();
@@ -26,12 +27,13 @@ export default function SettingsPage() {
       <MyAccount />
       <Notifications />
       {profile.role === "admin" && <Accounts />}
+      {profile.role === "admin" && <WhatUsersSee />}
     </div>
   );
 }
 
 function MyAccount() {
-  const { profile, refresh } = useMe();
+  const { profile, refresh, can } = useMe();
   const [name, setName] = useState(profile.full_name);
   const [about, setAbout] = useState(profile.about ?? "");
   const [saved, setSaved] = useState<"" | "saving" | "saved" | "error">("");
@@ -43,6 +45,7 @@ function MyAccount() {
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
+    if (!name.trim()) return; // every account keeps a name
     setSaved("saving");
     const row: Record<string, string | null> = { full_name: name.trim() };
     if (photoReady) row.about = about.trim() || null;
@@ -104,7 +107,7 @@ function MyAccount() {
       <form onSubmit={save} className="space-y-3">
         <div>
           <label htmlFor="my-name">Name (shown in chat)</label>
-          <input id="my-name" value={name} maxLength={80} autoComplete="name"
+          <input id="my-name" value={name} maxLength={80} autoComplete="name" required
             onChange={(e) => { setName(e.target.value); setSaved(""); }} placeholder="Your name" />
         </div>
         {photoReady && (
@@ -123,10 +126,10 @@ function MyAccount() {
 
       <dl className="text-sm grid grid-cols-[auto,1fr] gap-x-4 gap-y-1">
         <dt className="text-muted">Email</dt><dd className="truncate">{profile.email}</dd>
-        <dt className="text-muted">Role</dt><dd>{profile.role === "admin" ? "Admin" : "User"}</dd>
+        <dt className="text-muted">Role</dt><dd>{ROLE_LABEL[profile.role] ?? "User"}</dd>
       </dl>
       <div className="flex flex-wrap gap-2 pt-1">
-        <Link href="/admin" className="btn btn-ghost">Question banks</Link>
+        {can("questions") && <Link href="/admin" className="btn btn-ghost">Question banks</Link>}
         <button type="button" className="btn btn-ghost" onClick={() => supabase.auth.signOut()}>Sign out</button>
       </div>
     </section>
@@ -200,6 +203,19 @@ function Accounts() {
       document.getElementById("accounts")?.scrollIntoView({ block: "start" });
   }, [people]);
 
+  async function setRole(p: Profile, role: Profile["role"]) {
+    if (role === p.role) return;
+    setBusyId(p.id);
+    setError("");
+    setNote("");
+    const out = await callApi("/api/accounts/manage", { action: "role", userId: p.id, role })
+      .catch(() => ({ error: "No connection." }) as any);
+    setBusyId(null);
+    if (out.error) { setError(out.error); return; }
+    setNote(`${displayName(p)} is now ${role === "admin" ? "an admin" : role === "manager" ? "a manager" : "a user"}.`);
+    load();
+  }
+
   async function act(p: Profile, action: "approve" | "deny" | "archive" | "restore" | "delete") {
     setBusyId(p.id);
     setError("");
@@ -229,7 +245,7 @@ function Accounts() {
     <div className="min-w-0">
       <div className="font-semibold truncate">
         {displayName(p)}
-        {p.role === "admin" && <span className="ml-2 text-xs text-cream">Admin</span>}
+        {p.role !== "user" && <span className="ml-2 text-xs text-cream">{ROLE_LABEL[p.role]}</span>}
         {p.id === me.id && <span className="ml-2 text-xs text-muted">(you)</span>}
       </div>
       <div className="text-xs text-muted truncate">{p.email}</div>
@@ -239,6 +255,11 @@ function Accounts() {
   return (
     <section id="accounts" className="card p-4 space-y-4 scroll-mt-28">
       <h2>Accounts</h2>
+      <p className="text-xs text-muted">
+        <b className="text-cream">Admin</b>: everything, plus this list.{" "}
+        <b className="text-cream">Manager</b>: sees and edits everything, can&apos;t manage accounts.{" "}
+        <b className="text-cream">User</b>: everything you haven&apos;t marked admin-only below.
+      </p>
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
       {note && <p role="status" className="text-sm text-green-400">{note}</p>}
       {!people ? (
@@ -276,6 +297,13 @@ function Accounts() {
                   {who(p)}
                   {p.id !== me.id && (
                     <div className="flex flex-wrap gap-2">
+                      <label className="sr-only" htmlFor={`role-${p.id}`}>Role for {displayName(p)}</label>
+                      <select id={`role-${p.id}`} value={p.role} disabled={busy(p)} className="flex-1 min-w-[8rem]"
+                        onChange={(e) => setRole(p, e.target.value as Profile["role"])}>
+                        <option value="user">User</option>
+                        <option value="manager">Manager</option>
+                        <option value="admin">Admin</option>
+                      </select>
                       <AskFirst label="Archive" confirm="Yes, archive" disabled={busy(p)} onYes={() => act(p, "archive")}
                         prompt={`Archive ${displayName(p)}? They're signed out and can't get back in until you restore them.`} />
                       <DeleteForever p={p} disabled={busy(p)} onYes={() => act(p, "delete")} />
@@ -312,6 +340,53 @@ function Accounts() {
           )}
         </>
       )}
+    </section>
+  );
+}
+
+// Which parts plain users can see. Admins and managers always see all of it.
+function WhatUsersSee() {
+  const { features, refreshFeatures } = useMe();
+  const [busy, setBusy] = useState<FeatureKey | null>(null);
+  const [error, setError] = useState("");
+
+  async function flip(key: FeatureKey, adminOnly: boolean) {
+    setBusy(key);
+    setError("");
+    const { error } = await supabase.from("feature_access")
+      .upsert({ key, admin_only: adminOnly, updated_at: new Date().toISOString() });
+    if (error) setError(error.code === "PGRST205" || error.code === "42P01"
+      ? "Run the v28 database update in Supabase first." : "Couldn't save. Try again.");
+    await refreshFeatures();
+    setBusy(null);
+  }
+
+  return (
+    <section className="card p-4 space-y-3">
+      <div>
+        <h2>What users can see</h2>
+        <p className="text-xs text-muted mt-1">Admin-only parts are hidden from users. Admins and managers always see everything.</p>
+      </div>
+      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+      <ul className="divide-y divide-line2">
+        {FEATURES.map((f) => {
+          const adminOnly = features[f.key];
+          return (
+            <li key={f.key} className="py-3 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="font-semibold">{f.label}</div>
+                <div className="text-xs text-muted">{f.note}</div>
+              </div>
+              <button type="button" role="switch" aria-checked={!adminOnly} disabled={busy === f.key}
+                aria-label={`${f.label}: ${adminOnly ? "admin-only" : "everyone"}`}
+                onClick={() => flip(f.key, !adminOnly)}
+                className={"btn shrink-0 min-w-[7.5rem] " + (adminOnly ? "btn-ghost" : "btn-primary")}>
+                {busy === f.key ? "…" : adminOnly ? "Admin-only" : "Everyone"}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
