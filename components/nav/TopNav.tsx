@@ -32,6 +32,25 @@ function usePendingCount(): number {
 export default function TopNav() {
   const pathname = usePathname() || "/";
   const pending = usePendingCount();
+  const { profile } = useMe();
+
+  // Requested, not yet approved: Plans only, plus a way out.
+  if (profile.status === "pending") {
+    return (
+      <div className="sticky top-0 z-40 -mx-4 px-4 pt-3 pb-2 mb-4 bg-[#0b1220]/95 backdrop-blur border-b border-[#1f2a44] space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <Link href="/plans" className="text-sm sm:text-lg font-bold shrink-0">MS Leading</Link>
+          <button type="button" onClick={() => supabase.auth.signOut()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-[#2a3654] bg-[#121a2b] text-sm font-semibold active:scale-95">
+            🚪 Sign out
+          </button>
+        </div>
+        <p className="text-xs text-[#9fb0d3] rounded-lg border border-[#2a3654] bg-[#121a2b] px-3 py-2">
+          You can view plans now. Chat, the calendar and editing open up once Kennen approves your account.
+        </p>
+      </div>
+    );
+  }
 
   // Give the leader's screen and any game in progress maximum room: hide the
   // nav pills there, keep only the app name and the live scores.

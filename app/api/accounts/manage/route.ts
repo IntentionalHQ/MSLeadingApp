@@ -1,6 +1,6 @@
 // POST /api/accounts/manage  { action, userId }   (admins only)
-//   approve  pending/archived → approved, un-ban, email them they're in
-//   deny     delete a pending request's login completely
+//   approve  pending (requested, view-only) → approved, email them they're in
+//   deny     delete a requested account's login completely
 //   archive  approved → archived, and ban the login so it can't sign in
 //   restore  archived → approved, un-ban (no email)
 //   delete   permanently delete the login and profile (chat messages stay,
@@ -52,7 +52,8 @@ export async function POST(req: Request) {
           subject: "You're in: MS Leading",
           lines: [
             `Hi ${first}, your MS Leading account is approved.`,
-            `Open the app and sign in with ${target.email}. We'll email you a code each time you sign in on a new device.`,
+            "Chat, the calendar, your profile and editing are open to you now.",
+            `Sign in with ${target.email}. We'll email you a code each time you sign in on a new device.`,
           ],
           button: { label: "Open MS Leading", url: appUrl() },
         });

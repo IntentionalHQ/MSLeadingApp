@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { MeContext, callApi, type Profile } from "@/lib/me";
@@ -7,8 +8,10 @@ import { MeContext, callApi, type Profile } from "@/lib/me";
 // Sign-in with an emailed code. Public sign-ups are OFF in Supabase, so only
 // people with a login can get a code (shouldCreateUser: false). New people use
 // "Request an account": the server makes them a login with a *pending*
-// profile and emails the admins. Pending and archived people can sign in but
-// see only a holding screen; the database refuses them data either way (v22).
+// ("requested") profile and emails the admins. A requested person can sign in
+// right away but only reaches the read-only Plans pages; approval unlocks the
+// rest. The database refuses them chat and profile edits either way (v22).
+// Archived people (also banned in Supabase) see only a "switched off" screen.
 // Once signed in, the session is kept on the device and refreshed quietly.
 
 const EMAIL_KEY = "msleading-last-email";
@@ -62,9 +65,26 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   if (session === undefined) return null;
   if (!session) return <SignedOut />;
   if (profile === undefined) return null;
-  if (!profile || profile.status === "pending") return <Holding kind="pending" email={session.user.email ?? ""} onCheck={refresh} />;
+  if (!profile) return <Holding kind="pending" email={session.user.email ?? ""} onCheck={refresh} />;
   if (profile.status === "archived") return <Holding kind="archived" email={session.user.email ?? ""} onCheck={refresh} />;
-  return <MeContext.Provider value={{ session, profile, refresh }}>{children}</MeContext.Provider>;
+  return (
+    <MeContext.Provider value={{ session, profile, refresh }}>
+      {profile.status === "pending" ? <ViewOnly>{children}</ViewOnly> : children}
+    </MeContext.Provider>
+  );
+}
+
+// Requested (not yet approved) accounts may only be on the Plans pages.
+// Anything else sends them to /plans.
+export const VIEW_ONLY_HOME = "/plans";
+const viewOnlyAllowed = (path: string) => path === VIEW_ONLY_HOME || path.startsWith(VIEW_ONLY_HOME + "/");
+
+function ViewOnly({ children }: { children: React.ReactNode }) {
+  const path = usePathname() || "/";
+  const router = useRouter();
+  const ok = viewOnlyAllowed(path);
+  useEffect(() => { if (!ok) router.replace(VIEW_ONLY_HOME); }, [ok, router]);
+  return ok ? <>{children}</> : null;
 }
 
 function cachedProfile(userId: string): Profile | null {
@@ -253,13 +273,15 @@ function RequestAccount({ onBack }: { onBack: () => void }) {
             </>
           ) : (
             <>
-              <h1>Request sent</h1>
+              <h1>You're in</h1>
               <p className="text-sm text-[#9fb0d3]">
-                Kennen will look at it soon. We'll email you when you're approved.
+                Sign in with that email to view the Sunday plans now. Kennen will
+                approve your account soon to unlock chat, the calendar and the rest,
+                and we'll email you when he does.
               </p>
             </>
           )}
-          <button type="button" className="btn btn-ghost w-full" onClick={onBack}>Back to sign in</button>
+          <button type="button" className="btn btn-primary w-full" onClick={onBack}>Sign in</button>
         </div>
       </Shell>
     );
@@ -270,7 +292,7 @@ function RequestAccount({ onBack }: { onBack: () => void }) {
       <form onSubmit={submit} className="space-y-4">
         <div>
           <h1>Request an account</h1>
-          <p className="text-sm text-[#9fb0d3] mt-1">Kennen approves every new leader.</p>
+          <p className="text-sm text-[#9fb0d3] mt-1">You can view the plans right away. Kennen approves full access.</p>
         </div>
         <div>
           <label htmlFor="req-name">Your name</label>

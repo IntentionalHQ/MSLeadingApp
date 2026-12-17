@@ -126,7 +126,7 @@ function Accounts() {
       ) : (
         <>
           <div>
-            <h3 className="text-sm font-semibold text-[#9fb0d3] mb-1">Waiting for approval ({pending.length})</h3>
+            <h3 className="text-sm font-semibold text-[#9fb0d3] mb-1">Requested, view-only ({pending.length})</h3>
             {pending.length === 0 ? (
               <p className="text-sm text-[#9fb0d3]">No requests right now.</p>
             ) : (
@@ -140,7 +140,7 @@ function Accounts() {
                     <div className="flex flex-wrap gap-2">
                       <button className="btn btn-primary flex-1" disabled={busy(p)} onClick={() => act(p, "approve")}>Approve</button>
                       <AskFirst label="Deny" confirm="Yes, deny" disabled={busy(p)} onYes={() => act(p, "deny")}
-                        prompt={`Deny ${displayName(p)}? Their request is removed.`} />
+                        prompt={`Deny ${displayName(p)}? Their account is removed and they can't sign in.`} />
                     </div>
                   </li>
                 ))}

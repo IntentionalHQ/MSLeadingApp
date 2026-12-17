@@ -1,8 +1,9 @@
 // POST /api/accounts/request  { name, email, website }
 // Someone asks for an account. Public sign-ups stay OFF in Supabase; instead
 // the server creates the login here, the database trigger makes it a
-// "pending" profile, and the admins get an email. The person can sign in with
-// a code, but sees only the "waiting for approval" screen until approved.
+// "pending" (requested) profile, and the admins get an email. The person can
+// sign in with a code right away, but only sees the read-only Plans pages
+// until an admin approves them.
 import { adminClient, adminEmails, appUrl, SetupError, type Profile } from "@/lib/server/admin";
 import { sendEmail } from "@/lib/server/email";
 
@@ -57,7 +58,10 @@ export async function POST(req: Request) {
     await sendEmail({
       to: admins,
       subject: `New account request: ${name}`,
-      lines: [`${name} (${email}) asked for an MS Leading account.`, "Approve or deny it in Settings → Accounts."],
+      lines: [
+        `${name} (${email}) asked for an MS Leading account.`,
+        "They can already sign in and view the plans. Approve them in Settings → Accounts to open chat, the calendar and editing, or deny to remove them.",
+      ],
       button: { label: "Review the request", url: `${appUrl()}/settings#accounts` },
     });
   }
