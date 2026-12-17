@@ -108,6 +108,7 @@ function Accounts() {
       delete: `${who}'s account is deleted.`,
     }[action]);
     load();
+    window.dispatchEvent(new Event("accounts-changed")); // clears the red count on ⚙️
   }
 
   const pending = people?.filter((p) => p.status === "pending") ?? [];

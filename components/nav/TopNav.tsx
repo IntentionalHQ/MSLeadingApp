@@ -23,8 +23,11 @@ function usePendingCount(): number {
   const [n, setN] = useState(0);
   useEffect(() => {
     if (profile.role !== "admin") return;
-    supabase.from("profiles").select("id", { count: "exact", head: true }).eq("status", "pending")
+    const count = () => supabase.from("profiles").select("id", { count: "exact", head: true }).eq("status", "pending")
       .then(({ count }) => setN(count ?? 0));
+    count();
+    window.addEventListener("accounts-changed", count);
+    return () => window.removeEventListener("accounts-changed", count);
   }, [profile.role, pathname]);
   return n;
 }
