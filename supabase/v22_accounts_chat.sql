@@ -20,7 +20,7 @@
 --
 -- Safe to re-run.
 --
--- BEFORE RUNNING: check the admin email near the bottom.
+-- AFTER RUNNING: make the admin (one line, see the note near the bottom).
 
 -- ---------------------------------------------------------------- profiles
 create table if not exists profiles (
@@ -85,9 +85,9 @@ select u.id, lower(coalesce(u.email, '')), coalesce(u.raw_user_meta_data->>'full
 from auth.users u
 on conflict (id) do nothing;
 
--- The admin. CHECK THIS EMAIL before running.
-update profiles set role = 'admin', status = 'approved', approved_at = coalesce(approved_at, now())
-where email = 'kennen.m@rbanwo.com';
+-- The admin is set separately, right after this file runs, so nobody's
+-- email sits in this public repo:
+--   update profiles set role = 'admin', status = 'approved' where email = '<admin sign-in email>';
 
 -- ----------------------------------------------------------- chat_messages
 create table if not exists chat_messages (
