@@ -4,6 +4,7 @@
 //               Sunday is a tile). Opens by default when today has something.
 //  Month view – a month grid with a dot under every day that has a plan.
 //               Tap a day with a plan to open its day view.
+// Events (leaders meeting, game night…) can repeat forever; see lib/events.ts.
 // Swipe left/right to move a day (Day) or a month (Month). Read-only: every
 // change happens on the pages the buttons open (Edit, Lead, Plan).
 import Link from "next/link";
@@ -13,6 +14,7 @@ import { todayLocal, parseClock, formatClock } from "@/lib/dates";
 import { MONTH_NAMES, addDays, addMonths, fromYmd, monthWeeks, startOfMonth, ymd } from "@/lib/calendar";
 import { buildTimeline } from "@/lib/schedule";
 import type { Itinerary, Section } from "@/lib/types";
+import { eventStart, occurrences, repeatText, reminderText, timeText, type CalEvent } from "@/lib/events";
 
 type View = "day" | "month";
 
@@ -39,6 +41,7 @@ export default function TodayCalendar() {
   const [error, setError] = useState(false);
   const [sections, setSections] = useState<Record<string, Section[]>>({});
   const [picked, setPicked] = useState(false); // has the leader tapped a day yet?
+  const [events, setEvents] = useState<CalEvent[] | null>(null); // null until loaded
 
   const weeks = useMemo(() => monthWeeks(month), [month]);
   const from = ymd(weeks[0][0]);
@@ -61,7 +64,22 @@ export default function TodayCalendar() {
     })();
     return () => { live = false; };
   }, [from, to]);
-  const loaded = loadedRange === from + to;
+  const loaded = loadedRange === from + to && events !== null;
+
+  // Events are few: load them all once and work out their days here.
+  useEffect(() => {
+    supabase.from("events").select("*").then(({ data }) => setEvents((data ?? []) as CalEvent[]));
+  }, []);
+
+  const eventsByDay = useMemo(() => {
+    const m = new Map<string, CalEvent[]>();
+    for (const e of events ?? []) {
+      for (const d of occurrences(e, from, to)) m.set(d, [...(m.get(d) ?? []), e]);
+    }
+    for (const list of m.values()) list.sort((a, b) => (eventStart(a) ?? -1) - (eventStart(b) ?? -1));
+    return m;
+  }, [events, from, to]);
+  const hasAnything = (d: string) => (byDay.get(d) ?? []).length + (eventsByDay.get(d) ?? []).length > 0;
 
   const byDay = useMemo(() => {
     const m = new Map<string, Itinerary[]>();
@@ -75,10 +93,12 @@ export default function TodayCalendar() {
 
   // First load: Day view if today has a plan, otherwise Month.
   useEffect(() => {
-    if (view === null && loaded) setView((byDay.get(today) ?? []).length ? "day" : "month");
-  }, [view, loaded, byDay, today]);
+    if (view === null && loaded) setView(hasAnything(today) ? "day" : "month");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, loaded, byDay, eventsByDay, today]);
 
   const dayList = byDay.get(day) ?? [];
+  const dayEvents = eventsByDay.get(day) ?? [];
 
   // Sections for the day on screen, so the day view can draw its tiles.
   const dayIds = dayList.map((it) => it.id).join(",");
@@ -106,7 +126,7 @@ export default function TodayCalendar() {
   const openDay = (d: string) => {
     goDay(d);
     setPicked(true);
-    if ((byDay.get(d) ?? []).length) setView("day");
+    if (hasAnything(d)) setView("day");
   };
   const goToday = () => { goDay(today); setMonth(startOfMonth(fromYmd(today))); };
   const step = (n: number) => (view === "day" ? goDay(ymd(addDays(fromYmd(day), n))) : setMonth((m) => addMonths(m, n)));
@@ -152,18 +172,19 @@ export default function TodayCalendar() {
         <button type="button" onClick={goToday} disabled={onToday} className="btn btn-ghost !min-h-[44px] text-sm ml-auto disabled:!opacity-40">
           Today
         </button>
+        <Link href={`/events/new?date=${day}`} className="btn btn-primary !min-h-[44px] text-sm">+ Event</Link>
       </div>
 
       <div className="select-none touch-pan-y" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         {shown === "month" ? (
-          <MonthGrid weeks={weeks} month={month} today={today} selected={day} byDay={byDay} onPick={openDay} />
+          <MonthGrid weeks={weeks} month={month} today={today} selected={day} byDay={byDay} eventsByDay={eventsByDay} onPick={openDay} />
         ) : (
-          <DayView day={day} today={today} list={dayList} sections={sections} loaded={loaded} />
+          <DayView day={day} today={today} list={dayList} events={dayEvents} sections={sections} loaded={loaded} />
         )}
       </div>
 
       {/* Under the month: the tapped day, or today if it's a Sunday with nothing planned */}
-      {shown === "month" && dayList.length === 0 && loaded && (picked || fromYmd(day).getDay() === 0) && (
+      {shown === "month" && !hasAnything(day) && loaded && (picked || fromYmd(day).getDay() === 0) && (
         <EmptyDay day={day} today={today} />
       )}
 
@@ -180,9 +201,9 @@ function Chevron({ left }: { left?: boolean }) {
   );
 }
 
-function MonthGrid({ weeks, month, today, selected, byDay, onPick }: {
+function MonthGrid({ weeks, month, today, selected, byDay, eventsByDay, onPick }: {
   weeks: Date[][]; month: Date; today: string; selected: string;
-  byDay: Map<string, Itinerary[]>; onPick: (d: string) => void;
+  byDay: Map<string, Itinerary[]>; eventsByDay: Map<string, CalEvent[]>; onPick: (d: string) => void;
 }) {
   return (
     <div>
@@ -195,11 +216,13 @@ function MonthGrid({ weeks, month, today, selected, byDay, onPick }: {
             const key = ymd(d);
             const inMonth = d.getMonth() === month.getMonth();
             const list = byDay.get(key) ?? [];
+            const evs = eventsByDay.get(key) ?? [];
             const isToday = key === today;
             const isSel = key === selected;
+            const count = list.length + evs.length;
             return (
               <button key={key} type="button" onClick={() => onPick(key)}
-                aria-label={`${longDay(key)}${list.length ? `, ${list.length} planned` : ""}${isToday ? ", today" : ""}`}
+                aria-label={`${longDay(key)}${count ? `, ${count} planned` : ""}${isToday ? ", today" : ""}`}
                 aria-pressed={isSel}
                 className={"flex flex-col items-center gap-1 pt-1.5 pb-2 min-h-[56px] " + (inMonth ? "" : "opacity-35")}>
                 <span className={"flex items-center justify-center w-8 h-8 rounded-full text-[15px] tabular-nums " +
@@ -208,6 +231,7 @@ function MonthGrid({ weeks, month, today, selected, byDay, onPick }: {
                 </span>
                 <span className="flex gap-0.5 h-1.5">
                   {list.slice(0, 3).map((it) => <span key={it.id} className={"w-1.5 h-1.5 rounded-full " + tone(it, today)} />)}
+                  {evs.slice(0, Math.max(0, 3 - list.length)).map((e) => <span key={e.id} className="w-1.5 h-1.5 rounded-full border border-cream" />)}
                 </span>
               </button>
             );
@@ -218,6 +242,7 @@ function MonthGrid({ weeks, month, today, selected, byDay, onPick }: {
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-green-500" />Ready</span>
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-500" />In progress</span>
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-tab-off" />Past</span>
+        <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full border border-cream" />Event</span>
       </div>
     </div>
   );
@@ -232,10 +257,8 @@ function EmptyDay({ day, today }: { day: string; today: string }) {
         <div className="font-medium">{longDay(day)}</div>
         <div className="text-sm text-muted">{past ? "Nothing was planned." : "Nothing planned yet."}</div>
       </div>
-      {!past && (
-        <Link href={`/itineraries/new?date=${day}`} className="btn btn-primary shrink-0">
-          {isSunday ? "Plan it" : "Plan a group"}
-        </Link>
+      {!past && isSunday && (
+        <Link href={`/itineraries/new?date=${day}`} className="btn btn-primary shrink-0">Plan it</Link>
       )}
     </div>
   );
@@ -243,14 +266,38 @@ function EmptyDay({ day, today }: { day: string; today: string }) {
 
 const PX_PER_MIN = 3; // tile height per minute in the day view
 
-function DayView({ day, today, list, sections, loaded }: {
-  day: string; today: string; list: Itinerary[]; sections: Record<string, Section[]>; loaded: boolean;
+function DayView({ day, today, list, events, sections, loaded }: {
+  day: string; today: string; list: Itinerary[]; events: CalEvent[]; sections: Record<string, Section[]>; loaded: boolean;
 }) {
   if (!loaded) return <p className="text-sm text-muted py-6 text-center">Loading…</p>;
-  if (list.length === 0) return <EmptyDay day={day} today={today} />;
+  if (list.length === 0 && events.length === 0) return <EmptyDay day={day} today={today} />;
   const past = day < today;
   return (
     <div className="space-y-6">
+      {events.length > 0 && (
+        <ol className="space-y-1.5" aria-label="Events">
+          {events.map((e) => {
+            const s = eventStart(e);
+            return (
+              <li key={e.id} className="flex gap-3">
+                <span className="w-14 shrink-0 pt-2.5 text-right text-xs text-muted tabular-nums">
+                  {s !== null ? formatClock(s).replace(" AM", "").replace(" PM", "") : "All day"}
+                </span>
+                <Link href={`/events/${e.id}`} className="flex-1 min-w-0 rounded-xl border border-cream/60 bg-raised px-3 py-2 active:scale-[.99]"
+                  style={{ minHeight: Math.min(96, Math.max(44, (e.duration_minutes ?? 0) * PX_PER_MIN)) }}>
+                  <div className="flex justify-between gap-2">
+                    <span className="font-medium truncate">{e.title}</span>
+                    <span className="shrink-0 text-xs text-muted pt-0.5">{timeText(e)}</span>
+                  </div>
+                  <div className="text-xs text-muted truncate">
+                    {[e.freq === "none" ? "" : repeatText(e), reminderText(e)].filter(Boolean).join(" · ")}
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
+        </ol>
+      )}
       {list.map((it) => {
         const secs = sections[it.id];
         const rows = secs ? buildTimeline(it.start_time, secs) : [];
