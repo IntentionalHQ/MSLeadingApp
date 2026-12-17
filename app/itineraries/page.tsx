@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { todayLocal, parseClock, formatClock } from "@/lib/dates";
 import PageHeader from "@/components/PageHeader";
-import SundaysTabs from "@/components/nav/SundaysTabs";
+import { PlansTabs } from "@/components/nav/SectionTabs";
 import Confirm from "@/components/Confirm";
 import type { Itinerary } from "@/lib/types";
 import StatusTag from "@/components/StatusTag";
@@ -62,7 +62,7 @@ export default function ItinerariesPage() {
   return (
     <div className="space-y-4">
       <div>
-        <SundaysTabs />
+        <PlansTabs />
         <PageHeader
           title="Sundays"
           right={<Link href="/itineraries/new" className="btn btn-primary">+ New Sunday</Link>}

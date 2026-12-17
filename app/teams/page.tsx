@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import type { Team, Student, Contest } from "@/lib/types";
 import { MASCOTS, pickMascots, type Mascot } from "@/lib/mascots";
 import PageHeader from "@/components/PageHeader";
+import { ToolsTabs } from "@/components/nav/SectionTabs";
 import Confirm from "@/components/Confirm";
 import DateInput from "@/components/DateInput";
 
@@ -106,6 +107,8 @@ export default function TeamsPage() {
 
   return (
     <div className="space-y-4">
+      <div>
+      <ToolsTabs />
       <PageHeader
         title="Teams"
         right={contest ? (
@@ -114,6 +117,7 @@ export default function TeamsPage() {
           <button onClick={() => setShowNewContest(true)} className="btn btn-primary">+ New Season</button>
         )}
       />
+      </div>
 
       <div className="grid grid-cols-2 gap-2">
         <button onClick={() => setTab("scores")} className={tab === "scores" ? "btn btn-primary" : "btn btn-ghost"}>Scores</button>

@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { todayLocal, parseClock, formatClock } from "@/lib/dates";
 import type { Itinerary } from "@/lib/types";
-import StatusTag from "@/components/StatusTag";
 import { ScoreCard } from "@/components/ScoreBar";
+import TodayCalendar from "@/components/calendar/TodayCalendar";
 
 const STATUS_WORD: Record<string, string> = { draft: "Work in progress", ready: "Ready to go" };
 
@@ -25,62 +25,30 @@ function heroLabel(date: string, today: string): { text: string; cls: string } {
 
 export default function Home() {
   const [heroes, setHeroes] = useState<Itinerary[]>([]); // every service on the next upcoming date
-  const [upcoming, setUpcoming] = useState<Itinerary[]>([]); // future Sundays after the hero date
-  const [past, setPast] = useState<Itinerary[]>([]);         // most recent Sundays already gone
   const [loading, setLoading] = useState(true);
   const today = todayLocal();
 
   useEffect(() => {
     (async () => {
-      const [{ data: up }, { data: rec }] = await Promise.all([
-        supabase
-          .from("itineraries")
-          .select("*")
-          .gte("scheduled_date", today)
-          .eq("is_template", false)
-          .is("deleted_at", null)
-          .order("scheduled_date")
-          .limit(12),
-        supabase
-          .from("itineraries")
-          .select("*")
-          .eq("is_template", false)
-          .is("deleted_at", null)
-          .lt("scheduled_date", today)
-          .order("scheduled_date", { ascending: false })
-          .limit(5),
-      ]);
+      // The next date with something planned: every service on it goes in the card.
+      const { data: up } = await supabase
+        .from("itineraries")
+        .select("*")
+        .gte("scheduled_date", today)
+        .eq("is_template", false)
+        .is("deleted_at", null)
+        .order("scheduled_date")
+        .limit(12);
       const all = ((up ?? []) as Itinerary[]);
       const first = all[0]?.scheduled_date;
       const byStart = (a: Itinerary, b: Itinerary) => (parseClock(a.start_time) ?? 9999) - (parseClock(b.start_time) ?? 9999);
-      const sameDay = all.filter((i) => i.scheduled_date === first).sort(byStart);
-      const later = all.filter((i) => i.scheduled_date !== first).sort((a, b) => a.scheduled_date!.localeCompare(b.scheduled_date!) || byStart(a, b));
-      setHeroes(sameDay);
-      setUpcoming(later);
-      setPast((rec ?? []) as Itinerary[]);
+      setHeroes(all.filter((i) => i.scheduled_date === first).sort(byStart));
       setLoading(false);
     })();
   }, [today]);
 
   const hero = heroes[0] ?? null;
   const label = hero?.scheduled_date ? heroLabel(hero.scheduled_date, today) : null;
-
-  const row = (it: Itinerary) => (
-    <li key={it.id} className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-      <div className="min-w-0">
-        <div className="font-semibold truncate flex items-center gap-2"><span className="truncate">{it.title}</span><StatusTag status={it.status} /></div>
-        {it.lesson_title && <div className="text-xs text-muted truncate">{it.lesson_title}</div>}
-        <div className="text-xs text-muted">
-          {it.scheduled_date ?? new Date(it.created_at).toLocaleDateString()}
-          {parseClock(it.start_time) !== null && <span className="text-cream"> · {formatClock(parseClock(it.start_time)!)}</span>}
-        </div>
-      </div>
-      <div className="flex gap-2 shrink-0">
-        <Link href={`/itineraries/${it.id}/edit`} className="btn btn-ghost flex-1 sm:flex-none">Edit</Link>
-        <Link href={`/itineraries/${it.id}/lead`} className="btn btn-primary flex-1 sm:flex-none">Lead</Link>
-      </div>
-    </li>
-  );
 
   return (
     <div className="space-y-5">
@@ -141,33 +109,9 @@ export default function Home() {
         )}
       </section>
 
+      <TodayCalendar />
+
       <ScoreCard />
-
-      <section>
-        <h2 className="px-1 mb-1 text-[15px] font-medium text-muted">Upcoming Sundays</h2>
-        {loading ? (
-          <p className="text-sm text-muted px-1 py-2">Loading…</p>
-        ) : upcoming.length === 0 ? (
-          <div className="px-1">
-            <p className="text-sm text-muted py-2">{hero ? "Nothing planned after the next one yet." : "Nothing planned yet."}</p>
-            <Link href="/itineraries/new" className="btn btn-ghost w-full mt-1">+ Plan a Sunday</Link>
-          </div>
-        ) : (
-          <ul className="divide-y divide-line">{upcoming.map((it) => row(it))}</ul>
-        )}
-      </section>
-
-      <section>
-        <h2 className="px-1 mb-1 text-[15px] font-medium text-muted">Recent Sundays</h2>
-        {loading ? (
-          <p className="text-sm text-muted px-1 py-2">Loading…</p>
-        ) : past.length === 0 ? (
-          <p className="text-sm text-muted px-1 py-2">No past Sundays yet.</p>
-        ) : (
-          <ul className="divide-y divide-line">{past.map((it) => row(it))}</ul>
-        )}
-        <Link href="/itineraries" className="btn btn-ghost w-full mt-3">View all Sundays</Link>
-      </section>
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { chromeFor } from "@/components/nav/routes";
 import { useMe } from "@/lib/me";
 
-// The five tabs along the bottom. Everything else lives inside one of them;
+// The four tabs along the bottom. Everything else lives inside one of them;
 // Settings, question banks and Sign out are behind your initials at the top.
 
 const icon = (d: React.ReactNode, active: boolean) => (
@@ -13,16 +13,18 @@ const icon = (d: React.ReactNode, active: boolean) => (
     strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>
 );
 
+const under = (p: string, roots: string[]) => roots.some((h) => p === h || p.startsWith(h + "/"));
+
 const TABS: { href: string; label: string; draw: React.ReactNode; match: (p: string) => boolean }[] = [
+  // Today: this Sunday and the calendar.
   { href: "/", label: "Today", match: (p) => p === "/",
-    draw: <><path d="M3 11 12 4l9 7" /><path d="M5 10v10h14V10" /></> },
-  { href: "/itineraries", label: "Sundays",
-    match: (p) => ["/itineraries", "/summaries", "/cards", "/plans"].some((h) => p === h || p.startsWith(h + "/")),
     draw: <><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4" /></> },
-  { href: "/games", label: "Games", match: (p) => p === "/games" || p.startsWith("/games/"),
-    draw: <><rect x="3" y="3" width="18" height="18" rx="5" /><path d="M8.5 8.5h.01M15.5 15.5h.01M12 12h.01" strokeWidth={3} /></> },
-  { href: "/teams", label: "Teams", match: (p) => p === "/teams" || p.startsWith("/teams/"),
-    draw: <><path d="M8 4h8v6a4 4 0 0 1-8 0z" /><path d="M8 6H4v1a4 4 0 0 0 4 4M16 6h4v1a4 4 0 0 1-4 4M12 14v6M8 20h8" /></> },
+  // Plans: the list of Sundays, History and Cards.
+  { href: "/itineraries", label: "Plans", match: (p) => under(p, ["/itineraries", "/summaries", "/cards", "/plans"]),
+    draw: <><rect x="5" y="4" width="14" height="17" rx="2.5" /><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3" /></> },
+  // Tools: Games and Teams.
+  { href: "/games", label: "Tools", match: (p) => under(p, ["/games", "/teams"]),
+    draw: <><rect x="3.5" y="3.5" width="7" height="7" rx="2" /><rect x="13.5" y="3.5" width="7" height="7" rx="2" /><rect x="3.5" y="13.5" width="7" height="7" rx="2" /><rect x="13.5" y="13.5" width="7" height="7" rx="2" /></> },
   { href: "/chat", label: "Chat", match: (p) => p === "/chat",
     draw: <path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z" /> },
 ];
@@ -71,7 +73,7 @@ export default function TabBar() {
   return (
     <nav ref={ref} aria-label="Main" className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-bar"
       style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}>
-      <div className="max-w-xl mx-auto grid grid-cols-5 px-2 pt-2">
+      <div className="max-w-xl mx-auto grid grid-cols-4 px-2 pt-2">
         {TABS.map((t) => {
           const active = t.match(pathname);
           return (

@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import PageHeader from "@/components/PageHeader";
-import SundaysTabs from "@/components/nav/SundaysTabs";
+import { PlansTabs } from "@/components/nav/SectionTabs";
 import type { Contest } from "@/lib/types";
 
 export default function SummariesPage() {
@@ -23,7 +23,7 @@ export default function SummariesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <SundaysTabs />
+        <PlansTabs />
         <PageHeader title="History" />
       </div>
       <div>

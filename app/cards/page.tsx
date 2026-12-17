@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import type { CueDeck } from "@/lib/types";
 import PageHeader from "@/components/PageHeader";
-import SundaysTabs from "@/components/nav/SundaysTabs";
+import { PlansTabs } from "@/components/nav/SectionTabs";
 import { TRASH_DAYS, daysLeft, purgeOld, restoreRow } from "@/lib/trash";
 
 // Cards tab: every cue card deck. A deck stands on its own here; a Sunday's
@@ -50,7 +50,7 @@ export default function CardsPage() {
   return (
     <div className="space-y-4">
       <div>
-      <SundaysTabs />
+      <PlansTabs />
       <PageHeader
         title="Cue Cards"
         subtitle="Decks of stage-ready speaking cards. Link one from a Cue Cards section in any Sunday."
