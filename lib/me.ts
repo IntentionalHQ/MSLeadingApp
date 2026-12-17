@@ -1,0 +1,49 @@
+"use client";
+import { createContext, useContext } from "react";
+import type { Session } from "@supabase/supabase-js";
+import { supabase } from "@/lib/supabase";
+
+export type Role = "admin" | "leader";
+export type Status = "pending" | "approved" | "archived";
+
+export type Profile = {
+  id: string;
+  email: string;
+  full_name: string;
+  role: Role;
+  status: Status;
+  requested_at: string;
+  approved_at: string | null;
+  archived_at: string | null;
+};
+
+export type Me = { session: Session; profile: Profile; refresh: () => Promise<void> };
+
+export const MeContext = createContext<Me | null>(null);
+
+// The signed-in person and their profile. Only usable inside AuthGate.
+export function useMe(): Me {
+  const me = useContext(MeContext);
+  if (!me) throw new Error("useMe() used outside AuthGate");
+  return me;
+}
+
+// Calls a server route with the signed-in person's login attached, so the
+// server can check who is asking.
+export async function callApi<T = any>(path: string, body: unknown): Promise<T & { error?: string }> {
+  const { data } = await supabase.auth.getSession();
+  const res = await fetch(path, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok && !out.error) out.error = `Something went wrong (${res.status}).`;
+  return out;
+}
+
+export const displayName = (p: Pick<Profile, "full_name" | "email">) =>
+  p.full_name.trim() || p.email.split("@")[0];

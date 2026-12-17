@@ -1,0 +1,229 @@
+"use client";
+import Link from "next/link";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { useMe } from "@/lib/me";
+
+// The one group chat, "MS School Leading". Every approved leader sees it;
+// the database (v22) refuses anyone else. New messages arrive live through
+// Supabase Realtime.
+//
+// Phone-first: the chat fills exactly the part of the screen you can see
+// (it shrinks when the keyboard opens), the newest message sits at the
+// bottom, and the typing box stays pinned just above the keyboard.
+
+type Msg = { id: string; user_id: string | null; sender_name: string; body: string; created_at: string };
+
+const PAGE = 60;
+const GROUP_MS = 5 * 60 * 1000; // messages within 5 minutes from one person share a name/time line
+
+const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+function dayLabel(iso: string) {
+  const d = new Date(iso);
+  const today = new Date();
+  const y = new Date(); y.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return "Today";
+  if (d.toDateString() === y.toDateString()) return "Yesterday";
+  return d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric",
+    ...(d.getFullYear() !== today.getFullYear() ? { year: "numeric" } : {}) });
+}
+
+export default function ChatPage() {
+  const { profile } = useMe();
+  const [msgs, setMsgs] = useState<Msg[]>([]); // oldest → newest
+  const [loading, setLoading] = useState(true);
+  const [more, setMore] = useState(false);
+  const [error, setError] = useState("");
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [live, setLive] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+
+  const add = useCallback((incoming: Msg[]) => {
+    setMsgs((prev) => {
+      const seen = new Set(prev.map((m) => m.id));
+      const next = [...prev, ...incoming.filter((m) => !seen.has(m.id))];
+      return next.sort((a, b) => a.created_at.localeCompare(b.created_at));
+    });
+  }, []);
+
+  // Fit the chat to the visible part of the screen (the "visual viewport"),
+  // which shrinks when the phone's keyboard opens. Also stop the page behind
+  // it from scrolling.
+  useLayoutEffect(() => {
+    const el = box.current;
+    const vv = window.visualViewport;
+    const fit = () => {
+      if (!el) return;
+      el.style.top = `${vv?.offsetTop ?? 0}px`;
+      el.style.height = `${vv?.height ?? window.innerHeight}px`;
+    };
+    fit();
+    vv?.addEventListener("resize", fit);
+    vv?.addEventListener("scroll", fit);
+    window.addEventListener("resize", fit);
+    const html = document.documentElement;
+    const prev = html.style.overflow;
+    html.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    return () => {
+      vv?.removeEventListener("resize", fit);
+      vv?.removeEventListener("scroll", fit);
+      window.removeEventListener("resize", fit);
+      html.style.overflow = prev;
+      document.body.style.overflow = "";
+    };
+  }, []);
+
+  const loadLatest = useCallback(async () => {
+    const { data, error } = await supabase
+      .from("chat_messages").select("*").order("created_at", { ascending: false }).limit(PAGE);
+    setLoading(false);
+    if (error) { setError("Couldn't load the chat. Check your connection."); return; }
+    setError("");
+    setMore((data ?? []).length === PAGE);
+    add((data ?? []) as Msg[]);
+  }, [add]);
+
+  useEffect(() => {
+    loadLatest();
+    const channel = supabase
+      .channel("chat:ms-school-leading")
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" },
+        (payload) => add([payload.new as Msg]))
+      .subscribe((status) => {
+        setLive(status === "SUBSCRIBED");
+        // After a dropped connection, catch up on anything missed.
+        if (status === "SUBSCRIBED") loadLatest();
+      });
+    const onVisible = () => { if (document.visibilityState === "visible") loadLatest(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      supabase.removeChannel(channel);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [add, loadLatest]);
+
+  async function loadEarlier() {
+    const oldest = msgs[0]?.created_at;
+    if (!oldest) return;
+    const { data } = await supabase
+      .from("chat_messages").select("*").lt("created_at", oldest)
+      .order("created_at", { ascending: false }).limit(PAGE);
+    setMore((data ?? []).length === PAGE);
+    add((data ?? []) as Msg[]);
+  }
+
+  async function send(e?: React.FormEvent) {
+    e?.preventDefault();
+    const body = text.trim();
+    if (!body || sending) return;
+    setSending(true);
+    setError("");
+    // The database fills in who sent it, their name and the time.
+    const { data, error } = await supabase.from("chat_messages").insert({ body }).select().single();
+    setSending(false);
+    if (error) { setError("Didn't send. Check your connection and try again."); return; }
+    setText("");
+    add([data as Msg]);
+    input.current?.focus();
+  }
+
+  // Grow the typing box with its text, up to about five lines.
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight + 2, 132)}px`;
+  }, [text]);
+
+  // Build the rows oldest → newest, then show them in a bottom-up column.
+  const rows: React.ReactNode[] = [];
+  msgs.forEach((m, i) => {
+    const prev = msgs[i - 1];
+    const newDay = !prev || new Date(prev.created_at).toDateString() !== new Date(m.created_at).toDateString();
+    if (newDay)
+      rows.push(
+        <div key={"d" + m.id} className="text-center text-xs text-[#9fb0d3] py-2">{dayLabel(m.created_at)}</div>
+      );
+    const mine = m.user_id === profile.id;
+    const startsGroup = newDay || !prev || prev.user_id !== m.user_id ||
+      Date.parse(m.created_at) - Date.parse(prev.created_at) > GROUP_MS;
+    rows.push(
+      <div key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"} ${startsGroup ? "mt-3" : "mt-0.5"}`}>
+        {startsGroup && (
+          <div className="text-xs text-[#9fb0d3] mb-1 px-1">
+            {!mine && <span className="font-semibold text-[#c7d2ea]">{m.sender_name || "Someone"}</span>}
+            {!mine && " · "}
+            {time(m.created_at)}
+          </div>
+        )}
+        <div
+          className={`max-w-[80%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[15px] leading-snug ${
+            mine ? "bg-[#3b82f6] text-white rounded-br-md" : "bg-[#1f2a44] text-[#e6ecf5] rounded-bl-md"
+          }`}
+        >
+          {m.body}
+        </div>
+      </div>
+    );
+  });
+
+  return (
+    <div ref={box} className="fixed inset-x-0 top-0 z-50 flex flex-col bg-[#0b1220]" style={{ height: "100dvh" }}>
+      <header className="shrink-0 border-b border-[#1f2a44] bg-[#0b1220]/95 backdrop-blur">
+        <div className="max-w-3xl mx-auto flex items-center gap-3 px-3 py-2" style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}>
+          <Link href="/" aria-label="Back to MS Leading"
+            className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-[#121a2b] border border-[#2a3654] text-lg active:scale-95">
+            ←
+          </Link>
+          <div className="min-w-0">
+            <div className="font-bold truncate">MS School Leading</div>
+            <div className="text-xs text-[#9fb0d3] flex items-center gap-1.5">
+              <span className={`inline-block w-2 h-2 rounded-full ${live ? "bg-green-400" : "bg-[#4b5878]"}`} aria-hidden />
+              {live ? "Live" : "Connecting…"}
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* flex-col-reverse keeps the view pinned to the newest message */}
+      <div className="flex-1 overflow-y-auto overscroll-contain flex flex-col-reverse">
+        <div className="max-w-3xl w-full mx-auto px-3 pb-3">
+          {more && (
+            <div className="text-center pt-3">
+              <button type="button" className="text-sm text-[#9fb0d3] underline" onClick={loadEarlier}>Load earlier messages</button>
+            </div>
+          )}
+          {loading ? (
+            <p className="text-center text-sm text-[#9fb0d3] py-8">Loading…</p>
+          ) : msgs.length === 0 && !error ? (
+            <p className="text-center text-sm text-[#9fb0d3] py-8">No messages yet. Say hi 👋</p>
+          ) : null}
+          {rows}
+        </div>
+      </div>
+
+      <form onSubmit={send} className="shrink-0 border-t border-[#1f2a44] bg-[#0b1220]"
+        style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}>
+        {error && <p role="alert" className="max-w-3xl mx-auto text-xs text-red-400 px-3 pt-2">{error}</p>}
+        <div className="max-w-3xl mx-auto flex items-end gap-2 px-3 pt-2">
+          <label htmlFor="chat-input" className="sr-only">Message</label>
+          <textarea
+            id="chat-input" ref={input} rows={1} value={text} maxLength={2000}
+            enterKeyHint="send" placeholder="Message"
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
+            }}
+            className="resize-none rounded-2xl !min-h-[44px] text-base leading-snug py-2.5"
+          />
+          <button className="btn btn-primary !rounded-full !px-4 shrink-0" disabled={!text.trim() || sending} aria-label="Send">
+            {sending ? "…" : "Send"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
