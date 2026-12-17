@@ -27,6 +27,18 @@ function isLocalPreview(): boolean {
     typeof window !== "undefined" && ["localhost", "127.0.0.1"].includes(window.location.hostname);
 }
 
+// Localhost only: ask the dev server for a one-time sign-in token and trade it
+// for a real session. Returns false when auto sign-in isn't set up.
+async function devAutoLogin(): Promise<boolean> {
+  try {
+    const res = await fetch("/api/dev/login", { method: "POST" });
+    if (!res.ok) return false;
+    const { token_hash } = await res.json();
+    const { error } = await supabase.auth.verifyOtp({ token_hash, type: "magiclink" });
+    return !error;
+  } catch { return false; }
+}
+
 // Stand-in for "you" in the localhost preview. Not a real account: the
 // database sees a visitor, so Chat and Accounts still need a real sign-in.
 const LOCAL_PROFILE: Profile = {
@@ -43,9 +55,24 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [localPreview, setLocalPreview] = useState(false);
 
   useEffect(() => {
-    setLocalPreview(isLocalPreview() && sessionStorage.getItem(REAL_LOGIN_KEY) !== "1");
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+    const wantsRealLogin = sessionStorage.getItem(REAL_LOGIN_KEY) === "1";
+    supabase.auth.getSession().then(async ({ data }) => {
+      // Localhost: sign in automatically as DEV_AUTO_LOGIN_EMAIL (see
+      // app/api/dev/login) so the whole app works without an emailed code.
+      // If that isn't set up, fall back to the not-signed-in preview.
+      if (!data.session && isLocalPreview() && !wantsRealLogin) {
+        const auto = await devAutoLogin();
+        if (auto) return; // onAuthStateChange delivers the new session
+        setLocalPreview(true);
+      }
+      setSession(data.session);
+    });
+    const { data } = supabase.auth.onAuthStateChange((event, s) => {
+      // Signing out on localhost means "let me test the real sign-in":
+      // don't sign straight back in automatically.
+      if (event === "SIGNED_OUT" && isLocalPreview()) sessionStorage.setItem(REAL_LOGIN_KEY, "1");
+      setSession(s);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
@@ -93,7 +120,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       </MeContext.Provider>
     );
   }
-  if (!session) return <SignedOut onSkip={isLocalPreview() ? () => { sessionStorage.removeItem(REAL_LOGIN_KEY); setLocalPreview(true); } : undefined} />;
+  if (!session) return <SignedOut onSkip={isLocalPreview() ? async () => {
+    sessionStorage.removeItem(REAL_LOGIN_KEY);
+    if (!(await devAutoLogin())) setLocalPreview(true);
+  } : undefined} />;
   if (profile === undefined) return null;
   if (!profile) return <Holding kind="pending" email={session.user.email ?? ""} onCheck={refresh} />;
   if (profile.status === "archived") return <Holding kind="archived" email={session.user.email ?? ""} onCheck={refresh} />;
@@ -162,7 +192,7 @@ function SignedOut({ onSkip }: { onSkip?: () => void }) {
       {onSkip && (
         <button type="button" onClick={onSkip}
           className="fixed bottom-3 inset-x-0 mx-auto w-fit text-xs text-amber-300 underline">
-          Skip sign-in (this computer only)
+          Sign me in automatically (this computer only)
         </button>
       )}
     </>
