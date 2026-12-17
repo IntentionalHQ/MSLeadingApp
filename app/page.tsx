@@ -9,9 +9,9 @@ import TodayCalendar from "@/components/calendar/TodayCalendar";
 
 const STATUS_WORD: Record<string, string> = { draft: "Work in progress", ready: "Ready to go" };
 
-// "2026-12-20" → "Sunday, Dec 20"
-function longDate(d: string): string {
-  return new Date(d + "T00:00:00").toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
+// "2026-12-20" → "Dec 20"
+function shortDate(d: string): string {
+  return new Date(d + "T00:00:00").toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
 function heroLabel(date: string, today: string): { text: string; cls: string } {
@@ -52,60 +52,55 @@ export default function Home() {
 
   return (
     <div className="space-y-5">
-      {/* This Sunday: the cream card, one obvious button */}
-      <section className="rounded-[28px] bg-cream text-ink p-5 sm:p-6 space-y-4">
+      {/* Next up: a compact cream card with one obvious button */}
+      <section className="rounded-[24px] bg-cream text-ink px-4 py-3.5">
         {loading ? (
-          <p className="text-muted-ink">Loading…</p>
+          <p className="text-muted-ink py-2">Loading…</p>
         ) : hero ? (
-          <>
-            <div className="flex items-center justify-between gap-2 text-sm font-medium">
-              <span>
-                {label?.text}
-                {hero.scheduled_date ? <span className="text-muted-ink"> · {longDate(hero.scheduled_date)}</span> : null}
-              </span>
-              {heroes.length > 1 && <span className="text-muted-ink">{heroes.length} services</span>}
-            </div>
-            <div className="space-y-5">
-              {heroes.map((h) => (
-                <div key={h.id} className={heroes.length > 1 ? "pt-4 border-t border-ink/15 first:pt-0 first:border-0" : ""}>
-                  <div className="flex items-start justify-between gap-3">
-                    <h1 className="text-[34px] sm:text-[42px] leading-[1.05] font-semibold tracking-tight">{h.title}</h1>
-                    {h.status && STATUS_WORD[h.status] && (
-                      <span className="mt-2 shrink-0 rounded-full border border-ink px-2.5 py-0.5 text-xs font-medium">{STATUS_WORD[h.status]}</span>
+          <div className="space-y-3">
+            {heroes.map((h, i) => (
+              <div key={h.id} className={i > 0 ? "pt-3 border-t border-ink/15" : ""}>
+                <div className="flex items-center justify-between gap-2 text-[13px] font-medium">
+                  <span className="truncate">
+                    {i === 0 && label?.text}
+                    {i === 0 && hero.scheduled_date ? <span className="text-muted-ink"> · {shortDate(hero.scheduled_date)}</span> : null}
+                    {parseClock(h.start_time) !== null && <span className="text-muted-ink tabular-nums">{i === 0 ? " · " : ""}{formatClock(parseClock(h.start_time)!)}</span>}
+                  </span>
+                  {h.status && STATUS_WORD[h.status] && (
+                    <span className="shrink-0 rounded-full border border-ink px-2 py-px text-[11px]">{STATUS_WORD[h.status]}</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-3 mt-1">
+                  <div className="flex-1 min-w-0">
+                    <h1 className="text-xl leading-tight font-semibold truncate">{h.title}</h1>
+                    {(h.lesson_title || h.bible_passage) && (
+                      <div className="text-sm text-muted-ink truncate">{[h.lesson_title, h.bible_passage].filter(Boolean).join(" · ")}</div>
                     )}
                   </div>
-                  <div className="mt-1.5 text-lg text-muted-ink">
-                    {parseClock(h.start_time) !== null && <span className="tabular-nums">{formatClock(parseClock(h.start_time)!)}</span>}
-                    {parseClock(h.start_time) !== null && (h.lesson_title || h.bible_passage) ? " · " : ""}
-                    {[h.lesson_title, h.bible_passage].filter(Boolean).join(" · ")}
-                  </div>
+                  <Link href={`/itineraries/${h.id}/edit`} aria-label={`Edit ${h.title}`}
+                    className="shrink-0 flex items-center justify-center h-11 px-3 text-sm font-medium underline underline-offset-4">
+                    Edit
+                  </Link>
                   <Link href={`/itineraries/${h.id}/lead`}
-                    className="mt-4 flex items-center justify-center gap-2.5 h-[60px] rounded-full bg-ink text-cream text-[19px] font-semibold active:scale-[.98] transition-transform">
-                    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden><path d="M3 1.5v13l11-6.5z" /></svg>
+                    className="shrink-0 flex items-center justify-center gap-2 h-11 px-5 rounded-full bg-ink text-cream font-semibold active:scale-[.98] transition-transform">
+                    <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden><path d="M3 1.5v13l11-6.5z" /></svg>
                     Lead
                   </Link>
-                  <Link href={`/itineraries/${h.id}/edit`}
-                    className="mt-1 flex items-center justify-center h-11 text-base font-medium underline underline-offset-4">
-                    Edit the plan
-                  </Link>
                 </div>
-              ))}
-            </div>
-          </>
+              </div>
+            ))}
+          </div>
         ) : (
-          <>
-            <div>
-              <h1 className="text-[34px] leading-[1.05] font-semibold tracking-tight">Ready to lead?</h1>
-              <p className="mt-1.5 text-lg text-muted-ink">Nothing is planned yet.</p>
+          <div className="flex items-center gap-3">
+            <div className="flex-1 min-w-0">
+              <h1 className="text-xl leading-tight font-semibold">Nothing planned yet</h1>
+              <Link href="/games" className="text-sm text-muted-ink underline underline-offset-4">or play a game</Link>
             </div>
             <Link href="/itineraries/new"
-              className="flex items-center justify-center h-[60px] rounded-full bg-ink text-cream text-[19px] font-semibold active:scale-[.98] transition-transform">
-              Plan this Sunday
+              className="shrink-0 flex items-center justify-center h-11 px-5 rounded-full bg-ink text-cream font-semibold active:scale-[.98] transition-transform">
+              Plan a Sunday
             </Link>
-            <Link href="/games" className="flex items-center justify-center h-11 text-base font-medium underline underline-offset-4">
-              Play a game
-            </Link>
-          </>
+          </div>
         )}
       </section>
 
