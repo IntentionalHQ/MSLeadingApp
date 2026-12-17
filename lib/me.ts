@@ -15,6 +15,8 @@ export type Profile = {
   requested_at: string;
   approved_at: string | null;
   archived_at: string | null;
+  avatar_path?: string | null; // v25: profile photo in Storage
+  about?: string | null;       // v25: one short line about them
 };
 
 // session is null only in the localhost preview (see AuthGate), where nobody

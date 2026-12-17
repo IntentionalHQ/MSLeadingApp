@@ -1,10 +1,12 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { callApi, displayName, useMe, type Profile } from "@/lib/me";
 import { disablePush, enablePush, pushState, type PushState } from "@/lib/push";
 import PageHeader from "@/components/PageHeader";
+import Avatar from "@/components/Avatar";
+import { removeProfilePhoto, setProfilePhoto } from "@/lib/avatar";
 
 export default function SettingsPage() {
   const { profile, session } = useMe();
@@ -31,31 +33,94 @@ export default function SettingsPage() {
 function MyAccount() {
   const { profile, refresh } = useMe();
   const [name, setName] = useState(profile.full_name);
+  const [about, setAbout] = useState(profile.about ?? "");
   const [saved, setSaved] = useState<"" | "saving" | "saved" | "error">("");
-  const dirty = name.trim() !== profile.full_name;
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState("");
+  const pick = useRef<HTMLInputElement>(null);
+  const dirty = name.trim() !== profile.full_name || about.trim() !== (profile.about ?? "");
+  const photoReady = profile.avatar_path !== undefined; // the v25 columns exist
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setSaved("saving");
-    const { error } = await supabase.from("profiles").update({ full_name: name.trim() }).eq("id", profile.id);
+    const row: Record<string, string | null> = { full_name: name.trim() };
+    if (photoReady) row.about = about.trim() || null;
+    const { error } = await supabase.from("profiles").update(row).eq("id", profile.id);
     if (error) { setSaved("error"); return; }
     await refresh();
     setSaved("saved");
   }
 
+  async function onPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // picking the same photo again still works
+    if (!file) return;
+    setPhotoBusy(true);
+    setPhotoError("");
+    const out = await setProfilePhoto(profile.id, file, profile.avatar_path ?? null);
+    if ("error" in out) setPhotoError(out.error);
+    await refresh();
+    setPhotoBusy(false);
+  }
+
+  async function onRemove() {
+    setPhotoBusy(true);
+    setPhotoError("");
+    const err = await removeProfilePhoto(profile.id, profile.avatar_path ?? null);
+    if (err) setPhotoError(err);
+    await refresh();
+    setPhotoBusy(false);
+  }
+
   return (
     <section className="card p-4 space-y-4">
-      <h2>You</h2>
-      <form onSubmit={save} className="space-y-2">
-        <label htmlFor="my-name">Name (shown in chat)</label>
-        <div className="flex gap-2">
+      <h2>Your profile</h2>
+
+      <div className="flex items-center gap-4">
+        <button type="button" onClick={() => pick.current?.click()} disabled={!photoReady || photoBusy}
+          aria-label="Change your photo" className="relative rounded-full active:scale-95 transition-transform">
+          <Avatar name={displayName(profile)} path={profile.avatar_path} size={88} />
+          {photoBusy && <span className="absolute inset-0 rounded-full bg-ink/70 flex items-center justify-center text-sm">…</span>}
+        </button>
+        <div className="space-y-2 min-w-0">
+          {photoReady ? (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn btn-ghost text-sm" disabled={photoBusy} onClick={() => pick.current?.click()}>
+                {profile.avatar_path ? "Change photo" : "Add a photo"}
+              </button>
+              {profile.avatar_path && (
+                <button type="button" className="btn btn-ghost text-sm" disabled={photoBusy} onClick={onRemove}>Remove</button>
+              )}
+            </div>
+          ) : (
+            <p className="text-xs text-muted">Profile photos aren&apos;t switched on in the database yet (v25).</p>
+          )}
+          {photoError && <p role="alert" className="text-xs text-red-400">{photoError}</p>}
+        </div>
+        <input ref={pick} type="file" accept="image/*" className="hidden" onChange={onPhoto} />
+      </div>
+
+      <form onSubmit={save} className="space-y-3">
+        <div>
+          <label htmlFor="my-name">Name (shown in chat)</label>
           <input id="my-name" value={name} maxLength={80} autoComplete="name"
             onChange={(e) => { setName(e.target.value); setSaved(""); }} placeholder="Your name" />
-          <button className="btn btn-primary shrink-0" disabled={!dirty || !name.trim() || saved === "saving"}>Save</button>
         </div>
+        {photoReady && (
+          <div>
+            <label htmlFor="my-about">About you</label>
+            <input id="my-about" value={about} maxLength={120}
+              onChange={(e) => { setAbout(e.target.value); setSaved(""); }} placeholder="e.g. 6th grade boys leader" />
+          </div>
+        )}
+        <button className="btn btn-primary" disabled={!dirty || !name.trim() || saved === "saving"}>
+          {saved === "saving" ? "Saving…" : "Save"}
+        </button>
         {saved === "saved" && <p className="text-xs text-green-400">Saved.</p>}
-        {saved === "error" && <p className="text-xs text-red-400">Couldn't save. Try again.</p>}
+        {saved === "error" && <p className="text-xs text-red-400">Couldn&apos;t save. Try again.</p>}
       </form>
+
       <dl className="text-sm grid grid-cols-[auto,1fr] gap-x-4 gap-y-1">
         <dt className="text-muted">Email</dt><dd className="truncate">{profile.email}</dd>
         <dt className="text-muted">Role</dt><dd>{profile.role === "admin" ? "Admin" : "User"}</dd>

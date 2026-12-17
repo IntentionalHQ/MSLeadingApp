@@ -4,12 +4,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { supabase } from "@/lib/supabase";
 import { useMe } from "@/lib/me";
 import HouseMark from "@/components/nav/HouseMark";
+import Avatar from "@/components/Avatar";
 import { enablePush, pushState, type PushState } from "@/lib/push";
 
 // The one group chat, "MS School Leading". Every approved leader sees it;
 // the database (v22) refuses anyone else. New messages arrive live through
-// Supabase Realtime. Messages with is_bot come from CHC Bot (scheduled
-// reminders on the calendar, v24); phones with notifications on get a push
+// Supabase Realtime. Messages with is_bot come from the CHC Lead bot (event
+// reminders, v24; flagged by v26); phones with notifications on get a push
 // for every new message (app/api/push/chat).
 //
 // Phone-first: the chat fills exactly the part of the screen you can see
@@ -52,6 +53,7 @@ function Chat() {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [live, setLive] = useState(false);
+  const photos = usePhotos();
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 
@@ -167,7 +169,16 @@ function Chat() {
     const startsGroup = newDay || !prev || prev.user_id !== m.user_id || !!prev.is_bot !== !!m.is_bot ||
       Date.parse(m.created_at) - Date.parse(prev.created_at) > GROUP_MS;
     rows.push(
-      <div key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"} ${startsGroup ? "mt-3" : "mt-0.5"}`}>
+      <div key={m.id} className={`flex gap-2 ${mine ? "justify-end" : "justify-start"} ${startsGroup ? "mt-3" : "mt-0.5"}`}>
+        {/* Their photo beside the first message of each run (none beside your own) */}
+        {!mine && (
+          <div className="w-8 shrink-0 pt-5">
+            {startsGroup && (m.is_bot
+              ? <span aria-hidden className="flex items-center justify-center w-8 h-8 rounded-full bg-raised2 border border-dashed border-line3 text-base">🤖</span>
+              : <Avatar name={m.sender_name || "?"} path={m.user_id ? photos[m.user_id] : null} size={32} />)}
+          </div>
+        )}
+        <div className={`flex flex-col min-w-0 max-w-[80%] ${mine ? "items-end" : "items-start"}`}>
         {startsGroup && (
           <div className="text-xs text-muted mb-1 px-1">
             {!mine && (
@@ -180,13 +191,14 @@ function Chat() {
           </div>
         )}
         <div
-          className={`max-w-[80%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[15px] leading-snug ${
+          className={`max-w-full whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[15px] leading-snug ${
             mine ? "bg-cream text-ink rounded-br-md"
               : m.is_bot ? "bg-raised2 border border-dashed border-line3 text-cream rounded-bl-md"
               : "bg-line2 text-cream rounded-bl-md"
           }`}
         >
           {m.body}
+        </div>
         </div>
       </div>
     );
@@ -283,4 +295,20 @@ function NotifyButton() {
       )}
     </div>
   );
+}
+
+// Everyone's profile photo path (v25), by person, for the faces beside messages.
+// Before v25 runs there's no avatar_path column: everyone shows initials.
+function usePhotos(): Record<string, string | null> {
+  const [photos, setPhotos] = useState<Record<string, string | null>>({});
+  useEffect(() => {
+    const load = () => supabase.from("profiles").select("id, avatar_path").then(({ data }) => {
+      if (data) setPhotos(Object.fromEntries((data as { id: string; avatar_path: string | null }[]).map((p) => [p.id, p.avatar_path])));
+    });
+    load();
+    const onVisible = () => { if (document.visibilityState === "visible") load(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+  return photos;
 }

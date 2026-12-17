@@ -7,6 +7,7 @@ import HouseMark from "@/components/nav/HouseMark";
 import { chromeFor } from "@/components/nav/routes";
 import { supabase } from "@/lib/supabase";
 import { useMe, displayName } from "@/lib/me";
+import Avatar, { initials } from "@/components/Avatar";
 
 // Admins see a red dot on their initials while account requests are waiting.
 function usePendingCount(): number {
@@ -22,13 +23,6 @@ function usePendingCount(): number {
     return () => window.removeEventListener("accounts-changed", count);
   }, [profile.role, pathname]);
   return n;
-}
-
-function initials(name: string): string {
-  const parts = name.replace(/[^\p{L}\s'-]/gu, " ").trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
 function Brand({ href }: { href: string }) {
@@ -98,7 +92,9 @@ export default function TopNav() {
         <Link href="/settings" aria-label={`Settings and account for ${name}` + (pending > 0 ? `, ${pending} account requests waiting` : "")}
           className={"relative flex items-center justify-center w-11 h-11 rounded-full border text-sm font-semibold active:scale-95 transition-transform " +
             (onSettings ? "bg-cream text-ink border-cream" : "bg-raised2 text-cream border-line3")}>
-          {initials(name)}
+          {profile.avatar_path
+            ? <Avatar name={name} path={profile.avatar_path} size={onSettings ? 38 : 42} />
+            : initials(name)}
           {pending > 0 && (
             <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[11px] leading-[18px] text-center" aria-hidden>
               {pending}
