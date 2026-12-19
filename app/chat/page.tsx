@@ -355,7 +355,7 @@ function NotifyButton() {
   const [busy, setBusy] = useState(false);
   const [tip, setTip] = useState("");
   useEffect(() => { pushState().then(setState); }, []);
-  if (!state || state === "on" || state === "unsupported") return null;
+  if (!state || state === "on" || state === "unsupported" || state === "not-set-up") return null;
 
   async function tap() {
     if (state === "needs-install") { setTip("On iPhone: tap Share, then Add to Home Screen, and open the app from there."); return; }

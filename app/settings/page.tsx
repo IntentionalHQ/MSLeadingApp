@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { callApi, displayName, useMe, type Profile } from "@/lib/me";
-import { disablePush, enablePush, pushState, type PushState } from "@/lib/push";
+import { disablePush, enablePush, pushState, testPush, type PushCheck, type PushState } from "@/lib/push";
 import PageHeader from "@/components/PageHeader";
 import Avatar from "@/components/Avatar";
 import { announceProfileChange, preparePhoto, removeProfilePhoto, saveProfilePhoto } from "@/lib/avatar";
@@ -195,6 +195,7 @@ function Notifications() {
     denied: "Blocked. Allow notifications for this site in your phone or browser settings, then come back.",
     "needs-install": "On iPhone, add the app to your Home Screen first (Share, then Add to Home Screen), open it from there, and turn this on.",
     unsupported: "This browser can't show notifications.",
+    "not-set-up": "Notifications aren't set up for this app yet. It may be offline, or an admin needs to run the latest database update (see SETUP.md).",
   };
 
   return (
@@ -204,14 +205,57 @@ function Notifications() {
         <>
           <p className="text-sm text-muted">{note[state]}</p>
           {(state === "on" || state === "off") && (
-            <button type="button" className={"btn " + (state === "on" ? "btn-ghost" : "btn-primary")} disabled={busy} onClick={toggle}>
-              {busy ? "…" : state === "on" ? "Turn off" : "🔔 Turn on"}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={"btn " + (state === "on" ? "btn-ghost" : "btn-primary")} disabled={busy} onClick={toggle}>
+                {busy ? "…" : state === "on" ? "Turn off" : "🔔 Turn on"}
+              </button>
+              {state === "on" && <PushTest />}
+            </div>
           )}
         </>
       )}
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
     </section>
+  );
+}
+
+// "Send a test": checks each piece notifications need (server keys, the
+// database's settings, this device's sign-up) and sends one to this device.
+function PushTest() {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; checks: PushCheck[] } | { error: string } | null>(null);
+  async function run() {
+    setBusy(true);
+    setResult(null);
+    setResult(await testPush());
+    setBusy(false);
+  }
+  return (
+    <>
+      <button type="button" className="btn btn-ghost" disabled={busy} onClick={run}>{busy ? "Checking…" : "Send a test"}</button>
+      {result && (
+        <div role="status" className="basis-full text-sm space-y-1.5">
+          {"error" in result ? <p className="text-red-400">{result.error}</p> : (
+            <>
+              <p className={result.ok ? "text-cream" : "text-red-400"}>
+                {result.ok ? "All set. A test notification is on its way." : "Something's not set up yet:"}
+              </p>
+              <ul className="space-y-1">
+                {result.checks.map((c) => (
+                  <li key={c.label} className="flex gap-2">
+                    <span aria-hidden>{c.ok ? "✓" : "✗"}</span>
+                    <span>
+                      <span className={c.ok ? "text-muted" : ""}>{c.label}</span>
+                      {!c.ok && c.detail && <span className="block text-xs text-muted">{c.detail}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 

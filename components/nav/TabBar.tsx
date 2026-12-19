@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { chromeFor } from "@/components/nav/routes";
 import { useMe } from "@/lib/me";
 import { useUnread } from "@/lib/chat";
+import { usePushSync } from "@/lib/push";
+import PushPrompt from "@/components/nav/PushPrompt";
 
 // The four tabs along the bottom. Everything else lives inside one of them;
 // Settings, question banks and Sign out are behind your initials at the top.
@@ -51,8 +53,11 @@ function useTyping(): boolean {
 export default function TabBar() {
   const pathname = usePathname() || "/";
   const { profile, session, can } = useMe();
-  // Unread chat messages for THIS account (v27), shown on the Chat tab.
-  const unread = useUnread(!!session && profile.status === "approved");
+  // Unread chat messages for THIS account (v27), shown on the Chat tab and
+  // the app icon. Also keeps this device's notification sign-up current.
+  const me = session && profile.status === "approved" ? profile.id : null;
+  const unread = useUnread(me);
+  usePushSync(me);
   const typing = useTyping();
   const ref = useRef<HTMLElement>(null);
 
@@ -74,6 +79,9 @@ export default function TabBar() {
   if (!show) return null;
 
   return (
+    <>
+    {/* Invite to turn on chat notifications (not in Chat, which has its own bell over the message box). */}
+    {me && pathname !== "/chat" && <PushPrompt />}
     <nav ref={ref} aria-label="Main" className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-bar"
       style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}>
       <div className="max-w-xl mx-auto grid grid-cols-4 px-2 pt-2">
@@ -101,5 +109,6 @@ export default function TabBar() {
         })}
       </div>
     </nav>
+    </>
   );
 }
