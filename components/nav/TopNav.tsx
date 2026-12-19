@@ -86,7 +86,8 @@ export default function TopNav() {
   if (chrome === "focus") {
     return (
       <div className={bar + " pb-2 border-b border-line"} style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}>
-        <div className="flex items-center justify-between gap-2">
+        {/* flex-wrap: on phones under ~385 px wide the scores drop to their own row */}
+        <div className="flex flex-wrap items-center justify-between gap-x-2">
           <Link href="/" aria-label="CHC Lead home" className="flex items-center justify-center w-11 h-11 -ml-1 text-cream">
             <HouseMark size={28} />
           </Link>

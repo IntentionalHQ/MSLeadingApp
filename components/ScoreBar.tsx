@@ -125,7 +125,10 @@ export default function ScoreBar() {
   if (!teams || teams.length === 0) return null;
 
   return (
-    <div className="flex-1 min-w-0 grid grid-cols-2 gap-1.5 max-w-md">
+    // min-w: each team needs room for its name and score beside the − and +
+    // buttons. Below it, the header wraps and the scores take their own row
+    // (see TopNav), instead of squeezing names to nothing on 360 px phones.
+    <div className="flex-1 min-w-[min(19rem,100%)] grid grid-cols-2 gap-1.5 max-w-md">
       {teams.map((t) => (
         <div key={t.id} className="flex items-center gap-1 min-w-0 rounded-full bg-raised border border-line2 pl-2.5 pr-0.5 py-0.5">
           <div className="flex-1 min-w-0 leading-tight">
