@@ -16,10 +16,10 @@ Ranked by how much a leader on a phone feels it. **Fixed** items are on this bra
 | 6 | Edit and Lead screens made two reads one after the other | Medium: opening a Sunday | **Fixed** |
 | 7 | Lists flashed "No Sundays yet" / "No past seasons" while loading | Medium: looks broken | **Fixed** (skeletons) |
 | 8 | Admin badge count ran a query on every page change | Low | **Fixed** |
-| 9 | Lead screen re-renders the whole page every second | Low to medium | Recommended |
-| 10 | Score writes race (`total_score + delta` from a stale value) | Correctness, not speed | Recommended (PLAN 0.2) |
-| 11 | Service worker cache grows without limit | Low | Recommended |
-| 12 | Offline banner checks IndexedDB every 3 s | Low | Recommended |
+| 9 | Lead screen re-rendered the whole page every second | Low to medium | **Fixed** |
+| 10 | Score writes race (`total_score + delta` from a stale value) | Correctness, not speed | **Fixed** for score bar, Teams, Verse Check (needs SQL); games still to do |
+| 11 | Service worker cache grows without limit | Low | **Fixed** for Supabase answers |
+| 12 | Offline banner checked IndexedDB every 3 s | Low | **Fixed** |
 | 13 | Cards list downloads every card's `deck_id` to count cards | Low | Recommended |
 | — | Section editor saved on every keystroke (PLAN 0.4) | — | Already fixed on `main`: fields save on blur |
 | — | `xlsx` (about 400 KB) in the bundle | — | Already fixed on `main`: `import("xlsx")` only when you download or upload a file |
@@ -79,18 +79,20 @@ Both read the Sunday, waited, then read its sections. They now run together (`Pr
 
 `TopNav` re-counted pending account requests on every page change. Now at most once a minute on page changes, plus at once when the app returns to the front or accounts change.
 
-### 9. Lead screen re-renders every second (recommended)
+### 9. Lead screen re-renders every second (fixed)
 
-`app/itineraries/[id]/lead/page.tsx` keeps `now` in page state with a 1-second interval, so the whole Lead page (timeline, notes, script) re-renders each second. Fine on a new phone; on an older one it can make typing in the inline editors feel sticky. Fix: move the ticking clock into a small `<Elapsed since=… />` component so only the numbers re-render. Same pattern in `CardPresenter`. Left alone here because it touches Leader Mode logic that task #3 may be changing.
+`app/itineraries/[id]/lead/page.tsx` kept `now` in page state with a 1-second interval, so the whole Lead page (timeline, notes, script editors) re-rendered every second. The clocks now live in a small `<Tick>` component, so only the group time, the section countdown and "running late" re-render. The cue-card links pass when the section started (`since`) as before; before the group has started they leave it out and the presenter starts its clock when opened (it used to get "now" from the last tick). `CardPresenter` already had its clock in its own component.
 
-### 10. Score write race (recommended, correctness)
+### 10. Score write race (fixed for the shared screens; run the SQL)
 
-ScoreBar, Teams, Verse Check and the games write `total_score: team.total_score + delta` from the value on screen. Two quick taps, or two phones, can lose points. Realtime makes the on-screen value fresher but doesn't remove the race. The fix in PLAN 0.2 (an `add_points` Postgres function) needs a schema change and touches the games (task #4), so it's not on this branch.
+Screens wrote `total_score: <number on my screen> + delta`. Two quick taps, or two phones, could start from the same old number and one point was lost. New `add_points()` Postgres function (`supabase/v30_perf_add_points.sql`) logs the score event and does `total_score = total_score + points` in the database. `safeAddPoints()` in `lib/supabase.ts` calls it, falls back to the old writes (reading the latest total first) until v30 runs, and queues the change in the offline queue when there's no connection (the queue can now replay `rpc` operations). Used by the score bar, Teams and Verse Check.
 
-### 11–13. Smaller items (recommended)
+**Still to do: the games.** Every game in `components/games/*` loads the teams when it starts and at the end writes `team.total_score + points` from that start-of-game number. Any points added during the game (score bar taps, another phone) are overwritten when the game ends. Each game's final write should become `safeAddPoints({ p_team_id, p_points, p_reason, p_itinerary_id })`. Left for the games session (task #4), whose branch is changing those files.
 
-- **SW cache growth**: every Supabase GET response and every build's static files are kept until the cache version changes. Add a size cap or prune `/_next/static` entries not referenced by the current build on `activate`.
-- **Offline banner**: `OfflineBanner` re-counts the IndexedDB queue every 3 s; `onPendingChange` already notifies on every change in this tab, so 15–30 s would do.
+### 11–13. Smaller items
+
+- **SW cache growth (fixed for Supabase answers)**: the worker now keeps the newest 300 saved Supabase answers and drops older ones. Old builds' `/_next/static` files are still kept until the cache version changes (bumping `CACHE` clears them).
+- **Offline banner (fixed)**: re-counts the queue every 30 s instead of 3 s; changes in the same tab already update it at once.
 - **Cards counts**: `cue_cards.select("deck_id")` downloads one row per card just to count. `cue_decks.select("*, cue_cards(count)")` returns counts directly (check it works on this Supabase project first).
 
 ## Bundle
