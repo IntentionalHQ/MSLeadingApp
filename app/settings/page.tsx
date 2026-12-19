@@ -195,7 +195,7 @@ function Notifications() {
     denied: "Blocked. Allow notifications for this site in your phone or browser settings, then come back.",
     "needs-install": "On iPhone, add the app to your Home Screen first (Share, then Add to Home Screen), open it from there, and turn this on.",
     unsupported: "This browser can't show notifications.",
-    "not-set-up": "Notifications aren't set up for this app yet. An admin needs to add the notification keys (see SETUP.md).",
+    "not-set-up": "Notifications aren't set up for this app yet. It may be offline, or an admin needs to run the latest database update (see SETUP.md).",
   };
 
   return (

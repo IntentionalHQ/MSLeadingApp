@@ -8,43 +8,45 @@
 // Each notification carries that person's unread count (v29), which the
 // service worker puts on the Home Screen app icon.
 //
-// Env (Vercel and .env.local):
-//   PUSH_WEBHOOK_SECRET            must match push_secret in private.app_config
-//   NEXT_PUBLIC_VAPID_PUBLIC_KEY   VAPID keys: the app's "return address" for
-//   VAPID_PRIVATE_KEY              push, proving notifications come from us
-//   SUPABASE_SERVICE_ROLE_KEY      already used by the accounts routes
+// Setup: the secret and VAPID keys live in the database (v31), read with
+// SUPABASE_SERVICE_ROLE_KEY (already used by the accounts routes). Vercel env
+// vars PUSH_WEBHOOK_SECRET / NEXT_PUBLIC_VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY
+// still work and win if set.
 import { timingSafeEqual } from "node:crypto";
 import { adminClient, SetupError } from "@/lib/server/admin";
-import { sendToSubs, unreadFor, vapidReady, type Sub } from "@/lib/server/push";
+import { sendToSubs, unreadFor, vapidReady, webhookSecrets, type Sub } from "@/lib/server/push";
 
 export const maxDuration = 30;
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
-function secretMatches(given: string | null): boolean {
-  const want = process.env.PUSH_WEBHOOK_SECRET;
-  if (!want || !given) return false;
+function secretMatches(given: string | null, wanted: string[]): boolean {
+  if (!given) return false;
   const a = Buffer.from(given);
-  const b = Buffer.from(want);
-  return a.length === b.length && timingSafeEqual(a, b);
+  return wanted.some((w) => {
+    const b = Buffer.from(w);
+    return a.length === b.length && timingSafeEqual(a, b);
+  });
 }
 
 export async function POST(req: Request) {
+  let db;
+  try { db = adminClient(); } catch (e) {
+    if (e instanceof SetupError) {
+      console.error("[push] SUPABASE_SERVICE_ROLE_KEY is not set on the server");
+      return json({ error: "Not found" }, 404);
+    }
+    throw e;
+  }
+
   // Anyone without the secret gets "Not found", like the admin routes.
-  if (!secretMatches(req.headers.get("x-push-secret"))) {
-    if (!process.env.PUSH_WEBHOOK_SECRET) console.error("[push] PUSH_WEBHOOK_SECRET is not set on the server");
+  if (!secretMatches(req.headers.get("x-push-secret"), await webhookSecrets(db))) {
     return json({ error: "Not found" }, 404);
   }
 
-  if (!vapidReady()) {
-    console.error("[push] VAPID keys are not set on the server");
-    return json({ error: "VAPID keys are not set on the server." }, 503);
-  }
-
-  let db;
-  try { db = adminClient(); } catch (e) {
-    if (e instanceof SetupError) return json({ error: e.message }, 503);
-    throw e;
+  if (!(await vapidReady(db))) {
+    console.error("[push] no VAPID keys: run supabase/v31_push_self_setup.sql");
+    return json({ error: "Push keys aren't set up (run v31)." }, 503);
   }
 
   let id: string | undefined;

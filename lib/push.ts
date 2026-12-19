@@ -12,7 +12,7 @@ import { callApi } from "@/lib/me";
 
 export type PushState =
   | "unsupported"   // this browser can't do push at all
-  | "not-set-up"    // the app was built without its VAPID public key (SETUP.md)
+  | "not-set-up"    // the server has no push keys yet (v31), or can't be reached
   | "needs-install" // iPhone/iPad in Safari: add to Home Screen first
   | "denied"        // they said no; only the phone's settings can undo it
   | "off"
@@ -32,16 +32,28 @@ async function registration(): Promise<ServiceWorkerRegistration> {
   return navigator.serviceWorker.ready;
 }
 
+// The app's public VAPID key, from the server (/api/push/key, v31). Asked
+// once per app open; a failure (offline, not set up) is asked again next time.
+let keyAsk: Promise<string | null> | null = null;
+function serverKey(): Promise<string | null> {
+  keyAsk ??= fetch("/api/push/key", { method: "POST" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((j: { key?: string } | null) => j?.key ?? null)
+    .catch(() => null)
+    .then((key) => { if (!key) keyAsk = null; return key; });
+  return keyAsk;
+}
+
 export async function pushState(): Promise<PushState> {
   if (typeof window === "undefined") return "unsupported";
   if (isIos() && !isInstalled()) return "needs-install";
   if (!supported()) return "unsupported";
-  if (!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY) return "not-set-up";
   if (Notification.permission === "denied") return "denied";
-  if (Notification.permission !== "granted") return "off";
-  const reg = await navigator.serviceWorker.getRegistration();
-  const sub = await reg?.pushManager.getSubscription();
-  return sub ? "on" : "off";
+  if (Notification.permission === "granted") {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (await reg?.pushManager.getSubscription()) return "on";
+  }
+  return (await serverKey()) ? "off" : "not-set-up";
 }
 
 function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
@@ -54,22 +66,19 @@ function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
 
 // A subscription made with a different VAPID public key (the keys were
 // changed) can never receive our pushes: the push service refuses them.
-function sameKey(sub: PushSubscription): boolean {
+function sameKey(sub: PushSubscription, key: string): boolean {
   const have = sub.options?.applicationServerKey;
   if (!have) return true; // the browser doesn't say: assume it's fine
-  const want = keyBytes(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!);
+  const want = keyBytes(key);
   const a = new Uint8Array(have);
   return a.length === want.length && a.every((b, i) => b === want[i]);
 }
 
-async function subscribe(reg: ServiceWorkerRegistration): Promise<PushSubscription> {
+async function subscribe(reg: ServiceWorkerRegistration, key: string): Promise<PushSubscription> {
   const old = await reg.pushManager.getSubscription();
-  if (old && sameKey(old)) return old;
+  if (old && sameKey(old, key)) return old;
   if (old) await old.unsubscribe().catch(() => {});
-  return reg.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: keyBytes(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!),
-  });
+  return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
 }
 
 function save(sub: PushSubscription) {
@@ -84,12 +93,18 @@ function save(sub: PushSubscription) {
 
 /** Turn notifications on for this device. Returns the new state, or an error message. */
 export async function enablePush(): Promise<PushState | { error: string }> {
+  // Ask the phone first, straight from the tap: iPhones only show the
+  // question if nothing slow (like a trip to the server) happens before it.
+  const ask = supported() && !(isIos() && !isInstalled()) && Notification.permission === "default"
+    ? Notification.requestPermission() : null;
   const state = await pushState();
   if (state !== "off" && state !== "on") return state;
-  const permission = await Notification.requestPermission();
+  const permission = await (ask ?? Notification.requestPermission());
   if (permission !== "granted") return permission === "denied" ? "denied" : "off";
+  const key = await serverKey();
+  if (!key) return { error: "Couldn't reach the server. Check your connection and try again." };
   try {
-    const sub = await subscribe(await registration());
+    const sub = await subscribe(await registration(), key);
     const { error } = await save(sub);
     if (error) return { error: "Couldn't save. Check your connection and try again." };
     return "on";
@@ -106,12 +121,13 @@ export async function enablePush(): Promise<PushState | { error: string }> {
  * unless notifications were already turned on here.
  */
 export async function syncPush(): Promise<void> {
-  if (!supported() || !process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY) return;
-  if (Notification.permission !== "granted") return;
+  if (!supported() || Notification.permission !== "granted") return;
   try {
     const reg = await navigator.serviceWorker.getRegistration();
     if (!reg || !(await reg.pushManager.getSubscription())) return; // never turned on here
-    await save(await subscribe(reg));
+    const key = await serverKey();
+    if (!key) return;
+    await save(await subscribe(reg, key));
   } catch { /* try again next time */ }
 }
 

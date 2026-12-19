@@ -38,29 +38,24 @@ Every new chat message makes the database call `/api/push/chat`, which sends
 a notification (with that person's unread count for the app icon) to every
 approved leader who turned notifications on, except the sender.
 
-1. SQL Editor: run `supabase/v26_push_notifications.sql`, `v27_chat_mentions_unread.sql`
-   and `v29_chat_badges.sql` (each is safe to re-run).
-2. Make VAPID keys once, on your own computer: `npx web-push generate-vapid-keys`.
-   Make a long random secret too, for example `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
-3. Add these env vars to `.env.local` and to Vercel (Production), then redeploy:
-   - `NEXT_PUBLIC_VAPID_PUBLIC_KEY` (the public key)
-   - `VAPID_PRIVATE_KEY` (the private key)
-   - `PUSH_WEBHOOK_SECRET` (the random secret)
-   - `SUPABASE_SERVICE_ROLE_KEY` (already there for accounts)
-4. SQL Editor: tell the database where to call and the secret (same value as
-   `PUSH_WEBHOOK_SECRET`). Use the exact final address: one that redirects
-   (for example to `www.`) silently drops every notification.
-   ```sql
-   insert into private.app_config (key, value) values
-     ('push_url', 'https://chclead.com/api/push/chat'),
-     ('push_secret', '<PUSH_WEBHOOK_SECRET>')
-   on conflict (key) do update set value = excluded.value;
-   ```
-5. On a phone: Settings → Notifications → Turn on, then **Send a test**. It
+No keys to copy by hand: the database makes its own secret, and the app makes
+its VAPID keys the first time they're needed and keeps them in the database's
+private settings (v31).
+
+1. SQL Editor: run `supabase/v26_push_notifications.sql`, `v27_chat_mentions_unread.sql`,
+   `v29_chat_badges.sql` and `v31_push_self_setup.sql` (each is safe to re-run).
+2. Vercel needs `SUPABASE_SERVICE_ROLE_KEY` (already there for accounts).
+3. On a phone: Settings → Notifications → Turn on, then **Send a test**. It
    lists anything that's still missing.
 
-Changing the VAPID keys later is fine: each device signs up again with the
-new key the next time the app opens.
+The database calls `https://chclead.com/api/push/chat` (`push_url` in
+`private.app_config`). If the site moves, update that row: an address that
+redirects (for example to `www.`) silently drops every notification.
+
+Optional: Vercel env vars `NEXT_PUBLIC_VAPID_PUBLIC_KEY` + `VAPID_PRIVATE_KEY`
+and `PUSH_WEBHOOK_SECRET` still work and win if set. Changing the VAPID keys
+later is fine: each device signs up again with the new key the next time the
+app opens.
 
 ## Screens
 

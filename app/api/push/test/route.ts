@@ -5,7 +5,7 @@
 // admin helping them) can see which piece is missing. Only says whether
 // secrets are set, never what they are.
 import { adminClient, caller, SetupError } from "@/lib/server/admin";
-import { sendToSubs, unreadFor, vapidReady, type Sub } from "@/lib/server/push";
+import { sendToSubs, unreadFor, vapidReady, webhookSecrets, type Sub } from "@/lib/server/push";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
@@ -35,11 +35,11 @@ export async function POST(req: Request) {
   const checks: Check[] = [];
   const add = (ok: boolean, label: string, detail?: string) => { checks.push({ ok, label, detail }); return ok; };
 
-  // 1. Server settings (Vercel env vars).
-  const vapid = add(vapidReady(), "Server has its notification keys",
-    "Set NEXT_PUBLIC_VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY on Vercel, then redeploy.");
-  add(!!process.env.PUSH_WEBHOOK_SECRET, "Server has the database's secret",
-    "Set PUSH_WEBHOOK_SECRET on Vercel (the same value as push_secret in the database), then redeploy.");
+  // 1. Server settings (kept in the database by v31, or Vercel env vars).
+  const vapid = add(await vapidReady(db), "Server has its notification keys",
+    "Run supabase/v31_push_self_setup.sql in the Supabase SQL Editor.");
+  add((await webhookSecrets(db)).length > 0, "Server knows the database's secret",
+    "Run supabase/v31_push_self_setup.sql in the Supabase SQL Editor.");
 
   // 2. Database settings (v26 config, checked through v29).
   const { data: st, error: stErr } = await db.rpc("push_setup_status");
@@ -51,7 +51,7 @@ export async function POST(req: Request) {
     add(s.pg_net && s.trigger, "Database calls the app on each new message",
       "Run supabase/v26_push_notifications.sql in the Supabase SQL Editor.");
     add(!!s.push_url && s.has_secret, "Database knows where to call",
-      "Set push_url and push_secret in private.app_config (see the end of v26_push_notifications.sql).");
+      "Run supabase/v31_push_self_setup.sql in the Supabase SQL Editor.");
     if (s.push_url) {
       const here = new URL(req.url).host;
       let there = "";
@@ -68,7 +68,7 @@ export async function POST(req: Request) {
       add(good, "Database's last call to the app worked",
         last.timed_out ? "It timed out." :
         last.error_msg ? last.error_msg :
-        last.status_code === 404 ? "The app said Not found: the secret doesn't match PUSH_WEBHOOK_SECRET, or push_url is wrong." :
+        last.status_code === 404 ? "The app said Not found: the database's secret doesn't match the server's, or push_url is wrong." :
         `The app answered ${last.status_code}.`);
     }
   }

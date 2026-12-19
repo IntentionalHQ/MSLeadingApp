@@ -15,17 +15,54 @@ export type PushPayload = {
   badge?: number;
 };
 
-/** Sets up the VAPID keys. Returns false when they're missing on the server. */
-export function vapidReady(): boolean {
-  const pub = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  const priv = process.env.VAPID_PRIVATE_KEY;
-  if (!pub || !priv) return false;
+type ServerConfig = { push_secret?: string; vapid_public_key?: string; vapid_private_key?: string };
+
+// The push settings the database keeps for the server (v31). Empty before
+// v31 runs.
+async function serverConfig(db: SupabaseClient): Promise<ServerConfig> {
+  const { data, error } = await db.rpc("push_server_config");
+  return error || !data ? {} : (data as ServerConfig);
+}
+
+export type VapidKeys = { publicKey: string; privateKey: string };
+
+/**
+ * The app's VAPID key pair: from Vercel env vars if both are set, otherwise
+ * the pair kept in the database (v31), made the first time it's needed.
+ * Null when neither is possible (v31 not run).
+ */
+export async function vapidKeys(db: SupabaseClient): Promise<VapidKeys | null> {
+  const envPub = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  const envPriv = process.env.VAPID_PRIVATE_KEY;
+  if (envPub && envPriv) return { publicKey: envPub, privateKey: envPriv };
+  let conf = await serverConfig(db);
+  if (!conf.vapid_public_key || !conf.vapid_private_key) {
+    const made = webpush.generateVAPIDKeys();
+    const { data, error } = await db.rpc("push_save_vapid", { p_public: made.publicKey, p_private: made.privateKey });
+    if (error || !data) return null;
+    conf = data as ServerConfig; // the first pair ever saved, which may not be ours
+  }
+  return conf.vapid_public_key && conf.vapid_private_key
+    ? { publicKey: conf.vapid_public_key, privateKey: conf.vapid_private_key }
+    : null;
+}
+
+/** Gets the VAPID keys ready for sending. Returns false when there are none. */
+export async function vapidReady(db: SupabaseClient): Promise<boolean> {
+  const keys = await vapidKeys(db);
+  if (!keys) return false;
   // The "subject" must be an https: address or mailto:. Apple's push service
   // turns away localhost, so a dev APP_URL falls back to the real site.
   const site = appUrl();
   const subject = /^https:\/\//.test(site) && !/localhost|127\.0\.0\.1/.test(site) ? site : "https://chclead.com";
-  webpush.setVapidDetails(subject, pub, priv);
+  webpush.setVapidDetails(subject, keys.publicKey, keys.privateKey);
   return true;
+}
+
+/** Secrets the database's calls may carry: Vercel's PUSH_WEBHOOK_SECRET and/or the database's own (v31). */
+export async function webhookSecrets(db: SupabaseClient): Promise<string[]> {
+  const conf = await serverConfig(db);
+  return [process.env.PUSH_WEBHOOK_SECRET, conf.push_secret].filter((s): s is string => !!s);
 }
 
 /**
