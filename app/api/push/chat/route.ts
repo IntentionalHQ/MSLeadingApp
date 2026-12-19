@@ -5,6 +5,8 @@
 // master key and send a push notification to every approved leader who
 // turned notifications on, except whoever sent it. Anyone the message
 // @mentions (v27) gets "<name> mentioned you" instead of just the name.
+// Each notification carries that person's unread count (v29), which the
+// service worker puts on the Home Screen app icon.
 //
 // Env (Vercel and .env.local):
 //   PUSH_WEBHOOK_SECRET            must match push_secret in private.app_config
@@ -12,8 +14,10 @@
 //   VAPID_PRIVATE_KEY              push, proving notifications come from us
 //   SUPABASE_SERVICE_ROLE_KEY      already used by the accounts routes
 import { timingSafeEqual } from "node:crypto";
-import webpush from "web-push";
-import { adminClient, appUrl, SetupError } from "@/lib/server/admin";
+import { adminClient, SetupError } from "@/lib/server/admin";
+import { sendToSubs, unreadFor, vapidReady, type Sub } from "@/lib/server/push";
+
+export const maxDuration = 30;
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
@@ -25,16 +29,17 @@ function secretMatches(given: string | null): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-type Sub = { endpoint: string; user_id: string; p256dh: string; auth: string };
-
 export async function POST(req: Request) {
   // Anyone without the secret gets "Not found", like the admin routes.
-  if (!secretMatches(req.headers.get("x-push-secret"))) return json({ error: "Not found" }, 404);
+  if (!secretMatches(req.headers.get("x-push-secret"))) {
+    if (!process.env.PUSH_WEBHOOK_SECRET) console.error("[push] PUSH_WEBHOOK_SECRET is not set on the server");
+    return json({ error: "Not found" }, 404);
+  }
 
-  const pub = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  const priv = process.env.VAPID_PRIVATE_KEY;
-  if (!pub || !priv) return json({ error: "VAPID keys are not set on the server." }, 503);
-  webpush.setVapidDetails(appUrl(), pub, priv);
+  if (!vapidReady()) {
+    console.error("[push] VAPID keys are not set on the server");
+    return json({ error: "VAPID keys are not set on the server." }, 503);
+  }
 
   let db;
   try { db = adminClient(); } catch (e) {
@@ -57,27 +62,20 @@ export async function POST(req: Request) {
   ]);
   const ok = new Set((approved ?? []).map((p: { id: string }) => p.id));
   const targets = ((subs ?? []) as Sub[]).filter((s) => ok.has(s.user_id) && s.user_id !== msg.user_id);
+  if (!targets.length) return json({ ok: true, sent: 0, failed: 0, removed: 0 });
 
-  const body = msg.body.length > 180 ? msg.body.slice(0, 177) + "…" : msg.body;
+  const unread = await unreadFor(db, [...new Set(targets.map((s) => s.user_id))]);
+
+  const text: string = msg.body ?? "";
+  const body = text.length > 180 ? text.slice(0, 177) + "…" : text;
   const title = msg.is_bot ? `🤖 ${msg.sender_name}` : msg.sender_name || "MS School Leading";
   const mentioned = new Set<string>(Array.isArray(msg.mentions) ? msg.mentions : []);
-  const payloadFor = (userId: string) => JSON.stringify({
-    title: mentioned.has(userId) ? `${msg.sender_name || "Someone"} mentioned you` : title,
+
+  const out = await sendToSubs(db, targets, (s) => ({
+    title: mentioned.has(s.user_id) ? `${msg.sender_name || "Someone"} mentioned you` : title,
     body,
     url: "/chat",
-  });
-
-  const gone: string[] = [];
-  const results = await Promise.allSettled(targets.map((s) =>
-    webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payloadFor(s.user_id), { TTL: 60 * 60 * 24 })
-      .catch((err: { statusCode?: number }) => {
-        // 404/410: that phone turned notifications off or the app was removed.
-        if (err?.statusCode === 404 || err?.statusCode === 410) gone.push(s.endpoint);
-        throw err;
-      })
-  ));
-  if (gone.length) await db.from("push_subscriptions").delete().in("endpoint", gone);
-
-  const sent = results.filter((r) => r.status === "fulfilled").length;
-  return json({ ok: true, sent, failed: targets.length - sent, removed: gone.length });
+    badge: unread.get(s.user_id),
+  }));
+  return json({ ok: true, ...out });
 }

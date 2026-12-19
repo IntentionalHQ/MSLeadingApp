@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { chromeFor } from "@/components/nav/routes";
 import { useMe } from "@/lib/me";
 import { useUnread } from "@/lib/chat";
+import { usePushSync } from "@/lib/push";
 
 // The four tabs along the bottom. Everything else lives inside one of them;
 // Settings, question banks and Sign out are behind your initials at the top.
@@ -51,8 +52,11 @@ function useTyping(): boolean {
 export default function TabBar() {
   const pathname = usePathname() || "/";
   const { profile, session, can } = useMe();
-  // Unread chat messages for THIS account (v27), shown on the Chat tab.
-  const unread = useUnread(!!session && profile.status === "approved");
+  // Unread chat messages for THIS account (v27), shown on the Chat tab and
+  // the app icon. Also keeps this device's notification sign-up current.
+  const me = session && profile.status === "approved" ? profile.id : null;
+  const unread = useUnread(me);
+  usePushSync(me);
   const typing = useTyping();
   const ref = useRef<HTMLElement>(null);
 

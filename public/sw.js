@@ -67,7 +67,7 @@ self.addEventListener("fetch", (event) => {
 self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data && event.data.text() }; }
-  event.waitUntil(
+  event.waitUntil(Promise.all([
     self.registration.showNotification(data.title || "MS School Leading", {
       body: data.body || "New message",
       icon: "/icon-192.png",
@@ -75,19 +75,38 @@ self.addEventListener("push", (event) => {
       tag: "chat",        // one notification for the chat, updated with the newest message
       renotify: true,     // ...but still buzz for each new one
       data: { url: data.url || "/chat" },
-    })
-  );
+    }),
+    // The unread count on the Home Screen icon. The server works it out
+    // for this person (v29); older servers send none, so leave it alone.
+    setBadge(data.badge),
+    // An open app refreshes its Chat tab badge straight away.
+    self.clients.matchAll({ type: "window" })
+      .then((wins) => wins.forEach((w) => w.postMessage({ type: "chat-push" })))
+      .catch(() => {}),
+  ]));
 });
+
+// Badging API, from the worker: iPhone (iOS 16.4+, installed to the Home
+// Screen, notifications allowed) and installed Chrome/Edge apps.
+function setBadge(n) {
+  const nav = self.navigator;
+  if (typeof n !== "number" || !nav) return Promise.resolve();
+  const p = n > 0 ? nav.setAppBadge && nav.setAppBadge(n) : nav.clearAppBadge && nav.clearAppBadge();
+  return Promise.resolve(p).catch(() => {});
+}
 
 // Tapping the notification opens the chat (reusing an open app window if there is one).
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = new URL((event.notification.data && event.notification.data.url) || "/chat", self.location.origin).href;
   event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (wins) => {
       const win = wins.find((w) => new URL(w.url).origin === self.location.origin);
-      if (win) return win.focus().then((w) => (w && "navigate" in w ? w.navigate(url) : null));
-      return self.clients.openWindow(url);
+      if (!win) return self.clients.openWindow(url);
+      const focused = await win.focus().catch(() => win);
+      if (new URL(focused.url).href === url) return focused;
+      // navigate() only works for pages this worker controls; otherwise open it fresh.
+      try { return await focused.navigate(url); } catch { return self.clients.openWindow(url); }
     })
   );
 });
