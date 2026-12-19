@@ -92,12 +92,15 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (isSupabase) {
-    // Network-first, fall back to cached GET on offline
+    // Network-first, fall back to cached GET on offline. Offline with nothing
+    // saved: answer with an error, not an empty list. (v5 answered `[]`, which
+    // looked like "no Sundays / no teams" and made screens wipe what they had
+    // saved on the phone.)
     event.respondWith(
-      fetch(req).then((r) => {
-        if (r.ok) caches.open(CACHE).then((c) => c.put(req, r.clone()));
-        return r;
-      }).catch(() => caches.match(req).then((m) => m || new Response(JSON.stringify([]), { headers: { "content-type": "application/json" } })))
+      fetch(req).then((r) => save(req, r)).catch(() => caches.match(req).then((m) => m || new Response(
+        JSON.stringify({ message: "Offline and not saved on this device", code: "offline" }),
+        { status: 504, headers: { "content-type": "application/json" } }, // 504, not 503: supabase-js retries 503s
+      )))
     );
   }
 });

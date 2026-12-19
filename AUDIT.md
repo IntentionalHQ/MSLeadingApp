@@ -36,6 +36,8 @@ Fix (`public/sw.js`, cache `msleading-v6`, which also drops v5's stale entries):
 - Router prefetches pass straight through (Next keeps them in memory).
 - Icons, manifest and other public files: saved copy at once, refreshed in the background.
 - `/api/*` is never cached.
+- Supabase reads that fail with nothing saved now get a `504` error instead of a fake empty `[]`. The fake list told every screen "no Sundays, no teams", so a phone offline (or on a dead Wi-Fi) would replace the data it had saved with empty lists. With an error, screens keep what they have. `504` rather than `503` because supabase-js retries 503s, and the service worker has already tried the network.
+- Fixed a race where the Supabase branch cloned a response after it might already have been read.
 
 ### 2. Blank screen until the profile loads (fixed)
 
@@ -109,6 +111,13 @@ The first load is mostly framework (React, Next, Supabase): about 200 of the 260
 
 What's in good shape already: each game is its own route, so its question data (`lib/guessTheFake.ts` is 1,100 lines) loads only on that game; `xlsx` is dynamically imported; `lucide-react` is used with named imports (tree-shaken); the Outfit font is self-hosted by `next/font`.
 
-## What wasn't measured
+## What was checked, and what wasn't
 
-No `.env.local` was available to this session, so nothing ran against Supabase. Timings above are by reasoning from the code (request counts, round trips in series), not stopwatch numbers. See the hand-over for what to check on a phone.
+Checked: `npx tsc --noEmit` and `npm run build` pass. In Chrome against `npm run dev` (localhost preview mode, Supabase unreachable because no `.env.local` was available): the app-shell skeleton shows while the session is read; with saved data, Today (hero card, calendar dot, scores), Plans and Teams show it straight away and keep it when the refresh fails; a game screen's score bar shows saved scores and made one `teams` request about every 20 s (it was every 2 s); no console errors.
+
+Not checked, because nothing could reach a real Supabase project:
+- Realtime score updates between two phones (run `v29_perf_realtime_teams.sql` first).
+- Fresh data replacing saved data after a real load, sign-out clearing the saved data, and the cached-profile start for a pending or archived account.
+- The service worker on a real deploy (the stale-RSC reloads), and offline Leader Mode with the new worker.
+
+Timings in this audit come from the code (request counts, round trips in series), not stopwatch numbers on a phone.
