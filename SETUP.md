@@ -47,6 +47,9 @@ In the Vercel dashboard for the project, add these env vars (same as `.env.local
 | `/teams` | Teams & students, +/- points |
 | `/summaries` | History of past Sundays |
 | `/admin/questions` | Shared question bank (all games pull from here) |
+| `/checkin` | Check-in: who's here, first-timers to follow up, kids we haven't seen lately (v29) |
+| `/kids/[id]` | One kid: birthday, allergies, good-to-know notes, check-in history (v29) |
+| `/prayer` | The leader team's prayer requests (v29) |
 
 ## Re-import questions later
 

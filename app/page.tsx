@@ -7,6 +7,7 @@ import { todayLocal, parseClock, formatClock } from "@/lib/dates";
 import type { Itinerary } from "@/lib/types";
 import { ScoreCard } from "@/components/ScoreBar";
 import TodayCalendar from "@/components/calendar/TodayCalendar";
+import TodayKids from "@/components/leader/TodayKids";
 
 const STATUS_WORD: Record<string, string> = { draft: "Work in progress", ready: "Ready to go" };
 
@@ -105,6 +106,8 @@ export default function Home() {
           </div>
         )}
       </section>
+
+      <TodayKids />
 
       <TodayCalendar />
 

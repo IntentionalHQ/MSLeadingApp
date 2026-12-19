@@ -23,8 +23,8 @@ const TABS: { href: string; label: string; draw: React.ReactNode; match: (p: str
   // Plans: the list of Sundays, History and Cards.
   { href: "/itineraries", label: "Plans", match: (p) => under(p, ["/itineraries", "/summaries", "/cards", "/plans", "/sermons"]),
     draw: <><rect x="5" y="4" width="14" height="17" rx="2.5" /><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3" /></> },
-  // Tools: Games and Teams.
-  { href: "/games", label: "Tools", match: (p) => under(p, ["/games", "/teams"]),
+  // Tools: Games, Teams, Check-in (and each kid's page) and Prayer.
+  { href: "/games", label: "Tools", match: (p) => under(p, ["/games", "/teams", "/checkin", "/kids", "/prayer"]),
     draw: <><rect x="3.5" y="3.5" width="7" height="7" rx="2" /><rect x="13.5" y="3.5" width="7" height="7" rx="2" /><rect x="3.5" y="13.5" width="7" height="7" rx="2" /><rect x="13.5" y="13.5" width="7" height="7" rx="2" /></> },
   { href: "/chat", label: "Chat", match: (p) => p === "/chat",
     draw: <path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z" /> },
