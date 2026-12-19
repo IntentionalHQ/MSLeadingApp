@@ -6,28 +6,33 @@ import { supabase } from "@/lib/supabase";
 import type { CueDeck } from "@/lib/types";
 import PageHeader from "@/components/PageHeader";
 import { PlansTabs } from "@/components/nav/SectionTabs";
-import { TRASH_DAYS, daysLeft, purgeOld, restoreRow } from "@/lib/trash";
+import { TRASH_DAYS, daysLeft, expired, purgeOldOnce, restoreRow } from "@/lib/trash";
+import { useCachedState } from "@/lib/cache";
+import { ListSkeleton } from "@/components/Skeleton";
 
 // Cards tab: every cue card deck. A deck stands on its own here; a Sunday's
 // Cue Cards section links to one of these by id. Decks are deleted only from
 // inside their editor (into "Recently deleted" for 30 days, restorable here).
 export default function CardsPage() {
   const router = useRouter();
-  const [decks, setDecks] = useState<CueDeck[]>([]);
-  const [trashed, setTrashed] = useState<CueDeck[]>([]);
-  const [counts, setCounts] = useState<Record<string, number>>({});
-  const [loading, setLoading] = useState(true);
+  // Kept on the phone (lib/cache): coming back to Cards shows the list at once.
+  const [decks, setDecks, cached] = useCachedState<CueDeck[]>("cards:decks", []);
+  const [trashed, setTrashed] = useCachedState<CueDeck[]>("cards:trashed", []);
+  const [counts, setCounts] = useCachedState<Record<string, number>>("cards:counts", {});
+  const [loading, setLoading] = useState(!cached);
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
-    await purgeOld("cue_decks");
-    const [{ data: d }, { data: c }] = await Promise.all([
+    // The 30-day purge runs alongside the reads (once per app open) instead of before them.
+    const [, { data: d, error }, { data: c }] = await Promise.all([
+      purgeOldOnce("cue_decks"),
       supabase.from("cue_decks").select("*").order("updated_at", { ascending: false }),
       supabase.from("cue_cards").select("deck_id"),
     ]);
+    if (error) { setLoading(false); return; } // offline: keep what's on screen
     const all = (d ?? []) as CueDeck[];
     setDecks(all.filter((x) => !x.deleted_at));
-    setTrashed(all.filter((x) => x.deleted_at).sort((a, b) => b.deleted_at!.localeCompare(a.deleted_at!)));
+    setTrashed(all.filter((x) => x.deleted_at && !expired(x.deleted_at)).sort((a, b) => b.deleted_at!.localeCompare(a.deleted_at!)));
     const n: Record<string, number> = {};
     for (const row of (c ?? []) as { deck_id: string }[]) n[row.deck_id] = (n[row.deck_id] ?? 0) + 1;
     setCounts(n);
@@ -59,7 +64,7 @@ export default function CardsPage() {
       </div>
 
       {loading ? (
-        <p className="text-sm text-muted">Loading…</p>
+        <ListSkeleton label="Loading decks" />
       ) : decks.length === 0 ? (
         <div className="card p-4 space-y-2">
           <p className="text-sm text-muted">No decks yet. Make one, add cards, then present it from your phone.</p>

@@ -22,3 +22,18 @@ export function purgeOld(table: TrashTable) {
 export function daysLeft(deletedAt: string): number {
   return Math.max(0, TRASH_DAYS - Math.floor((Date.now() - Date.parse(deletedAt)) / 86400000));
 }
+
+/** True once a trashed row is past its TRASH_DAYS (about to be purged). */
+export function expired(deletedAt: string | null | undefined): boolean {
+  return !!deletedAt && Date.now() - Date.parse(deletedAt) > TRASH_DAYS * 86400000;
+}
+
+// The purge is housekeeping, not something a list has to wait for: run it at
+// most once per app open per table, alongside the list's own read (the list
+// hides expired rows itself with expired()).
+const purged = new Set<TrashTable>();
+export function purgeOldOnce(table: TrashTable): PromiseLike<unknown> {
+  if (purged.has(table)) return Promise.resolve();
+  purged.add(table);
+  return purgeOld(table);
+}

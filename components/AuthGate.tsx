@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
+import { clearCache } from "@/lib/cache";
+import { AppSkeleton } from "@/components/Skeleton";
 import { MeContext, callApi, type Profile } from "@/lib/me";
 import { DEFAULT_FEATURES, FEATURES, canUse, featureForPath, type FeatureKey, type FeatureMap } from "@/lib/features";
 
@@ -75,6 +77,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       // Signing out on localhost means "let me test the real sign-in":
       // don't sign straight back in automatically.
       if (event === "SIGNED_OUT" && isLocalPreview()) sessionStorage.setItem(REAL_LOGIN_KEY, "1");
+      // Saved tab data (lib/cache) belongs to whoever was signed in.
+      if (event === "SIGNED_OUT") clearCache();
       setSession(s);
     });
     return () => data.subscription.unsubscribe();
@@ -117,6 +121,12 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!userId) { setProfile(undefined); return; }
+    // Open straight away with the profile saved on this phone last time and
+    // check it with the server in the background. (Every app open used to
+    // show a blank screen until that round trip finished.) The database still
+    // enforces approval and archiving on every read and write, and refresh()
+    // swaps in the real profile, or the holding screen, a moment later.
+    setProfile((p) => (p === undefined ? cachedProfile(userId) ?? undefined : p));
     refresh();
     refreshFeatures();
     // Re-check when they come back to the app: approval lets them in,
@@ -126,7 +136,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     return () => document.removeEventListener("visibilitychange", onFocus);
   }, [userId, refresh, refreshFeatures]);
 
-  if (session === undefined) return null;
+  if (session === undefined) return <AppSkeleton />;
   if (!session && localPreview) {
     const showSignIn = () => { sessionStorage.setItem(REAL_LOGIN_KEY, "1"); setLocalPreview(false); };
     return (
@@ -146,7 +156,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     sessionStorage.removeItem(REAL_LOGIN_KEY);
     if (!(await devAutoLogin())) setLocalPreview(true);
   } : undefined} />;
-  if (profile === undefined) return null;
+  if (profile === undefined) return <AppSkeleton />;
   if (!profile) return <Holding kind="pending" email={session.user.email ?? ""} onCheck={refresh} />;
   if (profile.status === "archived") return <Holding kind="archived" email={session.user.email ?? ""} onCheck={refresh} />;
   // Every account needs a name, not just an email. Requests already ask for

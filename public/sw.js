@@ -1,11 +1,43 @@
 // MS Leading service worker.
 // Strategy:
-//  - App shell (HTML/JS/CSS/icons/manifest) → cache-first, background revalidate.
+//  - Built JS/CSS/fonts (/_next/static, file names change every build) → cache-first.
+//  - Pages and Next's page data for tab switches (RSC requests) → network-first,
+//    falling back to the saved copy when offline or after 4 s of a stuck network.
+//    (v5 served page data cache-first forever: after a deploy that old data
+//    no longer matched the new build, and Next answered every tab tap with a
+//    full page reload.)
+//  - Icons, manifest and other public files → saved copy at once, refreshed behind.
 //  - Supabase REST (writes and reads) → network-first with cache fallback for reads.
+//  - /api routes → never cached.
 //  - We NEVER cache POST/PATCH/DELETE responses.
 //
-// Version bump forces cache clear.
-const CACHE = "msleading-v5";
+// Version bump forces cache clear (v6 drops the stale page data v5 kept).
+const CACHE = "msleading-v6";
+const SLOW_NETWORK_MS = 4000;
+
+const save = (req, res) => {
+  if (res && res.ok && res.type !== "opaque") {
+    const copy = res.clone();
+    caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+  }
+  return res;
+};
+
+// Network first. If the network fails, or hangs past SLOW_NETWORK_MS while we
+// have a saved copy, use the saved copy (the network answer still refreshes it).
+function networkFirst(req, fallback) {
+  const network = fetch(req).then((r) => save(req, r));
+  const saved = () => caches.match(req).then((m) => m || (fallback ? fallback() : undefined));
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const done = (r) => { if (!settled && r) { settled = true; resolve(r); } };
+    const timer = setTimeout(() => caches.match(req).then(done), SLOW_NETWORK_MS);
+    network.then((r) => { clearTimeout(timer); done(r); }).catch(() => {
+      clearTimeout(timer);
+      saved().then((m) => { if (m) done(m); else if (!settled) reject(new TypeError("offline")); });
+    });
+  });
+}
 const APP_SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {
@@ -34,29 +66,41 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return; // pass through — writes go through app queue
 
   if (isSameOrigin) {
-    // network-first for HTML, cache-first for assets
-    if (req.destination === "document") {
-      event.respondWith(
-        fetch(req).then((r) => { caches.open(CACHE).then((c) => c.put(req, r.clone())); return r; })
-          .catch(() => caches.match(req).then((m) => m || caches.match("/")))
-      );
+    if (url.pathname.startsWith("/api/")) return; // always live
+    // Built files: their names change every build, so a saved copy is always right.
+    if (url.pathname.startsWith("/_next/static/")) {
+      event.respondWith(caches.match(req).then((cached) => cached || fetch(req).then((r) => save(req, r))));
       return;
     }
+    // Pages, and Next's page data for in-app navigation (RSC). Must be fresh
+    // enough to match the running build; the saved copy is for offline.
+    const isRsc = req.headers.get("RSC") === "1" || url.searchParams.has("_rsc");
+    if (req.destination === "document" || isRsc) {
+      if (isRsc && req.headers.get("Next-Router-Prefetch")) return; // prefetches: let the browser handle them
+      event.respondWith(networkFirst(req, req.destination === "document" ? () => caches.match("/") : undefined));
+      return;
+    }
+    // Icons, manifest, other public files: saved copy now, refresh behind.
     event.respondWith(
-      caches.match(req).then((cached) =>
-        cached || fetch(req).then((r) => { caches.open(CACHE).then((c) => c.put(req, r.clone())); return r; })
-      )
+      caches.match(req).then((cached) => {
+        const fresh = fetch(req).then((r) => save(req, r));
+        if (cached) { fresh.catch(() => {}); return cached; }
+        return fresh;
+      })
     );
     return;
   }
 
   if (isSupabase) {
-    // Network-first, fall back to cached GET on offline
+    // Network-first, fall back to cached GET on offline. Offline with nothing
+    // saved: answer with an error, not an empty list. (v5 answered `[]`, which
+    // looked like "no Sundays / no teams" and made screens wipe what they had
+    // saved on the phone.)
     event.respondWith(
-      fetch(req).then((r) => {
-        if (r.ok) caches.open(CACHE).then((c) => c.put(req, r.clone()));
-        return r;
-      }).catch(() => caches.match(req).then((m) => m || new Response(JSON.stringify([]), { headers: { "content-type": "application/json" } })))
+      fetch(req).then((r) => save(req, r)).catch(() => caches.match(req).then((m) => m || new Response(
+        JSON.stringify({ message: "Offline and not saved on this device", code: "offline" }),
+        { status: 504, headers: { "content-type": "application/json" } }, // 504, not 503: supabase-js retries 503s
+      )))
     );
   }
 });

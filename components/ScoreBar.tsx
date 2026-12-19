@@ -1,29 +1,112 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { supabase, safeInsert, safeUpdate } from "@/lib/supabase";
+import { readCache, writeCache } from "@/lib/cache";
 import type { Team } from "@/lib/types";
 
-// Live team scores, shared by every phone. Polls every 2 seconds while the
-// screen is visible. null = still loading or couldn't load.
-export function useTeams(): [Team[] | null, React.Dispatch<React.SetStateAction<Team[] | null>>] {
-  const [teams, setTeams] = useState<Team[] | null>(null);
-  useEffect(() => {
-    let alive = true;
-    const load = async () => {
+// Live team scores, shared by every phone and every component on this one.
+//
+// One store for the whole app (ScoreBar, ScoreCard, ...): one Supabase
+// Realtime subscription on `teams` (needs supabase/v29_perf_realtime_teams.sql),
+// a slow 20-second poll as a safety net (and the only source if that SQL
+// hasn't run), plus a refresh when the app comes back to the front and when
+// any screen fires TEAMS_CHANGED_EVENT after writing scores. It used to poll
+// every 2 seconds on every screen. Last known scores are kept on the phone,
+// so the bar shows numbers immediately instead of popping in.
+
+export const TEAMS_CHANGED_EVENT = "teams-changed";
+/** Call after writing team scores outside the store, so every screen refreshes now. */
+export function notifyTeamsChanged() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(TEAMS_CHANGED_EVENT));
+}
+
+const CACHE_KEY = "teams";
+const POLL_MS = 20_000;
+
+let teamsSnapshot: Team[] | null | undefined; // undefined = not read from cache yet
+const listeners = new Set<() => void>();
+let stopLive: (() => void) | null = null;
+
+function getSnapshot(): Team[] | null {
+  if (teamsSnapshot === undefined) teamsSnapshot = readCache<Team[]>(CACHE_KEY) ?? null;
+  return teamsSnapshot;
+}
+function setSnapshot(next: Team[] | null) {
+  teamsSnapshot = next;
+  if (next) writeCache(CACHE_KEY, next);
+  listeners.forEach((l) => l());
+}
+
+let loading: Promise<void> | null = null;
+function loadTeams(): Promise<void> {
+  // Several triggers at once (focus + realtime + event) share one request.
+  if (loading) return loading;
+  loading = (async () => {
+    try {
       const { data, error } = await supabase.from("teams").select("*").order("name");
-      if (!alive || error) return;
-      setTeams((data ?? []) as Team[]);
-    };
-    load();
-    const t = setInterval(() => {
-      // Don't poll while the tab is hidden — saves battery on a leader's phone.
-      if (document.visibilityState !== "visible") return;
-      load();
-    }, 2000);
-    const onFocus = () => load();
-    window.addEventListener("focus", onFocus);
-    return () => { alive = false; clearInterval(t); window.removeEventListener("focus", onFocus); };
+      if (!error) setSnapshot((data ?? []) as Team[]);
+    } finally {
+      loading = null;
+    }
+  })();
+  return loading;
+}
+
+let debounce: ReturnType<typeof setTimeout> | null = null;
+function loadSoon() {
+  if (debounce) clearTimeout(debounce);
+  debounce = setTimeout(() => { debounce = null; loadTeams(); }, 150);
+}
+
+function startLive(): () => void {
+  loadTeams();
+  const channel = supabase
+    .channel(`teams:scores:${Date.now()}`) // fresh name: never reuse a channel that's still closing
+    .on("postgres_changes", { event: "*", schema: "public", table: "teams" }, loadSoon)
+    .subscribe();
+  const poll = setInterval(() => {
+    // Don't poll while the app is hidden: saves battery on a leader's phone.
+    if (document.visibilityState === "visible") loadTeams();
+  }, POLL_MS);
+  const onVisible = () => { if (document.visibilityState === "visible") loadTeams(); };
+  document.addEventListener("visibilitychange", onVisible);
+  window.addEventListener("focus", onVisible);
+  window.addEventListener(TEAMS_CHANGED_EVENT, loadSoon);
+  return () => {
+    supabase.removeChannel(channel);
+    clearInterval(poll);
+    document.removeEventListener("visibilitychange", onVisible);
+    window.removeEventListener("focus", onVisible);
+    window.removeEventListener(TEAMS_CHANGED_EVENT, loadSoon);
+  };
+}
+
+// Switching tabs unmounts one score view and mounts the next in the same
+// moment; keep the connection open a few seconds so that doesn't reconnect.
+const LINGER_MS = 5_000;
+let lingering: ReturnType<typeof setTimeout> | null = null;
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  if (lingering) { clearTimeout(lingering); lingering = null; }
+  if (!stopLive) stopLive = startLive();
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size > 0 || lingering) return;
+    lingering = setTimeout(() => {
+      lingering = null;
+      if (listeners.size === 0 && stopLive) { stopLive(); stopLive = null; }
+    }, LINGER_MS);
+  };
+}
+
+// null = still loading (and nothing saved on this phone) or couldn't load.
+export function useTeams(): [Team[] | null, React.Dispatch<React.SetStateAction<Team[] | null>>] {
+  const teams = useSyncExternalStore(subscribe, getSnapshot, () => null);
+  const setTeams = useCallback<React.Dispatch<React.SetStateAction<Team[] | null>>>((next) => {
+    const prev = getSnapshot();
+    setSnapshot(typeof next === "function" ? (next as (p: Team[] | null) => Team[] | null)(prev) : next);
   }, []);
   return [teams, setTeams];
 }
