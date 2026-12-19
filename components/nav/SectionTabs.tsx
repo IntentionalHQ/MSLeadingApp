@@ -41,10 +41,12 @@ export function PlansTabs() {
   ]} />;
 }
 
-// Tools tab: games and team scores.
+// Tools tab: games, team scores, check-in and the prayer list.
 export function ToolsTabs() {
   return <SectionTabs label="Tools" views={[
     { href: "/games", label: "Games", feature: "games" },
     { href: "/teams", label: "Teams" },
+    { href: "/checkin", label: "Check-in", feature: "checkin" },
+    { href: "/prayer", label: "Prayer", feature: "prayer" },
   ]} />;
 }

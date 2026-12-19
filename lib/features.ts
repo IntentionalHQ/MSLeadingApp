@@ -2,17 +2,20 @@
 // Admins and managers always see everything. Plain users see every part
 // that isn't marked admin-only.
 //
-// The switches live in the feature_access table (v28). Keep the keys and the
-// starting values here in step with that file.
+// The switches live in the feature_access table (v28, more rows in v29). Keep
+// the keys and the starting values here in step with those files.
 //
 // Teams isn't here on purpose: every game needs it.
 //
-// Sermon series is also locked in the database (can_use('sermons')). The
+// Sermon series (v28) and the leader tools (v29: check-in, kid care notes,
+// prayer requests) are also locked in the database with can_use(key). The
 // others are hidden from the menus and their pages send people home; the
 // older tables behind them are open to every approved leader (v23).
 import type { Profile } from "@/lib/me";
 
-export type FeatureKey = "sermons" | "questions" | "games" | "cards" | "history";
+export type FeatureKey =
+  | "sermons" | "questions" | "games" | "cards" | "history"
+  | "checkin" | "care" | "prayer";
 
 export const FEATURES: {
   key: FeatureKey;
@@ -31,6 +34,13 @@ export const FEATURES: {
     blocks: (p) => p === "/cards" },
   { key: "history", label: "History", note: "Past seasons and Sunday recaps.", adminOnly: false,
     blocks: (p) => p === "/summaries" },
+  // v29 leader tools.
+  { key: "checkin", label: "Check-in", note: "Who's here each Sunday, first-timers and follow-up.", adminOnly: false,
+    blocks: (p) => p === "/checkin" },
+  { key: "care", label: "Kid care notes", note: "Birthdays, allergies and good-to-know notes on each kid.", adminOnly: false,
+    blocks: (p) => p === "/kids" || p.startsWith("/kids/") },
+  { key: "prayer", label: "Prayer requests", note: "The leader team's prayer list.", adminOnly: false,
+    blocks: (p) => p === "/prayer" },
 ];
 
 // key → admin-only?
