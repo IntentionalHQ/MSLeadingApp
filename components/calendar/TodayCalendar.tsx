@@ -10,6 +10,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { readCache, writeCache } from "@/lib/cache";
 import { todayLocal, parseClock, formatClock } from "@/lib/dates";
 import { MONTH_NAMES, addDays, addMonths, fromYmd, monthWeeks, startOfMonth, ymd } from "@/lib/calendar";
 import { buildTimeline } from "@/lib/schedule";
@@ -29,6 +30,12 @@ function tone(it: Itinerary, today: string): string {
   return "bg-cream";
 }
 
+// Saved-data keys (lib/cache).
+const rangeOf = (month: Date) => { const w = monthWeeks(month); return { from: ymd(w[0][0]), to: ymd(w[w.length - 1][6]) }; };
+const itemsKey = (r: { from: string; to: string }) => `cal:items:${r.from}:${r.to}`;
+const EVENTS_KEY = "cal:events";
+const SECTIONS_KEY = "cal:sections";
+
 const longDay = (d: string) => fromYmd(d).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
 
 export default function TodayCalendar() {
@@ -36,12 +43,20 @@ export default function TodayCalendar() {
   const [view, setView] = useState<View | null>(null); // null until we know whether today has a plan
   const [day, setDay] = useState(today);
   const [month, setMonth] = useState<Date>(() => startOfMonth(fromYmd(today)));
-  const [items, setItems] = useState<Itinerary[]>([]);
-  const [loadedRange, setLoadedRange] = useState("");
+  // What the calendar showed last time is kept on the phone (lib/cache), so
+  // the Today tab draws its calendar at once; fresh rows replace it a moment later.
+  const [items, setItems] = useState<Itinerary[]>(() => readCache<Itinerary[]>(itemsKey(rangeOf(startOfMonth(fromYmd(today))))) ?? []);
+  const [loadedRange, setLoadedRange] = useState(() => {
+    const r = rangeOf(startOfMonth(fromYmd(today)));
+    return readCache(itemsKey(r)) !== undefined ? r.from + r.to : "";
+  });
   const [error, setError] = useState(false);
-  const [sections, setSections] = useState<Record<string, Section[]>>({});
+  const [sections, setSectionsState] = useState<Record<string, Section[]>>(() => readCache<Record<string, Section[]>>(SECTIONS_KEY) ?? {});
+  const setSections = (fn: (m: Record<string, Section[]>) => Record<string, Section[]>) =>
+    setSectionsState((m) => { const next = fn(m); writeCache(SECTIONS_KEY, next); return next; });
+  const fetchedSections = useRef(new Set<string>()); // checked with the server during this visit
   const [picked, setPicked] = useState(false); // has the leader tapped a day yet?
-  const [events, setEvents] = useState<CalEvent[] | null>(null); // null until loaded
+  const [events, setEvents] = useState<CalEvent[] | null>(() => readCache<CalEvent[]>(EVENTS_KEY) ?? null); // null until loaded
 
   const weeks = useMemo(() => monthWeeks(month), [month]);
   const from = ymd(weeks[0][0]);
@@ -50,6 +65,9 @@ export default function TodayCalendar() {
   // One fetch covers the whole month grid (day view keeps the month in step).
   useEffect(() => {
     let live = true;
+    // Seen this month before? Show it while it reloads.
+    const saved = readCache<Itinerary[]>(itemsKey({ from, to }));
+    if (saved) { setItems(saved); setLoadedRange(from + to); }
     (async () => {
       const { data, error } = await supabase
         .from("itineraries").select("*")
@@ -60,6 +78,7 @@ export default function TodayCalendar() {
       if (error) { setError(true); return; }
       setError(false);
       setItems((data ?? []) as Itinerary[]);
+      writeCache(itemsKey({ from, to }), data ?? []);
       setLoadedRange(from + to);
     })();
     return () => { live = false; };
@@ -68,7 +87,11 @@ export default function TodayCalendar() {
 
   // Events are few: load them all once and work out their days here.
   useEffect(() => {
-    supabase.from("events").select("*").then(({ data }) => setEvents((data ?? []) as CalEvent[]));
+    supabase.from("events").select("*").then(({ data, error }) => {
+      if (error) { setEvents((e) => e ?? []); return; }
+      writeCache(EVENTS_KEY, data ?? []);
+      setEvents((data ?? []) as CalEvent[]);
+    });
   }, []);
 
   const eventsByDay = useMemo(() => {
@@ -104,19 +127,28 @@ export default function TodayCalendar() {
   const dayIds = dayList.map((it) => it.id).join(",");
   useEffect(() => {
     if (view !== "day" || !dayIds) return;
-    const ids = dayIds.split(",").filter((id) => !sections[id]);
+    // Saved sections show at once; each is still re-read once per visit.
+    const ids = dayIds.split(",").filter((id) => !fetchedSections.current.has(id));
     if (ids.length === 0) return;
-    let live = true;
+    for (const id of ids) fetchedSections.current.add(id);
+    let live = true, done = false;
     supabase.from("itinerary_sections").select("*").in("itinerary_id", ids).order("position")
       .then(({ data }) => {
-        if (!live || !data) return;
+        if (!live) return;
+        done = true;
+        if (!data) { for (const id of ids) fetchedSections.current.delete(id); return; }
         const next: Record<string, Section[]> = {};
         for (const id of ids) next[id] = [];
         for (const s of data as Section[]) next[s.itinerary_id].push(s);
         setSections((m) => ({ ...m, ...next }));
       });
-    return () => { live = false; };
-  }, [view, dayIds, sections]);
+    return () => {
+      live = false;
+      // Moved on before it answered: ask again next time this day is shown.
+      if (!done) for (const id of ids) fetchedSections.current.delete(id);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, dayIds]);
 
   const goDay = (d: string) => {
     setDay(d);

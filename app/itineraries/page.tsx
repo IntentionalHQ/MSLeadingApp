@@ -2,21 +2,30 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { useCachedState } from "@/lib/cache";
 import { todayLocal, parseClock, formatClock } from "@/lib/dates";
 import PageHeader from "@/components/PageHeader";
 import { PlansTabs } from "@/components/nav/SectionTabs";
 import Confirm from "@/components/Confirm";
+import { ListSkeleton } from "@/components/Skeleton";
 import type { Itinerary } from "@/lib/types";
 import StatusTag from "@/components/StatusTag";
-import { TRASH_DAYS, daysLeft, purgeOld, restoreRow, trashRow } from "@/lib/trash";
+import { TRASH_DAYS, daysLeft, expired, purgeOldOnce, restoreRow, trashRow } from "@/lib/trash";
 
 export default function ItinerariesPage() {
-  const [items, setItems] = useState<Itinerary[]>([]);
+  // Last list shown is kept on the phone: coming back to Plans is instant.
+  const [items, setItems, cached] = useCachedState<Itinerary[]>("plans:itineraries", []);
+  const [loading, setLoading] = useState(!cached);
   const today = todayLocal();
 
   const load = async () => {
-    await purgeOld("itineraries");
-    const { data } = await supabase.from("itineraries").select("*").order("created_at", { ascending: false });
+    // The 30-day purge runs alongside the read (once per app open) instead of before it.
+    const [, { data, error }] = await Promise.all([
+      purgeOldOnce("itineraries"),
+      supabase.from("itineraries").select("*").order("created_at", { ascending: false }),
+    ]);
+    setLoading(false);
+    if (error) return; // offline: keep what's on screen
     setItems(data ?? []);
   };
   useEffect(() => { load(); }, []);
@@ -26,7 +35,7 @@ export default function ItinerariesPage() {
   const restore = async (id: string) => { await restoreRow("itineraries", id); load(); };
 
   const live = items.filter((i) => !i.deleted_at);
-  const trashed = items.filter((i) => i.deleted_at).sort((a, b) => b.deleted_at!.localeCompare(a.deleted_at!));
+  const trashed = items.filter((i) => i.deleted_at && !expired(i.deleted_at)).sort((a, b) => b.deleted_at!.localeCompare(a.deleted_at!));
   const sundays = live.filter((i) => !i.is_template);
   const templates = live.filter((i) => i.is_template);
   const byStart = (a: Itinerary, b: Itinerary) => (parseClock(a.start_time) ?? 9999) - (parseClock(b.start_time) ?? 9999);
@@ -69,6 +78,8 @@ export default function ItinerariesPage() {
         />
       </div>
 
+      {loading && <ListSkeleton label="Loading Sundays" />}
+
       {upcoming.length > 0 && (
         <div>
           <h2 className="mb-2">Upcoming</h2>
@@ -83,7 +94,7 @@ export default function ItinerariesPage() {
         </div>
       )}
 
-      {sundays.length === 0 && (
+      {!loading && sundays.length === 0 && (
         <p className="text-sm text-muted">No Sundays yet. Plan your first one.</p>
       )}
 

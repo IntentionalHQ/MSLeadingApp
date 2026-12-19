@@ -1,20 +1,23 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { supabase } from "@/lib/supabase";
+import { useCachedState } from "@/lib/cache";
 import PageHeader from "@/components/PageHeader";
 import { PlansTabs } from "@/components/nav/SectionTabs";
 import type { Contest } from "@/lib/types";
 
 export default function SummariesPage() {
-  const [contests, setContests] = useState<Contest[]>([]);
-  const [items, setItems] = useState<any[]>([]);
+  // Kept on the phone (lib/cache): History shows at once while it reloads.
+  const [contests, setContests] = useCachedState<Contest[]>("history:contests", []);
+  const [items, setItems] = useCachedState<any[]>("history:summaries", []);
 
   useEffect(() => {
     (async () => {
-      const [{ data: c }, { data: s }] = await Promise.all([
+      const [{ data: c, error }, { data: s }] = await Promise.all([
         supabase.from("contests").select("*").eq("status", "archived").order("archived_at", { ascending: false }),
         supabase.from("summaries").select("*").order("date", { ascending: false }),
       ]);
+      if (error) return; // offline: keep what's on screen
       setContests((c ?? []) as any);
       setItems(s ?? []);
     })();

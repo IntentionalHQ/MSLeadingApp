@@ -26,8 +26,11 @@ export default function LeaderModePage() {
   const didInit = useRef(false);
 
   const load = async () => {
-    const { data: it } = await supabase.from("itineraries").select("*").eq("id", id).single();
-    const { data: secs } = await supabase.from("itinerary_sections").select("*").eq("itinerary_id", id).order("position");
+    // Both reads at once (they used to wait for each other).
+    const [{ data: it }, { data: secs }] = await Promise.all([
+      supabase.from("itineraries").select("*").eq("id", id).single(),
+      supabase.from("itinerary_sections").select("*").eq("itinerary_id", id).order("position"),
+    ]);
     setIt(it as any); setSections((secs ?? []) as any);
   };
   useEffect(() => { load(); }, [id]);

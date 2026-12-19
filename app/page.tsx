@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { useCachedState } from "@/lib/cache";
+import { SkeletonBlock } from "@/components/Skeleton";
 import { useMe } from "@/lib/me";
 import { todayLocal, parseClock, formatClock } from "@/lib/dates";
 import type { Itinerary } from "@/lib/types";
@@ -26,14 +28,16 @@ function heroLabel(date: string, today: string): { text: string; cls: string } {
 
 export default function Home() {
   const { can } = useMe();
-  const [heroes, setHeroes] = useState<Itinerary[]>([]); // every service on the next upcoming date
-  const [loading, setLoading] = useState(true);
+  // Every service on the next upcoming date. Kept on the phone, so coming
+  // back to Today shows it at once while the fresh copy loads.
+  const [heroes, setHeroes, cached] = useCachedState<Itinerary[]>("today:heroes", []);
+  const [loading, setLoading] = useState(!cached);
   const today = todayLocal();
 
   useEffect(() => {
     (async () => {
       // The next date with something planned: every service on it goes in the card.
-      const { data: up } = await supabase
+      const { data: up, error } = await supabase
         .from("itineraries")
         .select("*")
         .gte("scheduled_date", today)
@@ -41,6 +45,8 @@ export default function Home() {
         .is("deleted_at", null)
         .order("scheduled_date")
         .limit(12);
+      // Offline or failed: keep what we showed last time rather than "Nothing planned".
+      if (error) { setLoading(false); return; }
       const all = ((up ?? []) as Itinerary[]);
       const first = all[0]?.scheduled_date;
       const byStart = (a: Itinerary, b: Itinerary) => (parseClock(a.start_time) ?? 9999) - (parseClock(b.start_time) ?? 9999);
@@ -57,7 +63,7 @@ export default function Home() {
       {/* Next up: a compact cream card with one obvious button */}
       <section className="rounded-[24px] bg-cream text-ink px-4 py-3.5">
         {loading ? (
-          <p className="text-muted-ink py-2">Loading…</p>
+          <div role="status" aria-label="Loading" className="space-y-2 py-1"><SkeletonBlock className="h-3.5 w-28 !bg-ink/10" /><SkeletonBlock className="h-6 w-2/3 !bg-ink/10" /><SkeletonBlock className="h-4 w-1/2 !bg-ink/10" /></div>
         ) : hero ? (
           <div className="space-y-3">
             {heroes.map((h, i) => (

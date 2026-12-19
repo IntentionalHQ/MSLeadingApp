@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { supabase } from "@/lib/supabase";
+import { useCachedState } from "@/lib/cache";
+import { ListSkeleton } from "@/components/Skeleton";
 import { todayLocal, parseClock, formatClock } from "@/lib/dates";
 import PageHeader from "@/components/PageHeader";
 import StatusTag from "@/components/StatusTag";
@@ -11,13 +13,14 @@ import type { Itinerary } from "@/lib/types";
 // is requested but not yet approved: they can look, not change anything.
 
 export default function PlansPage() {
-  const [items, setItems] = useState<Itinerary[] | null>(null);
+  // Kept on the phone (lib/cache): the list shows at once while it reloads.
+  const [items, setItems] = useCachedState<Itinerary[] | null>("plans:readonly", null);
   const today = todayLocal();
 
   useEffect(() => {
     supabase.from("itineraries").select("*").eq("is_template", false).is("deleted_at", null)
       .order("scheduled_date", { ascending: true })
-      .then(({ data }) => setItems((data ?? []) as Itinerary[]));
+      .then(({ data, error }) => setItems((prev) => (error ? prev ?? [] : (data ?? []) as Itinerary[])));
   }, []);
 
   const byStart = (a: Itinerary, b: Itinerary) => (parseClock(a.start_time) ?? 9999) - (parseClock(b.start_time) ?? 9999);
@@ -45,7 +48,7 @@ export default function PlansPage() {
     <div className="space-y-4">
       <PageHeader title="Plans" subtitle="Every Sunday's plan, read-only." />
       {!items ? (
-        <p className="text-sm text-muted">Loading…</p>
+        <ListSkeleton label="Loading plans" />
       ) : (
         <>
           {upcoming.length > 0 && (
