@@ -61,7 +61,7 @@ end$$;
 create or replace function public.push_setup_status()
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
-  out    jsonb;
+  result jsonb;
   recent jsonb := '[]'::jsonb;
 begin
   select jsonb_build_object(
@@ -69,7 +69,7 @@ begin
     'has_secret', exists (select 1 from private.app_config where key = 'push_secret' and value <> ''),
     'pg_net', exists (select 1 from pg_extension where extname = 'pg_net'),
     'trigger', exists (select 1 from pg_trigger where tgname = 'chat_message_push' and not tgisinternal)
-  ) into out;
+  ) into result;
   begin
     execute $q$
       select coalesce(jsonb_agg(r order by r.created desc), '[]'::jsonb) from (
@@ -80,7 +80,7 @@ begin
   exception when others then
     recent := '[]'::jsonb; -- an older pg_net with other column names: skip this part
   end;
-  return out || jsonb_build_object('recent', recent);
+  return result || jsonb_build_object('recent', recent);
 end;
 $$;
 revoke all on function public.push_setup_status() from public, anon, authenticated;
