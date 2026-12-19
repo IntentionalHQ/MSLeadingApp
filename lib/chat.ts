@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { PROFILE_CHANGED } from "@/lib/avatar";
 
 // Shared chat helpers: who can be @mentioned, and how many messages each
 // account hasn't read yet (v27). Read state lives in the database per
@@ -29,7 +30,12 @@ export function usePeople(): Person[] {
     load();
     const onVisible = () => { if (document.visibilityState === "visible") load(); };
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
+    // My own new name or photo shows straight away (see lib/avatar).
+    window.addEventListener(PROFILE_CHANGED, load);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener(PROFILE_CHANGED, load);
+    };
   }, []);
   return people;
 }
