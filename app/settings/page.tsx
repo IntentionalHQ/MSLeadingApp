@@ -6,7 +6,7 @@ import { callApi, displayName, useMe, type Profile } from "@/lib/me";
 import { disablePush, enablePush, pushState, type PushState } from "@/lib/push";
 import PageHeader from "@/components/PageHeader";
 import Avatar from "@/components/Avatar";
-import { removeProfilePhoto, setProfilePhoto } from "@/lib/avatar";
+import { announceProfileChange, preparePhoto, removeProfilePhoto, saveProfilePhoto } from "@/lib/avatar";
 import { FEATURES, ROLE_LABEL, type FeatureKey } from "@/lib/features";
 
 export default function SettingsPage() {
@@ -27,6 +27,7 @@ export default function SettingsPage() {
       <MyAccount />
       <Notifications />
       {profile.role === "admin" && <Accounts />}
+      {profile.role === "admin" && <PushReminder />}
       {profile.role === "admin" && <WhatUsersSee />}
     </div>
   );
@@ -39,7 +40,11 @@ function MyAccount() {
   const [saved, setSaved] = useState<"" | "saving" | "saved" | "error">("");
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState("");
+  const [photoNote, setPhotoNote] = useState("");
+  // A picked photo, already shrunk, waiting for "Use this photo".
+  const [preview, setPreview] = useState<{ blob: Blob; url: string } | null>(null);
   const pick = useRef<HTMLInputElement>(null);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
   const dirty = name.trim() !== profile.full_name || about.trim() !== (profile.about ?? "");
   const photoReady = profile.avatar_path !== undefined; // the v25 columns exist
 
@@ -52,26 +57,44 @@ function MyAccount() {
     const { error } = await supabase.from("profiles").update(row).eq("id", profile.id);
     if (error) { setSaved("error"); return; }
     await refresh();
+    announceProfileChange();
     setSaved("saved");
   }
 
+  // Picking a photo only shrinks it and shows it; nothing uploads until
+  // "Use this photo".
   async function onPhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = ""; // picking the same photo again still works
     if (!file) return;
     setPhotoBusy(true);
     setPhotoError("");
-    const out = await setProfilePhoto(profile.id, file, profile.avatar_path ?? null);
-    if ("error" in out) setPhotoError(out.error);
-    await refresh();
+    setPhotoNote("");
+    const out = await preparePhoto(file);
     setPhotoBusy(false);
+    if ("error" in out) { setPhotoError(out.error); return; }
+    setPreview({ blob: out.blob, url: URL.createObjectURL(out.blob) });
+  }
+
+  async function keepPreview() {
+    if (!preview) return;
+    setPhotoBusy(true);
+    setPhotoError("");
+    const out = await saveProfilePhoto(profile.id, preview.blob, profile.avatar_path ?? null);
+    if ("error" in out) { setPhotoError(out.error); setPhotoBusy(false); return; }
+    await refresh();
+    setPreview(null);
+    setPhotoBusy(false);
+    setPhotoNote("Photo saved.");
   }
 
   async function onRemove() {
     setPhotoBusy(true);
     setPhotoError("");
+    setPhotoNote("");
     const err = await removeProfilePhoto(profile.id, profile.avatar_path ?? null);
     if (err) setPhotoError(err);
+    else setPhotoNote("Photo removed.");
     await refresh();
     setPhotoBusy(false);
   }
@@ -83,11 +106,26 @@ function MyAccount() {
       <div className="flex items-center gap-4">
         <button type="button" onClick={() => pick.current?.click()} disabled={!photoReady || photoBusy}
           aria-label="Change your photo" className="relative rounded-full active:scale-95 transition-transform">
-          <Avatar name={displayName(profile)} path={profile.avatar_path} size={88} />
+          {preview
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img src={preview.url} alt="Your new photo" width={88} height={88} className="rounded-full object-cover shrink-0 ring-2 ring-cream" style={{ width: 88, height: 88 }} />
+            : <Avatar name={displayName(profile)} path={profile.avatar_path} size={88} />}
           {photoBusy && <span className="absolute inset-0 rounded-full bg-ink/70 flex items-center justify-center text-sm">…</span>}
         </button>
         <div className="space-y-2 min-w-0">
-          {photoReady ? (
+          {!photoReady ? (
+            <p className="text-xs text-muted">Profile photos aren&apos;t switched on in the database yet (v25).</p>
+          ) : preview ? (
+            <>
+              <p className="text-xs text-muted">This is how your new photo will look.</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="btn btn-primary text-sm" disabled={photoBusy} onClick={keepPreview}>
+                  {photoBusy ? "Saving…" : "Use this photo"}
+                </button>
+                <button type="button" className="btn btn-ghost text-sm" disabled={photoBusy} onClick={() => setPreview(null)}>Cancel</button>
+              </div>
+            </>
+          ) : (
             <div className="flex flex-wrap gap-2">
               <button type="button" className="btn btn-ghost text-sm" disabled={photoBusy} onClick={() => pick.current?.click()}>
                 {profile.avatar_path ? "Change photo" : "Add a photo"}
@@ -96,10 +134,9 @@ function MyAccount() {
                 <button type="button" className="btn btn-ghost text-sm" disabled={photoBusy} onClick={onRemove}>Remove</button>
               )}
             </div>
-          ) : (
-            <p className="text-xs text-muted">Profile photos aren&apos;t switched on in the database yet (v25).</p>
           )}
           {photoError && <p role="alert" className="text-xs text-red-400">{photoError}</p>}
+          {photoNote && <p role="status" className="text-xs text-green-400">{photoNote}</p>}
         </div>
         <input ref={pick} type="file" accept="image/*" className="hidden" onChange={onPhoto} />
       </div>
@@ -304,6 +341,12 @@ function Accounts() {
                         <option value="manager">Manager</option>
                         <option value="admin">Admin</option>
                       </select>
+                      <Rename p={p} disabled={busy(p)} onSaved={(name) => {
+                        setError("");
+                        setNote(`${displayName(p)} is now called ${name}.`);
+                        load();
+                        announceProfileChange(); // chat names and faces reload
+                      }} />
                       <AskFirst label="Archive" confirm="Yes, archive" disabled={busy(p)} onYes={() => act(p, "archive")}
                         prompt={`Archive ${displayName(p)}? They're signed out and can't get back in until you restore them.`} />
                       <DeleteForever p={p} disabled={busy(p)} onYes={() => act(p, "delete")} />
@@ -387,6 +430,108 @@ function WhatUsersSee() {
           );
         })}
       </ul>
+    </section>
+  );
+}
+
+// Admin: change someone else's display name, in place.
+function Rename({ p, disabled, onSaved }: { p: Profile; disabled?: boolean; onSaved: (name: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(p.full_name);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    const n = name.replace(/\s+/g, " ").trim();
+    if (!n) return;
+    setBusy(true);
+    setError("");
+    const out = await callApi("/api/accounts/manage", { action: "rename", userId: p.id, name: n })
+      .catch(() => ({ error: "No connection." }) as any);
+    setBusy(false);
+    if (out.error) { setError(out.error); return; }
+    setOpen(false);
+    onSaved(n);
+  }
+
+  if (!open)
+    return (
+      <button type="button" className="btn btn-ghost flex-1" disabled={disabled}
+        onClick={() => { setName(p.full_name); setError(""); setOpen(true); }}>Rename</button>
+    );
+  return (
+    <form onSubmit={save} className="basis-full space-y-2 rounded-lg border border-line3 p-3">
+      <label htmlFor={`rename-${p.id}`}>New name for {displayName(p)}</label>
+      <input id={`rename-${p.id}`} value={name} maxLength={80} required autoFocus
+        onChange={(e) => setName(e.target.value)} placeholder="Their name" />
+      {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
+      <div className="flex gap-2">
+        <button className="btn btn-primary flex-1" disabled={busy || !name.trim() || name.trim() === p.full_name}>
+          {busy ? "Saving…" : "Save"}
+        </button>
+        <button type="button" className="btn btn-ghost flex-1" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+// Admin: who has chat notifications on, and a button that emails everyone
+// who doesn't. Emails go out only when the admin taps it and confirms.
+function PushReminder() {
+  const [status, setStatus] = useState<{ total: number; without: string[] } | null>(null);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const out = await callApi<{ total: number; without: string[] }>("/api/accounts/manage", { action: "push-status" })
+      .catch(() => ({ error: "No connection." }) as any);
+    if (out.error) { setError(out.error); return; }
+    setError("");
+    setStatus({ total: out.total, without: out.without });
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  async function send() {
+    setBusy(true);
+    setError("");
+    setNote("");
+    const out = await callApi<{ sent?: number; of?: number }>("/api/accounts/manage", { action: "push-reminder" })
+      .catch(() => ({ error: "No connection." }) as any);
+    setBusy(false);
+    if (out.error) { setError(out.error); return; }
+    const sent = out.sent ?? 0;
+    setNote(
+      sent === 0 ? "Everyone already has notifications on, so nothing was sent."
+      : out.of && sent < out.of ? `Emailed ${sent} of ${out.of}. The rest didn't send; try again later.`
+      : `Emailed ${sent} ${sent === 1 ? "person" : "people"}.`,
+    );
+    load();
+  }
+
+  const n = status?.without.length ?? 0;
+  return (
+    <section className="card p-4 space-y-3">
+      <h2>Chat notifications</h2>
+      {!status && !error && <p className="text-sm text-muted">Checking…</p>}
+      {status && (
+        <p className="text-sm text-muted">
+          {status.total - n} of {status.total} approved {status.total === 1 ? "leader has" : "leaders have"} notifications on.
+        </p>
+      )}
+      {status && n > 0 && (
+        <>
+          <p className="text-xs text-muted">Not on yet: {status.without.join(", ")}</p>
+          <div className="flex flex-wrap gap-2">
+            <AskFirst label={busy ? "Sending…" : `✉️ Email the ${n} without them`} confirm="Yes, send" disabled={busy} onYes={send}
+              prompt={`Email ${n} ${n === 1 ? "person" : "people"} asking them to turn on notifications so they can use Chat to its fullest? Each gets their own email.`} />
+          </div>
+        </>
+      )}
+      {status && n === 0 && <p className="text-xs text-muted">Everyone has them on.</p>}
+      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+      {note && <p role="status" className="text-sm text-green-400">{note}</p>}
     </section>
   );
 }
