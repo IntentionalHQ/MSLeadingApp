@@ -54,14 +54,17 @@ export async function shrinkPhoto(file: File): Promise<Blob> {
 
 const randomName = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
 
-/**
- * Shrink, upload and set as this person's photo; then delete their old one.
- * Returns the new path, or an error message.
- */
-export async function setProfilePhoto(userId: string, file: File, oldPath: string | null): Promise<{ path: string } | { error: string }> {
+/** Shrink a picked file for previewing; the same Blob is what gets uploaded. */
+export async function preparePhoto(file: File): Promise<{ blob: Blob } | { error: string }> {
   if (!file.type.startsWith("image/")) return { error: "That isn't a photo." };
-  let blob: Blob;
-  try { blob = await shrinkPhoto(file); } catch { return { error: "Couldn't read that photo. Try a different one." }; }
+  try { return { blob: await shrinkPhoto(file) }; } catch { return { error: "Couldn't read that photo. Try a different one." }; }
+}
+
+/**
+ * Upload an already-shrunk photo and set it as this person's photo; then
+ * delete their old one. Returns the new path, or an error message.
+ */
+export async function saveProfilePhoto(userId: string, blob: Blob, oldPath: string | null): Promise<{ path: string } | { error: string }> {
   const path = `${userId}/${randomName()}.jpg`;
   const up = await supabase.storage.from("avatars").upload(path, blob, { contentType: "image/jpeg", cacheControl: "31536000" });
   if (up.error) return { error: "Couldn't upload. Check your connection and try again." };
@@ -71,12 +74,21 @@ export async function setProfilePhoto(userId: string, file: File, oldPath: strin
     return { error: "Couldn't save your photo. Try again." };
   }
   if (oldPath) await supabase.storage.from("avatars").remove([oldPath]);
+  announceProfileChange();
   return { path };
+}
+
+// Tells open screens (chat faces, @ picker) that someone's name or photo
+// changed, so they reload without a page refresh.
+export const PROFILE_CHANGED = "profile-changed";
+export function announceProfileChange() {
+  window.dispatchEvent(new Event(PROFILE_CHANGED));
 }
 
 export async function removeProfilePhoto(userId: string, oldPath: string | null): Promise<string | null> {
   const { error } = await supabase.from("profiles").update({ avatar_path: null }).eq("id", userId);
   if (error) return "Couldn't remove your photo. Try again.";
   if (oldPath) await supabase.storage.from("avatars").remove([oldPath]);
+  announceProfileChange();
   return null;
 }

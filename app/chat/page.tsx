@@ -60,6 +60,9 @@ function Chat() {
   const [live, setLive] = useState(false);
   const people = usePeople();
   const photos = useMemo(() => Object.fromEntries(people.map((p) => [p.id, p.avatar_path])), [people]);
+  // Show each sender's name as it is now, not as it was when they posted.
+  const names = useMemo(() => Object.fromEntries(people.map((p) => [p.id, p.name])), [people]);
+  const senderName = (m: Msg) => (!m.is_bot && m.user_id && names[m.user_id]) || m.sender_name;
   const others = useMemo(() => people.filter((p) => p.id !== profile.id), [people, profile.id]);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -228,7 +231,7 @@ function Chat() {
           <div className="w-8 shrink-0 pt-5">
             {startsGroup && (m.is_bot
               ? <span aria-hidden className="flex items-center justify-center w-8 h-8 rounded-full bg-raised2 border border-dashed border-line3 text-base">🤖</span>
-              : <Avatar name={m.sender_name || "?"} path={m.user_id ? photos[m.user_id] : null} size={32} />)}
+              : <Avatar name={senderName(m) || "?"} path={m.user_id ? photos[m.user_id] : null} size={32} />)}
           </div>
         )}
         <div className={`flex flex-col min-w-0 max-w-[80%] ${mine ? "items-end" : "items-start"}`}>
@@ -236,7 +239,7 @@ function Chat() {
           <div className="text-xs text-muted mb-1 px-1">
             {!mine && (
               <span className="font-semibold text-soft">
-                {m.is_bot && "🤖 "}{m.sender_name || "Someone"}
+                {m.is_bot && "🤖 "}{senderName(m) || "Someone"}
               </span>
             )}
             {!mine && " · "}

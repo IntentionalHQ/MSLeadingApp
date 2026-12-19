@@ -23,6 +23,25 @@ const save = (req, res) => {
   return res;
 };
 
+// Saved Supabase answers are only for offline, and every distinct query is a
+// new entry, so keep the newest MAX_SUPABASE_ENTRIES and drop older ones
+// (the cache used to grow until the next version bump).
+const MAX_SUPABASE_ENTRIES = 300;
+let trimTimer = null;
+function trimSoon() {
+  if (trimTimer) return;
+  trimTimer = setTimeout(() => {
+    trimTimer = null;
+    caches.open(CACHE).then(async (c) => {
+      const keys = (await c.keys()).filter((r) => new URL(r.url).hostname.endsWith(".supabase.co"));
+      const extra = keys.length - MAX_SUPABASE_ENTRIES;
+      // keys() lists the longest-ago saved first (saving again moves an answer
+      // to the end), so the answers not seen for longest go first.
+      for (let i = 0; i < extra; i++) await c.delete(keys[i]);
+    }).catch(() => {});
+  }, 10000);
+}
+
 // Network first. If the network fails, or hangs past SLOW_NETWORK_MS while we
 // have a saved copy, use the saved copy (the network answer still refreshes it).
 function networkFirst(req, fallback) {
@@ -97,7 +116,7 @@ self.addEventListener("fetch", (event) => {
     // looked like "no Sundays / no teams" and made screens wipe what they had
     // saved on the phone.)
     event.respondWith(
-      fetch(req).then((r) => save(req, r)).catch(() => caches.match(req).then((m) => m || new Response(
+      fetch(req).then((r) => { trimSoon(); return save(req, r); }).catch(() => caches.match(req).then((m) => m || new Response(
         JSON.stringify({ message: "Offline and not saved on this device", code: "offline" }),
         { status: 504, headers: { "content-type": "application/json" } }, // 504, not 503: supabase-js retries 503s
       )))

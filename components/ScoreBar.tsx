@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useSyncExternalStore } from "react";
-import { supabase, safeInsert, safeUpdate } from "@/lib/supabase";
+import { supabase, safeAddPoints } from "@/lib/supabase";
 import { readCache, writeCache } from "@/lib/cache";
 import type { Team } from "@/lib/types";
 
@@ -116,16 +116,19 @@ export default function ScoreBar() {
   const [teams, setTeams] = useTeams();
 
   const bump = async (team: Team, delta: number) => {
-    // Optimistic update — persist offline if needed
+    // Optimistic update. The database adds the point itself, so quick taps and
+    // other phones can't overwrite each other; queued if offline.
     setTeams((prev) => prev && prev.map((t) => (t.id === team.id ? { ...t, total_score: t.total_score + delta } : t)));
-    await safeInsert("score_events", { team_id: team.id, points: delta, reason: "Live tweak" });
-    await safeUpdate("teams", { total_score: team.total_score + delta }, { id: team.id });
+    await safeAddPoints({ p_team_id: team.id, p_points: delta, p_reason: "Live tweak" });
   };
 
   if (!teams || teams.length === 0) return null;
 
   return (
-    <div className="flex-1 min-w-0 grid grid-cols-2 gap-1.5 max-w-md">
+    // min-w: each team needs room for its name and score beside the − and +
+    // buttons. Below it, the header wraps and the scores take their own row
+    // (see TopNav), instead of squeezing names to nothing on 360 px phones.
+    <div className="flex-1 min-w-[min(19rem,100%)] grid grid-cols-2 gap-1.5 max-w-md">
       {teams.map((t) => (
         <div key={t.id} className="flex items-center gap-1 min-w-0 rounded-full bg-raised border border-line2 pl-2.5 pr-0.5 py-0.5">
           <div className="flex-1 min-w-0 leading-tight">
