@@ -132,6 +132,13 @@ export default function PictionaryGame({ itineraryId, backHref, backLabel = "←
         ))}
       </div>
 
+      {/* Group time can run out before anyone reaches the target: finish here so the points still count. */}
+      {!gameOver && scores[0] + scores[1] > 0 && (
+        <button type="button" className="text-sm text-muted underline"
+          onClick={() => { setRunning(false); setGameOver({ winnerIdx: scores[0] === scores[1] ? null : scores[0] > scores[1] ? 0 : 1 }); }}>
+          Out of time? Finish the game now
+        </button>
+      )}
       {gameOver ? (
         <div className="card p-6 text-center space-y-3">
           <div className="text-2xl">🎉 {gameOver.winnerIdx === null ? "It's a tie!" : `${(gameOver.winnerIdx === 0 ? teamA : teamB).name} wins!`}</div>

@@ -116,6 +116,9 @@ export default function TabooGame({ itineraryId, backHref, backLabel = "← All 
   };
 
   const gotIt = () => {
+    // Work out the win from this render's scores: gameOver below is still the
+    // old value, so the winning tap used to draw (and use up) one more card.
+    const won = scores[turn] + 1 >= WIN_TARGET;
     setScores((s) => {
       const next: [number, number] = [...s] as [number, number];
       next[turn] += 1;
@@ -123,7 +126,7 @@ export default function TabooGame({ itineraryId, backHref, backLabel = "← All 
       if (winnerIdx !== null) { setGameOver({ winnerIdx }); setRunning(false); setRoundActive(false); setCurrent(null); }
       return next;
     });
-    if (!gameOver) nextCard();
+    if (!won) nextCard();
   };
 
   const pass = () => nextCard();
@@ -190,6 +193,13 @@ export default function TabooGame({ itineraryId, backHref, backLabel = "← All 
         ))}
       </div>
 
+      {/* Group time can run out before anyone reaches the target: finish here so the points still count. */}
+      {!gameOver && scores[0] + scores[1] > 0 && (
+        <button type="button" className="text-sm text-muted underline"
+          onClick={() => { setRunning(false); setRoundActive(false); setCurrent(null); setGameOver({ winnerIdx: scores[0] === scores[1] ? null : scores[0] > scores[1] ? 0 : 1 }); }}>
+          Out of time? Finish the game now
+        </button>
+      )}
       {gameOver ? (
         <div className="card p-6 text-center space-y-3">
           <div className="text-2xl">🎉 {gameOver.winnerIdx === null ? "It's a tie!" : `${(gameOver.winnerIdx === 0 ? teamA : teamB).name} wins!`}</div>

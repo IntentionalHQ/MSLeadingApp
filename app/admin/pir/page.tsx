@@ -60,11 +60,11 @@ export default function PirAdminPage() {
       source_url: draft.source_url?.trim() || null,
       active: draft.active ?? true,
     };
-    if (editingId) {
-      await supabase.from("pir_questions").update(payload).eq("id", editingId);
-    } else {
-      await supabase.from("pir_questions").insert(payload);
-    }
+    // Keep the form open if the save fails (it used to close and lose the typing).
+    const { error } = editingId
+      ? await supabase.from("pir_questions").update(payload).eq("id", editingId)
+      : await supabase.from("pir_questions").insert(payload);
+    if (error) { alert("Couldn't save. Your changes are still here: check your connection and try again."); return; }
     setDraft(null); setEditingId(null);
     load();
   };

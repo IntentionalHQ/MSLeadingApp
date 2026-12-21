@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { todayLocal } from "@/lib/dates";
 import PageHeader from "@/components/PageHeader";
+import LoadFailed, { loadFail, type LoadFail } from "@/components/LoadFailed";
 import type { Itinerary, Team } from "@/lib/types";
 
 // Local map on purpose: lib/games.ts belongs to neither workstream and must not change.
@@ -30,16 +31,20 @@ export default function SummaryPage() {
   const [pointsEarned, setPointsEarned] = useState<Record<string, number>>({});
   const [notes, setNotes] = useState("");
   const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<LoadFail>("");
 
   useEffect(() => {
     (async () => {
-      const [{ data: it }, { data: t }, { data: g }, { data: recs }, { data: events }] = await Promise.all([
-        supabase.from("itineraries").select("*").eq("id", id).single(),
+      const [{ data: it, error }, { data: t }, { data: g }, { data: recs }, { data: events }] = await Promise.all([
+        supabase.from("itineraries").select("*").eq("id", id).maybeSingle(),
         supabase.from("teams").select("*").order("name"),
         supabase.from("game_results").select("*").eq("itinerary_id", id).order("played_at", { ascending: false }),
         supabase.from("memory_verse_recites").select("student_id").eq("itinerary_id", id),
         supabase.from("score_events").select("*").eq("itinerary_id", id),
       ]);
+      const fail = loadFail(error, it);
+      if (fail) { setFailed(fail); return; }
       setIt(it as any); setTeams((t ?? []) as any); setGames((g ?? []) as any);
       // Verse counts per team
       const { data: students } = await supabase.from("students").select("*");
@@ -61,7 +66,8 @@ export default function SummaryPage() {
   const winnerId = games[0]?.winner_team_id ?? null;
 
   const save = async () => {
-    if (!it) return;
+    if (!it || busy) return;
+    setBusy(true);
     const teamPoints: any = {};
     for (const t of teams) {
       teamPoints[t.id] = {
@@ -71,7 +77,10 @@ export default function SummaryPage() {
         new_total: t.total_score,
       };
     }
-    await supabase.from("summaries").insert({
+    // One summary per Sunday: saving again (a double tap, or arriving from both
+    // "Go to Summary" and "Record Summary") updates it instead of adding a
+    // duplicate to History.
+    const row = {
       itinerary_id: id,
       date: it.scheduled_date ?? todayLocal(),
       lesson_title: it.lesson_title, bible_passage: it.bible_passage, memory_verse: it.memory_verse,
@@ -79,10 +88,17 @@ export default function SummaryPage() {
       winning_team_id: winnerId,
       team_points: teamPoints,
       leader_notes: notes || null,
-    });
+    };
+    const { data: existing, error: findErr } = await supabase.from("summaries").select("id").eq("itinerary_id", id).limit(1);
+    const { error } = findErr ? { error: findErr }
+      : existing?.length ? await supabase.from("summaries").update(row).eq("id", existing[0].id)
+      : await supabase.from("summaries").insert(row);
+    setBusy(false);
+    if (error) { alert("Couldn't save the summary. Check your connection and try again."); return; }
     setSaved(true);
   };
 
+  if (!it && failed) return <LoadFailed kind={failed} what="Sunday" />;
   if (!it) return <p>Loading…</p>;
 
   return (

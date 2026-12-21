@@ -92,16 +92,19 @@ function NewSundayInner() {
     if (error || !newIt) { setCreateErr(error?.message ?? "Could not create this Sunday. Try again."); setBusy(false); return; }
 
     if (sourceId) {
-      const { data: srcSections } = await supabase.from("itinerary_sections")
+      const { data: srcSections, error: readErr } = await supabase.from("itinerary_sections")
         .select("*").eq("itinerary_id", sourceId).order("position");
+      let copyErr = readErr;
       if (srcSections && srcSections.length) {
-        await supabase.from("itinerary_sections").insert(srcSections.map((s: any) => ({
+        ({ error: copyErr } = await supabase.from("itinerary_sections").insert(srcSections.map((s: any) => ({
           itinerary_id: newIt.id, position: s.position, title: s.title, section_type: s.section_type,
           duration_minutes: s.duration_minutes, instructions: s.instructions, script: s.script,
           discussion_questions: s.discussion_questions, notes: s.notes, chosen_game: s.chosen_game, cue_deck_id: s.cue_deck_id,
           completed: false, completed_at: null,
-        })));
+        }))));
       }
+      // Say so rather than landing on an empty outline with no explanation.
+      if (copyErr) alert("The new Sunday was made, but its sections didn't copy. Add them on the next page, or try again.");
     }
     router.push(`/itineraries/${newIt.id}/edit`);
   };

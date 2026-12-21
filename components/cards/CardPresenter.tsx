@@ -132,14 +132,16 @@ export default function CardPresenter({
 
   // Keep the screen awake and the page behind from scrolling.
   useEffect(() => {
-    let lock: any = null;
-    const grab = async () => { try { lock = await (navigator as any).wakeLock?.request("screen"); } catch {} };
+    // alive: a lock granted after we left must be let go at once, or the
+    // screen stays awake on whatever page comes next.
+    let lock: any = null, alive = true;
+    const grab = async () => { try { const l = await (navigator as any).wakeLock?.request("screen"); if (alive) lock = l; else l?.release?.(); } catch {} };
     grab();
     const onVis = () => { if (document.visibilityState === "visible") grab(); };
     document.addEventListener("visibilitychange", onVis);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => { lock?.release?.(); document.removeEventListener("visibilitychange", onVis); document.body.style.overflow = prev; };
+    return () => { alive = false; lock?.release?.(); document.removeEventListener("visibilitychange", onVis); document.body.style.overflow = prev; };
   }, []);
 
   const outline = mode === "outline";

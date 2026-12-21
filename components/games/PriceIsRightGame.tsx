@@ -64,15 +64,19 @@ export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "â
     let winnerIdx: 0 | 1 | null = null;
     if (aValid && bValid) {
       const aOver = a > target; const bOver = b > target;
-      if (!aOver && !bOver) {
-        winnerIdx = Math.abs(target - a) <= Math.abs(target - b) ? 0 : 1;
+      // Equally close (same bid, or the same distance either side): nobody
+      // scores. "<=" used to hand every tie to the first team.
+      if (Math.abs(target - a) === Math.abs(target - b) && aOver === bOver) {
+        winnerIdx = null;
+      } else if (!aOver && !bOver) {
+        winnerIdx = Math.abs(target - a) < Math.abs(target - b) ? 0 : 1;
       } else if (!aOver && bOver) {
         winnerIdx = 0;
       } else if (aOver && !bOver) {
         winnerIdx = 1;
       } else {
         // both over â€” closest wins (kid-friendly, everyone still gets a point sometimes)
-        winnerIdx = Math.abs(target - a) <= Math.abs(target - b) ? 0 : 1;
+        winnerIdx = Math.abs(target - a) < Math.abs(target - b) ? 0 : 1;
       }
     } else if (aValid) winnerIdx = 0;
     else if (bValid) winnerIdx = 1;
@@ -149,6 +153,13 @@ export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "â
         ))}
       </div>
 
+      {/* Group time can run out before anyone reaches the target: finish here so the points still count. */}
+      {!gameOver && scores[0] + scores[1] > 0 && (
+        <button type="button" className="text-sm text-muted underline"
+          onClick={() => { setGameOver({ winnerIdx: scores[0] === scores[1] ? null : scores[0] > scores[1] ? 0 : 1 }); }}>
+          Out of time? Finish the game now
+        </button>
+      )}
       {gameOver ? (
         <div className="card p-6 text-center space-y-3">
           <div className="text-2xl">ðŸŽ‰ {gameOver.winnerIdx === null ? "It's a tie!" : `${(gameOver.winnerIdx === 0 ? teamA : teamB).name} wins!`}</div>

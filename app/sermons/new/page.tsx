@@ -63,7 +63,8 @@ export default function NewSeriesPage() {
     }
     const id = (data as { id: string }).id;
     const { error: wErr } = await supabase.from("sermon_weeks").insert(draft.map((d) => ({ series_id: id, ...d })));
-    if (wErr) setError("The series was made, but its weeks didn't save. Add them on the next page.");
+    // The page changes straight away, so an error set here was never seen.
+    if (wErr) alert("The series was made, but its weeks didn't save. Add them on the next page.");
     router.push(`/sermons/${id}`);
   }
 

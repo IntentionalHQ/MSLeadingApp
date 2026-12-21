@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useMe, displayName } from "@/lib/me";
 import { todayLocal } from "@/lib/dates";
@@ -30,7 +30,11 @@ export default function CheckinPage() {
   const [state, setState] = useState<"loading" | "ok" | "setup" | "error">("loading");
   const [find, setFind] = useState("");
   const [adding, setAdding] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
+  // Kids whose tap is still saving. Per kid: one busy flag for the whole list
+  // silently dropped every other tap while a save was in flight, so at a busy
+  // door the second and third kids never got checked in.
+  const [busy, setBusy] = useState<Set<string>>(new Set());
+  const addingKid = useRef(false); // a double tap on "Add" made the kid twice
   const [flash, setFlash] = useState("");
 
   const loadAttendance = useCallback(async () => {
@@ -71,8 +75,8 @@ export default function CheckinPage() {
   const nameOf = useMemo(() => new Map(students.map((s) => [s.id, s.name])), [students]);
 
   async function toggle(s: Student) {
-    if (busy) return;
-    setBusy(s.id);
+    if (busy.has(s.id)) return;
+    setBusy((b) => new Set(b).add(s.id));
     const row = here.get(s.id);
     if (row) {
       setRows((rs) => rs.filter((r) => r.id !== row.id));
@@ -85,18 +89,20 @@ export default function CheckinPage() {
       if (data) setRows((rs) => [...rs.filter((r) => r.id !== data.id), data as Attendance]);
     }
     await loadAttendance();
-    setBusy(null);
+    setBusy((b) => { const n = new Set(b); n.delete(s.id); return n; });
   }
 
   async function addKid(name: string, firstVisit: boolean): Promise<boolean> {
     const clean = name.trim().replace(/\s+/g, " ");
-    if (!clean) return false;
+    if (!clean || addingKid.current) return false;
     if (students.some((s) => s.name.toLowerCase() === clean.toLowerCase())) {
       say(`${clean} is already on the list.`);
       setFind(clean);
       return false;
     }
+    addingKid.current = true;
     const { data, error } = await supabase.from("students").insert({ name: clean }).select("id, name, team_id").single();
+    addingKid.current = false;
     if (error || !data) { say("Couldn't add them. Try again."); return false; }
     setStudents((ss) => [...ss, data as Student].sort((a, b) => a.name.localeCompare(b.name)));
     const { error: aErr } = await supabase.from("attendance")
@@ -163,7 +169,7 @@ export default function CheckinPage() {
                 const bday = c && birthdayThisWeek(c, date);
                 return (
                   <li key={s.id} className="flex items-stretch gap-1.5">
-                    <button type="button" onClick={() => toggle(s)} aria-pressed={!!row} disabled={busy === s.id}
+                    <button type="button" onClick={() => toggle(s)} aria-pressed={!!row} disabled={busy.has(s.id)}
                       className={"flex-1 min-w-0 flex items-center gap-3 min-h-[52px] px-4 rounded-2xl border text-left active:scale-[.99] transition " +
                         (row ? "bg-cream text-ink border-cream" : "bg-raised border-line2 text-cream")}>
                       <span aria-hidden className={"shrink-0 flex items-center justify-center w-6 h-6 rounded-full border-2 " +

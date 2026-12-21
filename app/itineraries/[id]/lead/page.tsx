@@ -2,13 +2,14 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import { supabase, safeUpdate } from "@/lib/supabase";
 import type { Itinerary, Section } from "@/lib/types";
 import { SECTION_LABEL } from "@/lib/types";
 import { gameLabel, gameRoutePath } from "@/lib/games";
 import { buildTimeline } from "@/lib/schedule";
 import { formatClock } from "@/lib/dates";
 import PageHeader from "@/components/PageHeader";
+import LoadFailed, { loadFail, type LoadFail } from "@/components/LoadFailed";
 import AutoTextarea from "@/components/AutoTextarea";
 import SaveIndicator from "@/components/outline/SaveIndicator";
 import { useSaveState } from "@/components/outline/useBlurSave";
@@ -24,12 +25,16 @@ export default function LeaderModePage() {
   const [editingField, setEditingField] = useState<"script" | "discussion_questions" | null>(null);
   const didInit = useRef(false);
 
+  const [failed, setFailed] = useState<LoadFail>("");
   const load = async () => {
     // Both reads at once (they used to wait for each other).
-    const [{ data: it }, { data: secs }] = await Promise.all([
-      supabase.from("itineraries").select("*").eq("id", id).single(),
+    const [{ data: it, error }, { data: secs, error: secErr }] = await Promise.all([
+      supabase.from("itineraries").select("*").eq("id", id).maybeSingle(),
       supabase.from("itinerary_sections").select("*").eq("itinerary_id", id).order("position"),
     ]);
+    const fail = loadFail(error || secErr, it && !secErr ? it : null);
+    setFailed(fail);
+    if (fail) return; // gone or offline: say so instead of "Loading…" for good
     setIt(it as any); setSections((secs ?? []) as any);
   };
   useEffect(() => { load(); }, [id]);
@@ -38,12 +43,14 @@ export default function LeaderModePage() {
 
   // Screen wake lock while leading.
   useEffect(() => {
-    let lock: any = null;
-    const grab = async () => { try { lock = await (navigator as any).wakeLock?.request("screen"); } catch {} };
+    // alive: a lock granted after we left must be let go at once, or the
+    // screen stays awake on whatever page comes next.
+    let lock: any = null, alive = true;
+    const grab = async () => { try { const l = await (navigator as any).wakeLock?.request("screen"); if (alive) lock = l; else l?.release?.(); } catch {} };
     grab();
     const onVis = () => { if (document.visibilityState === "visible") grab(); };
     document.addEventListener("visibilitychange", onVis);
-    return () => { lock?.release?.(); document.removeEventListener("visibilitychange", onVis); };
+    return () => { alive = false; lock?.release?.(); document.removeEventListener("visibilitychange", onVis); };
   }, []);
 
   const currentIdx = sections.findIndex((s) => !s.completed);
@@ -52,10 +59,16 @@ export default function LeaderModePage() {
   const doneSecs = sections.filter((s) => s.completed).length;
   const done = totalSecs > 0 && currentIdx === -1;
 
+  // Lead-mode progress survives bad church Wi-Fi: a lost connection queues
+  // the write (lib/offline) and the save indicator shows a refusal. These
+  // used to be plain updates with the result ignored.
+  const persist = (table: string, values: Record<string, unknown>, match: Record<string, unknown>) =>
+    track(safeUpdate(table, values, match).then(() => ({ error: null }), (error) => ({ error })));
+
   const setLedNow = async () => {
     const iso = new Date().toISOString();
     setIt((p) => (p ? { ...p, led_at: iso } : p));
-    await supabase.from("itineraries").update({ led_at: iso }).eq("id", id);
+    await persist("itineraries", { led_at: iso }, { id });
   };
 
   // On first load with a fresh (unstarted) group, stamp led_at so the group clock runs.
@@ -75,22 +88,22 @@ export default function LeaderModePage() {
     setSections((prev) => prev.map((s) => ({ ...s, completed: false, completed_at: null })));
     setIt((p) => (p ? { ...p, led_at: iso } : p));
     setGateDismissed(true);
-    await supabase.from("itinerary_sections").update({ completed: false, completed_at: null }).eq("itinerary_id", id);
-    await supabase.from("itineraries").update({ led_at: iso }).eq("id", id);
+    await persist("itinerary_sections", { completed: false, completed_at: null }, { itinerary_id: id });
+    await persist("itineraries", { led_at: iso }, { id });
   };
 
   const advance = async () => {
     if (!current) return;
     const iso = new Date().toISOString();
     setSections((prev) => prev.map((s) => (s.id === current.id ? { ...s, completed: true, completed_at: iso } : s)));
-    await supabase.from("itinerary_sections").update({ completed: true, completed_at: iso }).eq("id", current.id);
+    await persist("itinerary_sections", { completed: true, completed_at: iso }, { id: current.id });
   };
 
   const previous = async () => {
     const lastDone = [...sections].reverse().find((s) => s.completed);
     if (!lastDone) return;
     setSections((prev) => prev.map((s) => (s.id === lastDone.id ? { ...s, completed: false, completed_at: null } : s)));
-    await supabase.from("itinerary_sections").update({ completed: false, completed_at: null }).eq("id", lastDone.id);
+    await persist("itinerary_sections", { completed: false, completed_at: null }, { id: lastDone.id });
   };
 
   const patchCurrent = (patch: Partial<Section>) => {
@@ -104,6 +117,7 @@ export default function LeaderModePage() {
     return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
   };
 
+  if (!it && failed) return <LoadFailed kind={failed} what="Sunday" />;
   if (!it) return <div className="card p-4">Loading…</div>;
 
   const timeline = buildTimeline(it.start_time, sections);
