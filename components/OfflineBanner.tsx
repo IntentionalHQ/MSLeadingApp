@@ -16,7 +16,9 @@ export default function OfflineBanner() {
     window.addEventListener("offline", off);
     const unsub = onPendingChange(refresh);
     refresh();
-    const t = setInterval(refresh, 3000);
+    // Every queue change in this tab already calls refresh (onPendingChange);
+    // the slow timer only catches writes queued from another tab.
+    const t = setInterval(refresh, 30000);
     return () => {
       window.removeEventListener("online", on);
       window.removeEventListener("offline", off);

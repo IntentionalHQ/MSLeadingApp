@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { supabase, safeAddPoints } from "@/lib/supabase";
+import { useCachedState } from "@/lib/cache";
+import { notifyTeamsChanged } from "@/components/ScoreBar";
 import type { Team, Student, Contest } from "@/lib/types";
 import { MASCOTS, pickMascots, type Mascot } from "@/lib/mascots";
 import PageHeader from "@/components/PageHeader";
@@ -24,23 +26,26 @@ function seasonTimeLeft(endDate: string | null): string | null {
 }
 
 export default function TeamsPage() {
-  const [contest, setContest] = useState<Contest | null>(null);
-  const [teams, setTeams] = useState<Team[]>([]);
-  const [students, setStudents] = useState<Student[]>([]);
+  // Kept on the phone (lib/cache): coming back to Teams shows the last scores
+  // and roster at once while they reload. "teams" is shared with the score bar.
+  const [contest, setContest] = useCachedState<Contest | null>("teams:contest", null);
+  const [teams, setTeams] = useCachedState<Team[]>("teams", []);
+  const [students, setStudents] = useCachedState<Student[]>("teams:students", []);
   const [newStudent, setNewStudent] = useState("");
   const [reason, setReason] = useState("");
-  const [history, setHistory] = useState<any[]>([]);
+  const [history, setHistory] = useCachedState<any[]>("teams:history", []);
   const [showNewContest, setShowNewContest] = useState(false);
   const [spinning, setSpinning] = useState<{ studentId: string; teamName: string } | null>(null);
   const [tab, setTab] = useState<"scores" | "roster">("scores");
 
   const load = async () => {
-    const [{ data: c }, { data: t }, { data: s }, { data: h }] = await Promise.all([
+    const [{ data: c }, { data: t, error }, { data: s }, { data: h }] = await Promise.all([
       supabase.from("contests").select("*").eq("status", "active").maybeSingle(),
       supabase.from("teams").select("*").order("name"),
       supabase.from("students").select("*").order("name"),
       supabase.from("score_events").select("*").order("created_at", { ascending: false }).limit(20),
     ]);
+    if (error) return; // offline: keep what's on screen
     setContest(c as any);
     setTeams((t ?? []) as any); setStudents((s ?? []) as any); setHistory(h ?? []);
   };
@@ -49,9 +54,9 @@ export default function TeamsPage() {
   const addPoints = async (teamId: string, delta: number) => {
     const team = teams.find((t) => t.id === teamId);
     if (!team) return;
-    await supabase.from("score_events").insert({ team_id: teamId, points: delta, reason: reason || null, contest_id: contest?.id ?? null });
-    await supabase.from("teams").update({ total_score: team.total_score + delta }).eq("id", teamId);
-    setReason(""); load();
+    // The database adds the points itself, so other phones' points aren't overwritten.
+    await safeAddPoints({ p_team_id: teamId, p_points: delta, p_reason: reason || null, p_contest_id: contest?.id ?? null });
+    setReason(""); load(); notifyTeamsChanged();
   };
 
   const addStudent = async () => {

@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { useCachedState } from "@/lib/cache";
+import { ListSkeleton } from "@/components/Skeleton";
 import { useMe } from "@/lib/me";
 import { isStaff } from "@/lib/features";
 import { todayLocal } from "@/lib/dates";
@@ -20,7 +22,8 @@ const AHEAD = 12; // Sundays shown in "Coming Sundays"
 export default function SermonsPage() {
   const { profile } = useMe();
   const staff = isStaff(profile);
-  const [rows, setRows] = useState<Row[] | null>(null);
+  // Kept on the phone (lib/cache): shows the last list at once while it reloads.
+  const [rows, setRows] = useCachedState<Row[] | null>("sermons:rows", null);
   const [error, setError] = useState("");
   const [showPast, setShowPast] = useState(false);
   const today = todayLocal();
@@ -32,7 +35,7 @@ export default function SermonsPage() {
         supabase.from("sermon_weeks").select("*").order("week_date"),
       ]);
       const err = s.error ?? w.error;
-      if (err) { setError(notSetUp(err.code) ? "setup" : "Couldn't load sermon series."); setRows([]); return; }
+      if (err) { setError(notSetUp(err.code) ? "setup" : "Couldn't load sermon series."); setRows((r) => r ?? []); return; }
       const weeks = (w.data ?? []) as SermonWeek[];
       setRows(((s.data ?? []) as SermonSeries[]).map((x) => ({ ...x, weeks: weeks.filter((k) => k.series_id === x.id) })));
     })();
@@ -78,7 +81,7 @@ export default function SermonsPage() {
       ) : error ? (
         <p role="alert" className="card p-4 text-sm text-red-400">{error}</p>
       ) : !rows ? (
-        <p className="text-sm text-muted">Loading…</p>
+        <ListSkeleton label="Loading sermon series" />
       ) : (
         <>
           {rows.length === 0 && (

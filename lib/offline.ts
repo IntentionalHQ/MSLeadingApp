@@ -20,7 +20,8 @@ type QueuedOp = {
   id?: number;
   ts: number;
   table: string;
-  op: "insert" | "update" | "delete" | "upsert";
+  op: "insert" | "update" | "delete" | "upsert" | "rpc";
+  fn?: string; // op "rpc": which database function (values are its arguments)
   values?: any;
   match?: Record<string, any>;
 };

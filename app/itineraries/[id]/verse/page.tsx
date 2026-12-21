@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import { supabase, safeAddPoints } from "@/lib/supabase";
+import { notifyTeamsChanged } from "@/components/ScoreBar";
 import type { Itinerary, Team, Student } from "@/lib/types";
 import PageHeader from "@/components/PageHeader";
 
@@ -53,8 +54,8 @@ export default function VerseCheckPage() {
     const next = Math.max(0, cur + delta);
     const diff = next - cur;
     if (diff === 0) return;
-    await supabase.from("score_events").insert({ team_id: teamId, itinerary_id: id, points: diff, reason: "Memory verse recites" });
-    await supabase.from("teams").update({ total_score: team.total_score + diff }).eq("id", teamId);
+    await safeAddPoints({ p_team_id: teamId, p_points: diff, p_reason: "Memory verse recites", p_itinerary_id: id });
+    notifyTeamsChanged();
     setApplied({ ...applied, [teamId]: next });
     setTeams(teams.map((x) => (x.id === teamId ? { ...x, total_score: x.total_score + diff } : x)));
   };
@@ -66,10 +67,10 @@ export default function VerseCheckPage() {
       const cur = applied[t.id] ?? 0;
       const diff = target - cur;
       if (diff !== 0) {
-        await supabase.from("score_events").insert({ team_id: t.id, itinerary_id: id, points: diff, reason: "Memory verse recites" });
-        await supabase.from("teams").update({ total_score: t.total_score + diff }).eq("id", t.id);
+        await safeAddPoints({ p_team_id: t.id, p_points: diff, p_reason: "Memory verse recites", p_itinerary_id: id });
       }
     }
+    notifyTeamsChanged();
     setFlash("Synced to team totals ✓");
     setTimeout(() => setFlash(""), 2500);
     setSaving(false);

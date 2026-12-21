@@ -20,18 +20,21 @@ export default function LeaderModePage() {
   const { state: saveState, track } = useSaveState();
   const [it, setIt] = useState<Itinerary | null>(null);
   const [sections, setSections] = useState<Section[]>([]);
-  const [now, setNow] = useState<number>(Date.now());
   const [gateDismissed, setGateDismissed] = useState(false);
   const [editingField, setEditingField] = useState<"script" | "discussion_questions" | null>(null);
   const didInit = useRef(false);
 
   const load = async () => {
-    const { data: it } = await supabase.from("itineraries").select("*").eq("id", id).single();
-    const { data: secs } = await supabase.from("itinerary_sections").select("*").eq("itinerary_id", id).order("position");
+    // Both reads at once (they used to wait for each other).
+    const [{ data: it }, { data: secs }] = await Promise.all([
+      supabase.from("itineraries").select("*").eq("id", id).single(),
+      supabase.from("itinerary_sections").select("*").eq("itinerary_id", id).order("position"),
+    ]);
     setIt(it as any); setSections((secs ?? []) as any);
   };
   useEffect(() => { load(); }, [id]);
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  // The clocks tick in <Tick> below, so only they re-render each second
+  // (this whole page, notes and editors included, used to).
 
   // Screen wake lock while leading.
   useEffect(() => {
@@ -106,29 +109,35 @@ export default function LeaderModePage() {
   const timeline = buildTimeline(it.start_time, sections);
   const showGate = doneSecs > 0 && !done && !gateDismissed;
 
-  const ledMs = it.led_at ? Date.parse(it.led_at) : now;
-  const groupElapsed = Math.floor((now - ledMs) / 1000);
-
+  const ledAtMs = it.led_at ? Date.parse(it.led_at) : null;
   const prevDoneAt = currentIdx > 0 ? sections[currentIdx - 1]?.completed_at : null;
-  const sectionStartMs = Math.max(ledMs, prevDoneAt ? Date.parse(prevDoneAt) : ledMs);
-  const sectionElapsed = Math.floor((now - sectionStartMs) / 1000);
-
   const targetSecs = (current?.duration_minutes ?? 0) * 60;
-  const remaining = targetSecs - sectionElapsed;
-  const timerClass =
-    targetSecs === 0 ? "text-muted" :
-    remaining < 0 ? "text-red-400" :
-    remaining <= 60 ? "text-amber-400" : "text-cream";
-
   const curRow = currentIdx >= 0 ? timeline[currentIdx] : null;
-  const nowMinutes = new Date(now).getHours() * 60 + new Date(now).getMinutes();
-  const runningLate = curRow && curRow.endMin != null && nowMinutes > curRow.endMin + 2;
+  // Cue cards started from here count from when this section began. Before the
+  // group has started (no led_at) the presenter just starts its clock on open.
+  const sinceParam = ledAtMs == null ? "" : `&since=${Math.max(ledAtMs, prevDoneAt ? Date.parse(prevDoneAt) : ledAtMs)}`;
+
+  // Everything that depends on the time right now, for <Tick>.
+  const clock = (now: number) => {
+    const ledMs = ledAtMs ?? now;
+    const groupElapsed = Math.floor((now - ledMs) / 1000);
+    const sectionStartMs = Math.max(ledMs, prevDoneAt ? Date.parse(prevDoneAt) : ledMs);
+    const sectionElapsed = Math.floor((now - sectionStartMs) / 1000);
+    const remaining = targetSecs - sectionElapsed;
+    const timerClass =
+      targetSecs === 0 ? "text-muted" :
+      remaining < 0 ? "text-red-400" :
+      remaining <= 60 ? "text-amber-400" : "text-cream";
+    const nowMinutes = new Date(now).getHours() * 60 + new Date(now).getMinutes();
+    const runningLate = curRow && curRow.endMin != null && nowMinutes > curRow.endMin + 2;
+    return { groupElapsed, sectionElapsed, remaining, timerClass, runningLate };
+  };
 
   return (
     <div className="space-y-3 pb-24">
       <PageHeader
         title={it.title}
-        subtitle={`${doneSecs}/${totalSecs} · Group ${fmt(groupElapsed)}`}
+        subtitle={<Tick>{(now) => `${doneSecs}/${totalSecs} · Group ${fmt(clock(now).groupElapsed)}`}</Tick>}
         backHref={`/itineraries/${id}/edit`}
         backLabel="Outline"
       />
@@ -157,20 +166,27 @@ export default function LeaderModePage() {
         <div className="card p-4">
           <div className="text-xs uppercase text-muted">{SECTION_LABEL[current.section_type]}</div>
           <div className="text-3xl font-bold mt-1">{current.title}</div>
-          <div className="mt-2 flex items-baseline gap-3">
-            <div className={`text-4xl font-mono font-bold tabular-nums ${timerClass}`}>
-              {targetSecs === 0 ? fmt(sectionElapsed) : `${remaining < 0 ? "-" : ""}${fmt(Math.abs(remaining))}`}
-            </div>
-            <div className="text-xs text-muted">
-              {targetSecs === 0 ? "no target" : remaining < 0 ? "over" : "left"} · plan {current.duration_minutes ?? 0} min
-            </div>
-          </div>
-          {curRow && curRow.startMin != null && (
-            <div className="text-xs text-muted mt-1">
-              Planned {formatClock(curRow.startMin)} – {formatClock(curRow.endMin!)}
-              {runningLate && <span className="text-amber-400"> · running late</span>}
-            </div>
-          )}
+          <Tick>{(now) => {
+            const { sectionElapsed, remaining, timerClass, runningLate } = clock(now);
+            return (
+              <>
+                <div className="mt-2 flex items-baseline gap-3">
+                  <div className={`text-4xl font-mono font-bold tabular-nums ${timerClass}`}>
+                    {targetSecs === 0 ? fmt(sectionElapsed) : `${remaining < 0 ? "-" : ""}${fmt(Math.abs(remaining))}`}
+                  </div>
+                  <div className="text-xs text-muted">
+                    {targetSecs === 0 ? "no target" : remaining < 0 ? "over" : "left"} · plan {current.duration_minutes ?? 0} min
+                  </div>
+                </div>
+                {curRow && curRow.startMin != null && (
+                  <div className="text-xs text-muted mt-1">
+                    Planned {formatClock(curRow.startMin)} – {formatClock(curRow.endMin!)}
+                    {runningLate && <span className="text-amber-400"> · running late</span>}
+                  </div>
+                )}
+              </>
+            );
+          }}</Tick>
 
           {current.section_type === "memory_verse" && it.memory_verse && (
             <div className="mt-3 p-3 rounded bg-ink border border-yellow-600">
@@ -252,13 +268,13 @@ export default function LeaderModePage() {
               current.cue_deck_id ? (
                 <>
                 <Link
-                  href={`/cards/${current.cue_deck_id}/present?back=${encodeURIComponent(`/itineraries/${id}/lead`)}&since=${sectionStartMs}&plan=${current.duration_minutes ?? 0}`}
+                  href={`/cards/${current.cue_deck_id}/present?back=${encodeURIComponent(`/itineraries/${id}/lead`)}${sinceParam}&plan=${current.duration_minutes ?? 0}`}
                   className="btn btn-primary btn-lg"
                 >
                   🃏 Present cards
                 </Link>
                 <Link
-                  href={`/cards/${current.cue_deck_id}/present?view=outline&back=${encodeURIComponent(`/itineraries/${id}/lead`)}&since=${sectionStartMs}&plan=${current.duration_minutes ?? 0}`}
+                  href={`/cards/${current.cue_deck_id}/present?view=outline&back=${encodeURIComponent(`/itineraries/${id}/lead`)}${sinceParam}&plan=${current.duration_minutes ?? 0}`}
                   className="btn btn-ghost"
                 >
                   📄 Review outline
@@ -311,4 +327,11 @@ export default function LeaderModePage() {
       )}
     </div>
   );
+}
+
+// Re-renders only its own output once a second (the Lead page's clocks).
+function Tick({ children }: { children: (now: number) => React.ReactNode }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  return <>{children(now)}</>;
 }

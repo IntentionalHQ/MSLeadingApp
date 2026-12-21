@@ -1,6 +1,7 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { PROFILE_CHANGED } from "@/lib/avatar";
 
 // Shared chat helpers: who can be @mentioned, and how many messages each
 // account hasn't read yet (v27). Read state lives in the database per
@@ -29,7 +30,12 @@ export function usePeople(): Person[] {
     load();
     const onVisible = () => { if (document.visibilityState === "visible") load(); };
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
+    // My own new name or photo shows straight away (see lib/avatar).
+    window.addEventListener(PROFILE_CHANGED, load);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener(PROFILE_CHANGED, load);
+    };
   }, []);
   return people;
 }
@@ -88,39 +94,82 @@ export async function fetchUnread(): Promise<Unread> {
 
 export const CHAT_READ_EVENT = "chat-read";
 
-// "I've read the chat up to now." Tells the tab bar to refresh its badge.
+// The number on the Home Screen app icon (Badging API: installed app,
+// iPhone iOS 16.4+ with notifications allowed, Chrome/Edge installed apps).
+// The service worker sets it too when a notification arrives (public/sw.js).
+type BadgeNav = Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+export function setIconBadge(n: number) {
+  const nav = navigator as BadgeNav;
+  if (n > 0) nav.setAppBadge?.(n).catch(() => {});
+  else nav.clearAppBadge?.().catch(() => {});
+}
+
+// Chat notifications still on the lock screen are old news once it's read.
+async function clearChatNotifications() {
+  const reg = await navigator.serviceWorker?.getRegistration().catch(() => undefined);
+  const shown = await reg?.getNotifications({ tag: "chat" }).catch(() => []);
+  shown?.forEach((n) => n.close());
+}
+
+// "I've read the chat up to now." Clears this device's icon badge and chat
+// notifications right away and tells the tab bar to refresh its badge. My
+// other devices hear about it through Realtime (v29).
 export async function markChatRead() {
+  setIconBadge(0);
+  clearChatNotifications();
   await supabase.rpc("mark_chat_read");
   window.dispatchEvent(new Event(CHAT_READ_EVENT));
 }
 
-// Unread count for the tab bar: refreshed on new messages, when the app
-// comes back to the front, and after the chat marks itself read. Also puts
-// the number on the home-screen app icon where the phone supports it.
-export function useUnread(enabled: boolean): Unread {
+// Unread count for the tab bar, for the signed-in account (null = nobody,
+// or not approved). Refreshed live on new messages and whenever this
+// account reads the chat on ANY device (Realtime on chat_reads, v29), when
+// the app comes back to the front, and when a notification arrives. Also
+// puts the number on the Home Screen app icon where the phone supports it.
+export function useUnread(userId: string | null): Unread {
   const [u, setU] = useState<Unread>(NONE);
-  const refresh = useCallback(() => { fetchUnread().then(setU); }, []);
+  const seq = useRef(0);
+  const refresh = useCallback(async () => {
+    const mine = ++seq.current;
+    const { data, error } = await supabase.rpc("chat_unread");
+    if (mine !== seq.current || error) return; // a newer answer is coming, or offline: keep what we have
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) return;
+    const next = { unread: row.unread ?? 0, mentions: row.mentions ?? 0, lastReadAt: row.last_read_at ?? null };
+    setU(next);
+    setIconBadge(next.unread);
+  }, []);
+  const had = useRef(false);
   useEffect(() => {
-    if (!enabled) { setU(NONE); return; }
+    if (!userId) {
+      seq.current++;
+      setU(NONE);
+      if (had.current) setIconBadge(0); // signed out: not while the app is still starting up
+      return;
+    }
+    had.current = true;
     refresh();
     const channel = supabase
-      .channel("chat:unread-badge")
+      .channel(`chat:unread-badge:${userId}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" }, refresh)
+      // Before v29 nobody may see chat_reads, so this just stays quiet.
+      .on("postgres_changes", { event: "*", schema: "public", table: "chat_reads", filter: `user_id=eq.${userId}` }, refresh)
       .subscribe();
     const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    const onWorker = (e: MessageEvent) => { if (e.data?.type === "chat-push") refresh(); };
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    window.addEventListener("online", onVisible);
     window.addEventListener(CHAT_READ_EVENT, refresh);
+    navigator.serviceWorker?.addEventListener("message", onWorker);
     return () => {
       supabase.removeChannel(channel);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+      window.removeEventListener("online", onVisible);
       window.removeEventListener(CHAT_READ_EVENT, refresh);
+      navigator.serviceWorker?.removeEventListener("message", onWorker);
     };
-  }, [enabled, refresh]);
-
-  useEffect(() => {
-    const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
-    if (u.unread > 0) nav.setAppBadge?.(u.unread).catch(() => {});
-    else nav.clearAppBadge?.().catch(() => {});
-  }, [u.unread]);
+  }, [userId, refresh]);
   return u;
 }

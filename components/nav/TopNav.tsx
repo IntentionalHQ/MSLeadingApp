@@ -13,17 +13,30 @@ import Avatar, { initials } from "@/components/Avatar";
 function usePendingCount(): number {
   const { profile } = useMe();
   const pathname = usePathname();
-  const [n, setN] = useState(0);
+  const [n, setN] = useState(pendingSeen.n);
   useEffect(() => {
     if (profile.role !== "admin") return;
-    const count = () => supabase.from("profiles").select("id", { count: "exact", head: true }).eq("status", "pending")
-      .then(({ count }) => setN(count ?? 0));
-    count();
+    const count = () => {
+      pendingSeen.at = Date.now();
+      return supabase.from("profiles").select("id", { count: "exact", head: true }).eq("status", "pending")
+        .then(({ count }) => { pendingSeen.n = count ?? 0; setN(pendingSeen.n); });
+    };
+    // Re-count on page changes, but at most once a minute: this used to run
+    // a query on every tab switch. Approving or refusing someone (the
+    // "accounts-changed" event) and coming back to the app re-count at once.
+    if (Date.now() - pendingSeen.at > PENDING_RECHECK_MS) count();
+    const onVisible = () => { if (document.visibilityState === "visible") count(); };
     window.addEventListener("accounts-changed", count);
-    return () => window.removeEventListener("accounts-changed", count);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("accounts-changed", count);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [profile.role, pathname]);
   return n;
 }
+const PENDING_RECHECK_MS = 60_000;
+const pendingSeen = { n: 0, at: 0 }; // last count, kept across page changes
 
 function Brand({ href }: { href: string }) {
   return (
@@ -73,7 +86,8 @@ export default function TopNav() {
   if (chrome === "focus") {
     return (
       <div className={bar + " pb-2 border-b border-line"} style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}>
-        <div className="flex items-center justify-between gap-2">
+        {/* flex-wrap: on phones under ~385 px wide the scores drop to their own row */}
+        <div className="flex flex-wrap items-center justify-between gap-x-2">
           <Link href="/" aria-label="CHC Lead home" className="flex items-center justify-center w-11 h-11 -ml-1 text-cream">
             <HouseMark size={28} />
           </Link>
