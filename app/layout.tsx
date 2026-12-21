@@ -34,8 +34,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <AuthGate>
           <div className="max-w-3xl mx-auto px-4 pb-[calc(7rem+env(safe-area-inset-bottom))]">
-            <OfflineBanner />
+            {/* The banner goes under the header: above it, it sat under the
+                iPhone status bar in the Home Screen app. */}
             <TopNav />
+            <OfflineBanner />
             {children}
           </div>
           <TabBar />

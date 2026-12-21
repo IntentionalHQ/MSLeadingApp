@@ -79,15 +79,18 @@ export default function Home() {
                     <span className="shrink-0 rounded-full border border-ink px-2 py-px text-[11px]">{STATUS_WORD[h.status]}</span>
                   )}
                 </div>
-                <div className="flex items-center gap-3 mt-1">
-                  <div className="flex-1 min-w-0">
-                    <h1 className="text-xl leading-tight font-semibold truncate">{h.title}</h1>
+                {/* A short name sits beside Edit and Lead; a long one gets the whole width
+                    and the two buttons drop under it (flex-wrap + flex-auto). The lesson
+                    line is w-0 min-w-full so only the name decides that. */}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mt-1">
+                  <div className="flex-auto min-w-0">
+                    <h1 className="text-xl leading-tight font-semibold break-words [overflow-wrap:anywhere]">{h.title}</h1>
                     {(h.lesson_title || h.bible_passage) && (
-                      <div className="text-sm text-muted-ink truncate">{[h.lesson_title, h.bible_passage].filter(Boolean).join(" · ")}</div>
+                      <div className="text-sm text-muted-ink line-clamp-2 mt-0.5 w-0 min-w-full">{[h.lesson_title, h.bible_passage].filter(Boolean).join(" · ")}</div>
                     )}
                   </div>
                   <Link href={`/itineraries/${h.id}/edit`} aria-label={`Edit ${h.title}`}
-                    className="shrink-0 flex items-center justify-center h-11 px-3 text-sm font-medium underline underline-offset-4">
+                    className="shrink-0 ml-auto flex items-center justify-center h-11 px-3 text-sm font-medium underline underline-offset-4">
                     Edit
                   </Link>
                   <Link href={`/itineraries/${h.id}/lead`}

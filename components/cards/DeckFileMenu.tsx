@@ -62,10 +62,10 @@ export default function DeckFileMenu({ deck, cards, onApply }: { deck: CueDeck; 
     <>
       <div className="relative" ref={menuRef}>
         <button type="button" className="btn btn-ghost" onClick={() => setOpen((o) => !o)} disabled={busy !== null} aria-haspopup="true" aria-expanded={open}>
-          {busy === "download" ? "Building…" : busy === "parse" ? "Reading…" : "📊 Excel Template"}
+          {busy === "download" ? "Building…" : busy === "parse" ? "Reading…" : <>📊 Excel<span className="hidden sm:inline">Template</span></>}
         </button>
         {open && (
-          <div className="absolute right-0 mt-1 w-72 card p-1 z-50">
+          <div className="absolute left-0 sm:left-auto sm:right-0 mt-1 w-72 max-w-[calc(100vw-2rem)] card p-1 z-50">
             <button type="button" className="btn btn-ghost w-full justify-start text-left" onClick={download}>
               <span className="mr-2" aria-hidden>⬇️</span>
               <span>

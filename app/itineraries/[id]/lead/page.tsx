@@ -318,7 +318,8 @@ export default function LeaderModePage() {
       )}
 
       {!done && !showGate && (
-        <div className="fixed bottom-0 inset-x-0 z-40 p-3 bg-ink/95 backdrop-blur border-t border-line2">
+        <div className="fixed bottom-0 inset-x-0 z-40 p-3 bg-ink/95 backdrop-blur border-t border-line2"
+          style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
           <div className="max-w-3xl mx-auto grid grid-cols-3 gap-2">
             <button onClick={previous} disabled={doneSecs === 0} className="btn btn-ghost btn-lg">← Prev</button>
             <button onClick={advance} className="btn btn-primary btn-lg col-span-2">Next Section →</button>
