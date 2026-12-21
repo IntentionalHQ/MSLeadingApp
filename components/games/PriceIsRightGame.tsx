@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { saveGame } from "@/lib/gameSave";
 import type { Team, PirQuestion } from "@/lib/types";
 import { shuffle } from "@/lib/shuffle";
 
@@ -97,18 +98,16 @@ export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "â
     setSaved(true);
     const points: [number, number] = scores;
     const winnerIdx = gameOver?.winnerIdx ?? (points[0] === points[1] ? null : points[0] > points[1] ? 0 : 1);
-    for (let i = 0; i < 2; i++) {
-      const team = i === 0 ? teamA : teamB;
-      if (points[i] > 0) {
-        await supabase.from("score_events").insert({ team_id: team.id, itinerary_id: itineraryId, points: points[i], reason: "Bible Price Is Right" });
-      }
-    }
-    await supabase.from("game_results").insert({
-      itinerary_id: itineraryId, game_type: "bible_price_is_right",
+    const ok = await saveGame(itineraryId, [
+      { teamId: teamA.id, points: points[0], reason: "Bible Price Is Right" },
+      { teamId: teamB.id, points: points[1], reason: "Bible Price Is Right" },
+    ], {
+      game_type: "bible_price_is_right",
       team_a_id: teamA.id, team_b_id: teamB.id,
       team_a_score: points[0], team_b_score: points[1],
       winner_team_id: winnerIdx === null ? null : (winnerIdx === 0 ? teamA.id : teamB.id),
     });
+    if (!ok) setSaved(false); // nothing saved: let them try again
   };
 
   const reset = () => {

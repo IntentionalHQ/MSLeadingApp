@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { saveGame } from "@/lib/gameSave";
 import type { Team, Question } from "@/lib/types";
 
 const STARTING_CASH = 500;
@@ -95,17 +96,15 @@ export default function AuctionGame({ itineraryId, backHref, backLabel = "← Al
     // Convert cash to points: winner earns 1 point per round won, plus a bonus for finishing higher.
     // Simpler: award +1 to whichever team finished with more cash. Skip if tie.
     const winnerIdx = gameOver?.winnerIdx ?? (cash[0] === cash[1] ? null : cash[0] > cash[1] ? 0 : 1);
-    if (winnerIdx !== null) {
-      const winner = winnerIdx === 0 ? teamA : teamB;
-      await supabase.from("score_events").insert({ team_id: winner.id, itinerary_id: itineraryId, points: 1, reason: "Bible Auction win" });
-    }
-    await supabase.from("game_results").insert({
-      itinerary_id: itineraryId, game_type: "bible_auction",
+    const winner = winnerIdx === null ? null : winnerIdx === 0 ? teamA : teamB;
+    const ok = await saveGame(itineraryId, winner ? [{ teamId: winner.id, points: 1, reason: "Bible Auction win" }] : [], {
+      game_type: "bible_auction",
       team_a_id: teamA.id, team_b_id: teamB.id,
       team_a_score: cash[0], team_b_score: cash[1],
       winner_team_id: winnerIdx === null ? null : (winnerIdx === 0 ? teamA.id : teamB.id),
       details: { rounds, starting_cash: STARTING_CASH },
     });
+    if (!ok) setSaved(false); // nothing saved: let them try again
   };
 
   const reset = () => {

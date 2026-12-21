@@ -27,10 +27,21 @@ export type Profile = {
 export async function caller(req: Request, db: SupabaseClient): Promise<Profile | null> {
   const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!token) return null;
+  // The ChatGPT connector's token (it carries a client_id) is limited by the
+  // database to the lesson-plan tables. These routes use the master key,
+  // which skips those limits, so that token never counts as a caller here.
+  if (jwtClientId(token)) return null;
   const { data, error } = await db.auth.getUser(token);
   if (error || !data.user) return null;
   const { data: p } = await db.from("profiles").select("*").eq("id", data.user.id).maybeSingle();
   return (p as Profile) ?? null;
+}
+
+function jwtClientId(token: string): unknown {
+  try {
+    const part = token.split(".")[1] ?? "";
+    return JSON.parse(Buffer.from(part.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"))?.client_id ?? null;
+  } catch { return null; }
 }
 
 export async function adminEmails(db: SupabaseClient): Promise<string[]> {

@@ -10,6 +10,8 @@ import PageHeader from "@/components/PageHeader";
 import { ToolsTabs } from "@/components/nav/SectionTabs";
 import Confirm from "@/components/Confirm";
 import DateInput from "@/components/DateInput";
+import { todayLocal } from "@/lib/dates";
+import { fromYmd, ymd } from "@/lib/calendar";
 
 // Human "time left" label for the active season, e.g. "3 weeks left" / "Ended".
 function seasonTimeLeft(endDate: string | null): string | null {
@@ -39,13 +41,15 @@ export default function TeamsPage() {
   const [tab, setTab] = useState<"scores" | "roster">("scores");
 
   const load = async () => {
-    const [{ data: c }, { data: t, error }, { data: s }, { data: h }] = await Promise.all([
-      supabase.from("contests").select("*").eq("status", "active").maybeSingle(),
+    // Newest active season. (maybeSingle() alone errored once two seasons were
+    // active, and the page then offered "+ New Season", making it worse.)
+    const [{ data: c, error: cErr }, { data: t, error }, { data: s, error: sErr }, { data: h }] = await Promise.all([
+      supabase.from("contests").select("*").eq("status", "active").order("created_at", { ascending: false }).limit(1).maybeSingle(),
       supabase.from("teams").select("*").order("name"),
       supabase.from("students").select("*").order("name"),
       supabase.from("score_events").select("*").order("created_at", { ascending: false }).limit(20),
     ]);
-    if (error) return; // offline: keep what's on screen
+    if (error || cErr || sErr) return; // offline: keep what's on screen (not "no season", not "no kids")
     setContest(c as any);
     setTeams((t ?? []) as any); setStudents((s ?? []) as any); setHistory(h ?? []);
   };
@@ -61,17 +65,20 @@ export default function TeamsPage() {
 
   const addStudent = async () => {
     if (!newStudent.trim()) return;
-    await supabase.from("students").insert({ name: newStudent.trim() });
+    const { error } = await supabase.from("students").insert({ name: newStudent.trim() });
+    if (error) { alert("Couldn't add them. Check your connection and try again."); return; } // keep the name typed
     setNewStudent(""); load();
   };
 
   const assign = async (studentId: string, teamId: string | null) => {
-    await supabase.from("students").update({ team_id: teamId }).eq("id", studentId);
+    const { error } = await supabase.from("students").update({ team_id: teamId }).eq("id", studentId);
+    if (error) alert("Couldn't move them. Check your connection and try again.");
     load();
   };
 
   const del = async (sid: string) => {
-    await supabase.from("students").delete().eq("id", sid);
+    const { error } = await supabase.from("students").delete().eq("id", sid);
+    if (error) alert("Couldn't remove them. Check your connection and try again.");
     load();
   };
 
@@ -254,7 +261,7 @@ export default function TeamsPage() {
 
 function NewSeasonModal({ teams, onClose, onCreated }: { teams: Team[]; onClose: () => void; onCreated: () => void }) {
   const [name, setName] = useState("");
-  const [start, setStart] = useState(new Date().toISOString().slice(0, 10));
+  const [start, setStart] = useState(todayLocal()); // local date: toISOString() is UTC, a day ahead on US evenings
   const [end, setEnd] = useState("");
   const [months, setMonths] = useState(2); // default: teams last 2 months
   // One mascot per existing team row; the app picks a fresh pairing up front.
@@ -264,10 +271,13 @@ function NewSeasonModal({ teams, onClose, onCreated }: { teams: Team[]; onClose:
 
   useEffect(() => {
     // Derive end date from start + months
+    // Local dates only: new Date("YYYY-MM-DD") is UTC midnight, which put the
+    // end a day early across a daylight-saving change. Clamp to the month's
+    // last day (Dec 31 + 2 months is Feb 28, not Mar 3).
     if (start && months) {
-      const d = new Date(start);
-      d.setMonth(d.getMonth() + months);
-      setEnd(d.toISOString().slice(0, 10));
+      const s = fromYmd(start);
+      const lastDay = new Date(s.getFullYear(), s.getMonth() + months + 1, 0).getDate();
+      setEnd(ymd(new Date(s.getFullYear(), s.getMonth() + months, Math.min(s.getDate(), lastDay))));
     }
   }, [start, months]);
 
