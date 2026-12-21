@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { callApi, displayName, useMe, type Profile } from "@/lib/me";
 import { disablePush, enablePush, pushState, type PushState } from "@/lib/push";
 import PageHeader from "@/components/PageHeader";
+import AssistantConnection from "@/components/AssistantConnection";
 import Avatar from "@/components/Avatar";
 import { removeProfilePhoto, setProfilePhoto } from "@/lib/avatar";
 import { FEATURES, ROLE_LABEL, type FeatureKey } from "@/lib/features";
@@ -28,6 +29,7 @@ export default function SettingsPage() {
       <Notifications />
       {profile.role === "admin" && <Accounts />}
       {profile.role === "admin" && <WhatUsersSee />}
+      {profile.role === "admin" && <AssistantConnection />}
     </div>
   );
 }

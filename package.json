@@ -6,7 +6,8 @@
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
-    "db:run": "node scripts/run_sql.mjs"
+    "db:run": "node scripts/run_sql.mjs",
+    "test:mcp": "node --test scripts/test-mcp.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.4",
