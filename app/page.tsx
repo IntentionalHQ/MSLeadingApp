@@ -33,6 +33,7 @@ export default function Home() {
   // back to Today shows it at once while the fresh copy loads.
   const [heroes, setHeroes, cached] = useCachedState<Itinerary[]>("today:heroes", []);
   const [loading, setLoading] = useState(!cached);
+  const [failed, setFailed] = useState(false); // read failed with nothing saved: don't say "Nothing planned yet"
   const today = todayLocal();
 
   useEffect(() => {
@@ -47,6 +48,7 @@ export default function Home() {
         .order("scheduled_date")
         .limit(12);
       // Offline or failed: keep what we showed last time rather than "Nothing planned".
+      setFailed(!!error);
       if (error) { setLoading(false); return; }
       const all = ((up ?? []) as Itinerary[]);
       const first = all[0]?.scheduled_date;
@@ -102,7 +104,7 @@ export default function Home() {
         ) : (
           <div className="flex items-center gap-3">
             <div className="flex-1 min-w-0">
-              <h1 className="text-xl leading-tight font-semibold">Nothing planned yet</h1>
+              <h1 className="text-xl leading-tight font-semibold">{failed ? "Couldn't load the next Sunday" : "Nothing planned yet"}</h1>
               {can("games") && <Link href="/games" className="text-sm text-muted-ink underline underline-offset-4">or play a game</Link>}
             </div>
             <Link href="/itineraries/new"

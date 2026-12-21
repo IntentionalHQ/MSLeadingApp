@@ -40,10 +40,12 @@ export default function FourCornersGame({ itineraryId, backHref, backLabel = "â†
   const [asked, setAsked] = useState(0);
   const [finished, setFinished] = useState(false);
   const [saved, setSaved] = useState(false);
+  // "Loading questionsâ€¦" stayed up for good when the read failed or the bank had none.
+  const [poolState, setPoolState] = useState<"loading" | "ok" | "error">("loading");
 
   useEffect(() => {
     (async () => {
-      const [{ data: t }, { data: q }] = await Promise.all([
+      const [{ data: t }, { data: q, error: qErr }] = await Promise.all([
         supabase.from("teams").select("*").order("name"),
         supabase.from("questions").select("*").eq("active", true).eq("format", "multiple_choice").limit(500),
       ]);
@@ -53,6 +55,7 @@ export default function FourCornersGame({ itineraryId, backHref, backLabel = "â†
         (x) => Array.isArray(x.choices) && x.choices.length === 4 && correctIndex(x) !== -1
       );
       setPool(shuffle(usable));
+      setPoolState(qErr ? "error" : "ok");
     })();
   }, []);
 
@@ -197,7 +200,7 @@ export default function FourCornersGame({ itineraryId, backHref, backLabel = "â†
       )}
 
       {pool.length === 0 && (
-        <p className="text-xs text-muted text-center">Loading questionsâ€¦ (need 4-choice questions in the bank)</p>
+        <p className="text-xs text-muted text-center">{poolState === "loading" ? "Loading questionsâ€¦" : poolState === "error" ? "Couldn't load the questions. Check your connection and try again." : "No 4-choice questions in the bank yet. Add some under Question banks."}</p>
       )}
     </div>
   );

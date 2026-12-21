@@ -18,6 +18,8 @@ const fmt = (n: number) => "$" + n.toLocaleString();
 
 export default function AuctionGame({ itineraryId, backHref, backLabel = "← All games" }: { itineraryId: string | null; backHref: string; backLabel?: string }) {
   const [teams, setTeams] = useState<Team[]>([]);
+  // "Need two teams" only once we know: it used to show while loading, and for good when the read failed.
+  const [teamsState, setTeamsState] = useState<"loading" | "ok" | "error">("loading");
   const [cash, setCash] = useState<[number, number]>([STARTING_CASH, STARTING_CASH]);
   const [turn, setTurn] = useState<0 | 1>(0);
   const [phase, setPhase] = useState<Phase>("bid");
@@ -33,8 +35,8 @@ export default function AuctionGame({ itineraryId, backHref, backLabel = "← Al
 
   useEffect(() => {
     (async () => {
-      const { data: t } = await supabase.from("teams").select("*").order("name");
-      setTeams((t ?? []) as Team[]);
+      const { data: t, error: tErr } = await supabase.from("teams").select("*").order("name");
+      setTeams((t ?? []) as Team[]); setTeamsState(tErr ? "error" : "ok");
     })();
   }, []);
 
@@ -117,7 +119,7 @@ export default function AuctionGame({ itineraryId, backHref, backLabel = "← Al
     return (
       <div className="card p-4">
         <h1>💰 Bible Auction</h1>
-        <p className="mt-2 text-muted">Need two teams to play. Set them up in Teams.</p>
+        <p className="mt-2 text-muted">{teamsState === "loading" ? "Loading teams…" : teamsState === "error" ? "Couldn't load the teams. Check your connection and try again." : "Need two teams to play. Set them up in Teams."}</p>
         <Link href="/teams" className="btn btn-primary mt-3">Go to Teams</Link>
       </div>
     );

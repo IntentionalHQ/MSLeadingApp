@@ -12,6 +12,8 @@ type Phase = "idle" | "bidding" | "revealed";
 
 export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "‚Üê All games" }: { itineraryId: string | null; backHref: string; backLabel?: string }) {
   const [teams, setTeams] = useState<Team[]>([]);
+  // "Need two teams" only once we know: it used to show while loading, and for good when the read failed.
+  const [teamsState, setTeamsState] = useState<"loading" | "ok" | "error">("loading");
   const [pool, setPool] = useState<PirQuestion[]>([]);
   const [used, setUsed] = useState<string[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
@@ -26,11 +28,11 @@ export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "‚
 
   useEffect(() => {
     (async () => {
-      const [{ data: t }, { data: p }] = await Promise.all([
+      const [{ data: t, error: tErr }, { data: p }] = await Promise.all([
         supabase.from("teams").select("*").order("name"),
         supabase.from("pir_questions").select("*").eq("active", true).limit(500),
       ]);
-      setTeams((t ?? []) as Team[]);
+      setTeams((t ?? []) as Team[]); setTeamsState(tErr ? "error" : "ok");
       const list = shuffle((p ?? []) as PirQuestion[]);
       setPool(list);
       const cats = Array.from(new Set(list.map((q) => q.category).filter(Boolean))) as string[];
@@ -131,7 +133,7 @@ export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "‚
     return (
       <div className="card p-4">
         <h1>üéØ Bible Price Is Right</h1>
-        <p className="mt-2 text-muted">Need two teams to play. Set them up in Teams.</p>
+        <p className="mt-2 text-muted">{teamsState === "loading" ? "Loading teams‚Ä¶" : teamsState === "error" ? "Couldn't load the teams. Check your connection and try again." : "Need two teams to play. Set them up in Teams."}</p>
         <Link href="/teams" className="btn btn-primary mt-3">Go to Teams</Link>
       </div>
     );

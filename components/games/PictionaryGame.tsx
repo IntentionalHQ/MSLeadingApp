@@ -13,6 +13,8 @@ type PickedPrompt = GamePrompt & { revealed: boolean };
 
 export default function PictionaryGame({ itineraryId, backHref, backLabel = "← All games" }: { itineraryId: string | null; backHref: string; backLabel?: string }) {
   const [teams, setTeams] = useState<Team[]>([]);
+  // "Need two teams" only once we know: it used to show while loading, and for good when the read failed.
+  const [teamsState, setTeamsState] = useState<"loading" | "ok" | "error">("loading");
   const [pool, setPool] = useState<GamePrompt[]>([]);
   const [used, setUsed] = useState<string[]>([]);
   const [scores, setScores] = useState<[number, number]>([0, 0]);
@@ -26,11 +28,11 @@ export default function PictionaryGame({ itineraryId, backHref, backLabel = "←
 
   useEffect(() => {
     (async () => {
-      const [{ data: t }, { data: p }] = await Promise.all([
+      const [{ data: t, error: tErr }, { data: p }] = await Promise.all([
         supabase.from("teams").select("*").order("name"),
         supabase.from("game_prompts").select("*").eq("active", true).limit(500),
       ]);
-      setTeams((t ?? []) as Team[]);
+      setTeams((t ?? []) as Team[]); setTeamsState(tErr ? "error" : "ok");
       setPool(shuffle((p ?? []) as GamePrompt[]));
     })();
   }, []);
@@ -108,7 +110,7 @@ export default function PictionaryGame({ itineraryId, backHref, backLabel = "←
     return (
       <div className="card p-4">
         <h1>🎨 Bible Pictionary</h1>
-        <p className="mt-2 text-muted">Need two teams to play. Set them up in Teams.</p>
+        <p className="mt-2 text-muted">{teamsState === "loading" ? "Loading teams…" : teamsState === "error" ? "Couldn't load the teams. Check your connection and try again." : "Need two teams to play. Set them up in Teams."}</p>
         <Link href="/teams" className="btn btn-primary mt-3">Go to Teams</Link>
       </div>
     );
