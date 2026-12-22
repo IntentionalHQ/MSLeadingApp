@@ -177,8 +177,8 @@ export default function TabooGame({ itineraryId, backHref, backLabel = "← All 
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h1>🚫 Bible Taboo</h1>
-        <Link href={backHref} className="btn btn-ghost">{backLabel}</Link>
+        <h1 className="min-w-0 leading-tight">🚫 Bible Taboo</h1>
+        <Link href={backHref} className="btn btn-ghost shrink-0 whitespace-nowrap">{backLabel}</Link>
       </div>
 
       {/* Scoreboard */}

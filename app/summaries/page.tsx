@@ -73,7 +73,7 @@ export default function SummariesPage() {
             <li key={s.id} className="card p-3">
               <details>
                 <summary className="cursor-pointer flex justify-between items-center gap-2">
-                  <span className="font-bold truncate">{s.lesson_title ?? "Sunday"}</span>
+                  <span className="font-bold min-w-0 line-clamp-2 break-words">{s.lesson_title ?? "Sunday"}</span>
                   <span className="text-sm text-muted shrink-0">{s.date}{s.game_played ? ` · ${s.game_played}` : ""}</span>
                 </summary>
                 <div className="mt-2 text-sm">{s.bible_passage ?? ""}</div>

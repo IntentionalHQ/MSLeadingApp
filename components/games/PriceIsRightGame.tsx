@@ -137,8 +137,8 @@ export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "�
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h1>🎯 Bible Price Is Right</h1>
-        <Link href={backHref} className="btn btn-ghost">{backLabel}</Link>
+        <h1 className="min-w-0 leading-tight">🎯 Bible Price Is Right</h1>
+        <Link href={backHref} className="btn btn-ghost shrink-0 whitespace-nowrap">{backLabel}</Link>
       </div>
 
       <div className="grid grid-cols-2 gap-2">

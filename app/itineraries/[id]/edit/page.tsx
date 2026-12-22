@@ -365,15 +365,17 @@ export default function EditItineraryPage() {
     <div className="space-y-4 pb-20">
       <PageHeader
         title={it.title}
-        subtitle={<span className="inline-flex items-center gap-2">{timelineSummary(it.start_time, sections)}<StatusTag status={it.status} />{dirty && <span className="text-xs text-amber-400">edited since marked</span>}</span>}
+        subtitle={<span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">{timelineSummary(it.start_time, sections)}<StatusTag status={it.status} />{dirty && <span className="text-xs text-amber-400">edited since marked</span>}<SaveIndicator state={state} /></span>}
         backHref="/itineraries"
         backLabel="Sundays"
         right={
-          <div className="flex flex-wrap items-center gap-2">
-            <SaveIndicator state={state} />
+          // Two tidy rows instead of one row that wrapped anywhere: the status
+          // pair, then File · Lead · ⋯ (⋯ last, so its menu opens on screen).
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
+            <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              className={"btn " + (it.status === "draft" ? "btn-primary !bg-amber-600 hover:!bg-amber-500" : "btn-ghost")}
+              className={"btn !px-3 text-[15px] leading-tight sm:!px-[18px] sm:text-base " + (it.status === "draft" ? "btn-primary !bg-amber-600 hover:!bg-amber-500" : "btn-ghost")}
               onClick={() => setStatus("draft")}
               title="Mark this outline as still being worked on"
             >
@@ -381,14 +383,16 @@ export default function EditItineraryPage() {
             </button>
             <button
               type="button"
-              className={"btn " + (it.status === "ready" ? "btn-primary !bg-green-600 hover:!bg-green-500" : "btn-ghost")}
+              className={"btn !px-3 text-[15px] leading-tight sm:!px-[18px] sm:text-base " + (it.status === "ready" ? "btn-primary !bg-green-600 hover:!bg-green-500" : "btn-ghost")}
               onClick={() => setStatus("ready")}
               title="Mark this outline as ready to lead"
             >
               {it.status === "ready" ? "✓ Ready to go" : "Save as ready"}
             </button>
+            </div>
+            <div className="flex items-center gap-2">
             <PlanFileMenu itinerary={it} sections={sections} loadPast={loadPast} loadDeckCards={loadDeckCards} onApply={applyImport} />
-            <Link href={`/itineraries/${id}/lead`} className="btn btn-primary">▶ Lead</Link>
+            <Link href={`/itineraries/${id}/lead`} className="btn btn-primary flex-1 sm:flex-none">▶ Lead</Link>
             <div className="relative" ref={menuRef}>
               <button type="button" className="btn btn-ghost" aria-label="More actions" onClick={() => setMenuOpen((o) => !o)}>⋯</button>
               {menuOpen && (
@@ -402,13 +406,14 @@ export default function EditItineraryPage() {
                 </div>
               )}
             </div>
+            </div>
           </div>
         }
       />
 
       {leaveTo && (
         <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
-          <div className="card p-4 w-full max-w-md space-y-3">
+          <div className="card p-4 w-full max-w-md space-y-3 max-h-full overflow-y-auto">
             <h2>Mark this outline before you go?</h2>
             <p className="text-sm text-muted">Your edits are already saved. Pick a status so the home screen shows whether this Sunday is still in progress or ready to lead.</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

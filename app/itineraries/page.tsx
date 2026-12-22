@@ -50,7 +50,7 @@ export default function ItinerariesPage() {
   const row = (it: Itinerary, useTemplate = false) => (
     <li key={it.id} className="card p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
       <div className="min-w-0">
-        <div className="font-semibold truncate flex items-center gap-2"><span className="truncate">{it.title}</span>{!useTemplate && <StatusTag status={it.status} />}</div>
+        <div className="font-semibold flex items-center gap-2"><span className="min-w-0 line-clamp-2 break-words">{it.title}</span>{!useTemplate && <StatusTag status={it.status} className="shrink-0 whitespace-nowrap" />}</div>
         <div className="text-xs text-muted">
           {it.lesson_title ?? "—"} · {it.scheduled_date ?? new Date(it.created_at).toLocaleDateString()}
           {parseClock(it.start_time) !== null && <span className="text-cream"> · {formatClock(parseClock(it.start_time)!)}</span>}
@@ -113,7 +113,7 @@ export default function ItinerariesPage() {
             {trashed.map((it) => (
               <li key={it.id} className="card p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 opacity-80">
                 <div className="min-w-0">
-                  <div className="font-semibold truncate">{it.title}{it.is_template && <span className="text-xs text-muted font-normal"> · template</span>}</div>
+                  <div className="font-semibold line-clamp-2 break-words">{it.title}{it.is_template && <span className="text-xs text-muted font-normal"> · template</span>}</div>
                   <div className="text-xs text-muted">
                     {it.lesson_title ?? "—"} · {it.scheduled_date ?? new Date(it.created_at).toLocaleDateString()} · {daysLeft(it.deleted_at!)} day{daysLeft(it.deleted_at!) === 1 ? "" : "s"} left
                   </div>

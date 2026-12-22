@@ -127,8 +127,8 @@ export default function AuctionGame({ itineraryId, backHref, backLabel = "← Al
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h1>💰 Bible Auction</h1>
-        <Link href={backHref} className="btn btn-ghost">{backLabel}</Link>
+        <h1 className="min-w-0 leading-tight">💰 Bible Auction</h1>
+        <Link href={backHref} className="btn btn-ghost shrink-0 whitespace-nowrap">{backLabel}</Link>
       </div>
 
       {/* Scoreboard */}
