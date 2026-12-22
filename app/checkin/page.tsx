@@ -114,14 +114,16 @@ export default function CheckinPage() {
     await loadAttendance();
     setBusy((b) => { const n = new Set(b); n.delete(s.id); return n; });
     // A checked-in kid folds away under "Here", so offer the way back.
-    if (ok) showToast(row ? `${s.name} unchecked` : `${s.name} checked in`, { undo: () => setPresent(s, !!row, day) });
+    if (ok) showToast(row ? `${s.name} unchecked` : `${s.name} checked in`, { undo: () => setPresent(s, !!row, day, row) });
   }
 
   // Undo from the toast: put the kid's check-in for that day back as it was.
+  // An accidental un-check is undone by putting the deleted row back whole,
+  // so "First time" and any follow-up note come back with it.
   // (Reads the latest list through a ref; the date on screen may have moved.)
-  async function setPresent(s: Student, on: boolean, day: string) {
+  async function setPresent(s: Student, on: boolean, day: string, was?: Attendance) {
     const { error } = on
-      ? await supabase.from("attendance").insert({ student_id: s.id, service_date: day })
+      ? await supabase.from("attendance").insert((was ?? { student_id: s.id, service_date: day }) as Partial<Attendance>)
       : await supabase.from("attendance").delete().eq("student_id", s.id).eq("service_date", day);
     if (error && error.code !== "23505") say(`Couldn't undo ${s.name}. Try again.`);
     await reload.current();

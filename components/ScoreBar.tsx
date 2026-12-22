@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { supabase, safeAddPoints } from "@/lib/supabase";
@@ -159,6 +160,10 @@ export function ScorePanel({ team, onClose, onChanged, defaultReason = null, con
   contestId?: string | null;
 }) {
   const [reason, setReason] = useState("");
+  // On a Sunday's screens (/itineraries/<id>/lead, /verse, /games/…) the
+  // points belong to that Sunday, so its recap counts them in "Points today".
+  const path = usePathname() || "";
+  const itineraryId = /^\/itineraries\/([0-9a-f-]{36})\//i.exec(path)?.[1] ?? null;
   const [last, setLast] = useState<{ delta: number; reason: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -173,7 +178,7 @@ export function ScorePanel({ team, onClose, onChanged, defaultReason = null, con
     if (busy) return;
     setBusy(true); setError("");
     onChanged?.(delta);
-    const ok = await safeAddPoints({ p_team_id: team.id, p_points: delta, p_reason: why, p_contest_id: contestId });
+    const ok = await safeAddPoints({ p_team_id: team.id, p_points: delta, p_reason: why, p_contest_id: contestId, p_itinerary_id: itineraryId });
     setBusy(false);
     notifyTeamsChanged(); // also puts the right total back if the save failed
     if (!ok) { setError("Couldn't change the score. Check you're signed in and try again."); return; }
@@ -181,7 +186,8 @@ export function ScorePanel({ team, onClose, onChanged, defaultReason = null, con
   };
 
   const give = (delta: number) => change(delta, reason.trim() || defaultReason);
-  const undo = () => last && change(-last.delta, `Undo: ${last.reason ?? `${last.delta > 0 ? "+" : ""}${last.delta}`}`.slice(0, 200), true);
+  // Same wording as Teams uses, so Teams can tell which change this took back.
+  const undo = () => last && change(-last.delta, `Undo: ${last.reason ?? signed(last.delta)}`.slice(0, 200), true);
   const signed = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
 
   return createPortal(

@@ -35,6 +35,8 @@ export default function VerseCheckPage() {
   const doneRef = useRef(done);
   const teamsRef = useRef(teams);
   teamsRef.current = teams;
+  const appliedRef = useRef<Record<string, number>>({});
+  const giving = useRef(new Set<string>()); // teams whose missing points are being given
   const setDone = (f: (prev: Set<string>) => Set<string>) => setDoneState((prev) => (doneRef.current = f(prev)));
 
   const say = (msg: string) => { setFlash(msg); setTimeout(() => setFlash(""), 4000); };
@@ -68,6 +70,19 @@ export default function VerseCheckPage() {
   };
   useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  appliedRef.current = applied;
+
+  // Sundays ticked before each tap gave its point: give the points the ticks
+  // are owed in one go. Shown only while ticks outnumber points given.
+  const giveMissing = async (team: Team, n: number) => {
+    if (n <= 0 || giving.current.has(team.id)) return;
+    giving.current.add(team.id);
+    try {
+      if (await changeScore(team.id, n)) showToast(`${team.name} +${n} for the verse`, { undo: () => bumpRef.current(team.id, -n, true) });
+      else say("Couldn't change the score. Check you're signed in and try again.");
+    } finally { giving.current.delete(team.id); }
+  };
+
   const changeScore = async (teamId: string, delta: number): Promise<boolean> => {
     if (!(await safeAddPoints({ p_team_id: teamId, p_points: delta, p_reason: REASON, p_itinerary_id: id }))) return false;
     notifyTeamsChanged();
@@ -94,8 +109,10 @@ export default function VerseCheckPage() {
         : await supabase.from("memory_verse_recites").upsert({ itinerary_id: id, student_id: s.id, success: true });
       if (error) { flip(wasDone); say("Couldn't save that tap. Try again."); return; }
       const team = s.team_id ? teamsRef.current.find((t) => t.id === s.team_id) : undefined;
-      let scored = !!team;
-      if (team && !(await changeScore(team.id, wasDone ? -1 : 1))) {
+      // Unticking only takes back a point the team actually got: Sundays
+      // ticked before per-tap points (no Sync pressed) have ticks but no points.
+      let scored = !!team && (!wasDone || (appliedRef.current[team.id] ?? 0) > 0);
+      if (team && scored && !(await changeScore(team.id, wasDone ? -1 : 1))) {
         scored = false;
         say(`Saved ${s.name}'s check mark, but the score didn't change. Use the ±1 buttons to fix it.`);
       }
@@ -195,6 +212,12 @@ export default function VerseCheckPage() {
                 </div>
               ) : (
                 <p className="text-xs text-muted mt-1">Not on a team, so no points. Assign them on Teams → Roster.</p>
+              )}
+              {team && count > (applied[team.id] ?? 0) && (
+                <button type="button" onClick={() => giveMissing(team, count - (applied[team.id] ?? 0))}
+                  className="btn btn-primary w-full mt-2">
+                  Give the missing {count - (applied[team.id] ?? 0)} point{count - (applied[team.id] ?? 0) === 1 ? "" : "s"}
+                </button>
               )}
               <ul className="mt-2 space-y-1">
                 {front.map(kidButton)}

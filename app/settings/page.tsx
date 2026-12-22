@@ -6,6 +6,7 @@ import { callApi, displayName, useMe, type Profile } from "@/lib/me";
 import { disablePush, enablePush, pushState, testPush, type PushCheck, type PushState } from "@/lib/push";
 import PageHeader from "@/components/PageHeader";
 import AssistantConnection from "@/components/AssistantConnection";
+import OfflineReady from "@/components/OfflineReady";
 import Avatar from "@/components/Avatar";
 import { announceProfileChange, preparePhoto, removeProfilePhoto, saveProfilePhoto } from "@/lib/avatar";
 import { FEATURES, ROLE_LABEL, type FeatureKey } from "@/lib/features";
@@ -27,6 +28,7 @@ export default function SettingsPage() {
       <PageHeader title="Settings" />
       <MyAccount />
       <Notifications />
+      <OfflineReady />
       {profile.role === "admin" && <Accounts />}
       {profile.role === "admin" && <PushReminder />}
       {profile.role === "admin" && <WhatUsersSee />}

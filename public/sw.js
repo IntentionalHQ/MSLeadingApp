@@ -96,7 +96,12 @@ self.addEventListener("fetch", (event) => {
     const isRsc = req.headers.get("RSC") === "1" || url.searchParams.has("_rsc");
     if (req.destination === "document" || isRsc) {
       if (isRsc && req.headers.get("Next-Router-Prefetch")) return; // prefetches: let the browser handle them
-      event.respondWith(networkFirst(req, req.destination === "document" ? () => caches.match("/") : undefined));
+      // Offline, a page opened with different ?options than the saved copy
+      // (Lead opens a deck as /cards/x/present?back=…) still gets that page;
+      // only a page never opened falls back to the home screen.
+      event.respondWith(networkFirst(req, req.destination === "document"
+        ? () => caches.match(req, { ignoreSearch: true }).then((m) => m || caches.match("/"))
+        : undefined));
       return;
     }
     // Icons, manifest, other public files: saved copy now, refresh behind.
