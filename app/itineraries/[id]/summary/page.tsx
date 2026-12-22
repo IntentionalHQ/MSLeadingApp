@@ -2,97 +2,57 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { supabase } from "@/lib/supabase";
-import { todayLocal } from "@/lib/dates";
 import PageHeader from "@/components/PageHeader";
-import type { Itinerary, Team } from "@/lib/types";
+import LoadFailed, { type LoadFail } from "@/components/LoadFailed";
+import { gamePlayedText, loadRecap, saveRecap, saveRecapNotes, type Recap } from "@/lib/recap";
 
-// Local map on purpose: lib/games.ts belongs to neither workstream and must not change.
-const GAME_LABEL: Record<string, string> = {
-  bible_baseball: "Bible Baseball",
-  four_corners: "Four Corners",
-  true_false_showdown: "True or False Showdown",
-  bible_taboo: "Bible Taboo",
-  bible_hangman: "Bible Hangman",
-  bible_pictionary: "Bible Pictionary",
-  guess_the_fake: "Guess the Fake",
-  bible_auction: "Bible Auction",
-  bible_price_is_right: "Bible Price Is Right",
-  verse_hunt: "Verse Hunt",
-};
-
+// A Sunday's recap. Lead saves it on its own when the last section is done;
+// here it can be read, and saved again (with fresh points and notes). There's
+// one recap per Sunday: saving updates it (lib/recap).
 export default function SummaryPage() {
   const { id } = useParams<{ id: string }>();
-  const [it, setIt] = useState<Itinerary | null>(null);
-  const [teams, setTeams] = useState<Team[]>([]);
-  const [games, setGames] = useState<any[]>([]);
-  const [verseCounts, setVerseCounts] = useState<Record<string, number>>({});
-  const [pointsEarned, setPointsEarned] = useState<Record<string, number>>({});
+  const [recap, setRecap] = useState<Recap | null>(null);
   const [notes, setNotes] = useState("");
   const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<LoadFail>("");
 
   useEffect(() => {
-    (async () => {
-      const [{ data: it }, { data: t }, { data: g }, { data: recs }, { data: events }] = await Promise.all([
-        supabase.from("itineraries").select("*").eq("id", id).single(),
-        supabase.from("teams").select("*").order("name"),
-        supabase.from("game_results").select("*").eq("itinerary_id", id).order("played_at", { ascending: false }),
-        supabase.from("memory_verse_recites").select("student_id").eq("itinerary_id", id),
-        supabase.from("score_events").select("*").eq("itinerary_id", id),
-      ]);
-      setIt(it as any); setTeams((t ?? []) as any); setGames((g ?? []) as any);
-      // Verse counts per team
-      const { data: students } = await supabase.from("students").select("*");
-      const counts: Record<string, number> = {};
-      for (const r of (recs ?? [])) {
-        const s = (students ?? []).find((x: any) => x.id === r.student_id);
-        if (s?.team_id) counts[s.team_id] = (counts[s.team_id] || 0) + 1;
-      }
-      setVerseCounts(counts);
-      // Points earned per team this itinerary
-      const p: Record<string, number> = {};
-      for (const e of (events ?? [])) p[e.team_id] = (p[e.team_id] || 0) + e.points;
-      setPointsEarned(p);
-    })();
+    loadRecap(id).then((out) => {
+      if ("fail" in out) { setFailed(out.fail); return; }
+      setRecap(out.recap);
+      setNotes(out.recap.notes);
+    });
   }, [id]);
 
-  const gameNames = games.map((g) => GAME_LABEL[g.game_type] ?? g.game_type);
-  const gamePlayed = gameNames.length ? gameNames.join(", ") : null;
-  const winnerId = games[0]?.winner_team_id ?? null;
-
   const save = async () => {
-    if (!it) return;
-    const teamPoints: any = {};
-    for (const t of teams) {
-      teamPoints[t.id] = {
-        name: t.name,
-        points_this_group: pointsEarned[t.id] ?? 0,
-        memory_verse_success: verseCounts[t.id] ?? 0,
-        new_total: t.total_score,
-      };
-    }
-    await supabase.from("summaries").insert({
-      itinerary_id: id,
-      date: it.scheduled_date ?? todayLocal(),
-      lesson_title: it.lesson_title, bible_passage: it.bible_passage, memory_verse: it.memory_verse,
-      game_played: gamePlayed,
-      winning_team_id: winnerId,
-      team_points: teamPoints,
-      leader_notes: notes || null,
-    });
+    if (!recap || busy) return;
+    setBusy(true);
+    // A saved recap only gets its notes changed: re-saving it all used to
+    // rewrite that Sunday's History with today's totals (all 0 after End Season).
+    const { id: summaryId, error } = recap.summaryId
+      ? { id: recap.summaryId, ...(await saveRecapNotes(recap.summaryId, notes)) }
+      : await saveRecap(recap, notes);
+    setBusy(false);
+    if (error) { alert("Couldn't save the summary. Check your connection and try again."); return; }
+    setRecap({ ...recap, summaryId, notes });
     setSaved(true);
   };
 
-  if (!it) return <p>Loading…</p>;
+  if (!recap && failed) return <LoadFailed kind={failed} what="Sunday" />;
+  if (!recap) return <p>Loading…</p>;
+  const { it, teams, gameNames, winnerId, pointsEarned, verseCounts } = recap;
 
   return (
     <div className="space-y-4">
       <PageHeader title="Summary" backHref={`/itineraries/${id}/lead`} backLabel="Leader" />
+      {recap.summaryId && !saved && <p className="text-sm text-muted">Saved in History. Change the notes and save again to update them.</p>}
+      {!recap.summaryId && <p className="text-sm text-muted">Not saved yet. Saving uses the team totals as they are now.</p>}
       <div className="card p-4 space-y-1">
         <div><span className="text-muted text-sm">Date:</span> {it.scheduled_date ?? "—"}</div>
         <div><span className="text-muted text-sm">Lesson:</span> {it.lesson_title ?? "—"}</div>
         <div><span className="text-muted text-sm">Passage:</span> {it.bible_passage ?? "—"}</div>
-        <div><span className="text-muted text-sm">Game{gameNames.length > 1 ? "s" : ""}:</span> {gamePlayed ?? "—"}</div>
+        <div><span className="text-muted text-sm">Game{gameNames.length > 1 ? "s" : ""}:</span> {gamePlayedText(recap) ?? "—"}</div>
         <div><span className="text-muted text-sm">Winner:</span> {winnerId ? teams.find((t) => t.id === winnerId)?.name ?? "?" : "—"}</div>
       </div>
 
@@ -109,12 +69,12 @@ export default function SummaryPage() {
       </div>
 
       <div className="card p-3">
-        <label>Leader notes</label>
-        <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="How did it go?" />
+        <label htmlFor="recap-notes">Leader notes</label>
+        <textarea id="recap-notes" rows={3} value={notes} onChange={(e) => { setNotes(e.target.value); setSaved(false); }} placeholder="How did it go?" />
       </div>
 
-      <button onClick={save} disabled={saved} className="btn btn-primary btn-lg w-full">
-        {saved ? "Saved ✓" : "Save Summary"}
+      <button onClick={save} disabled={saved || busy} className="btn btn-primary btn-lg w-full">
+        {saved ? "Saved ✓" : busy ? "Saving…" : recap.summaryId ? "Update Summary" : "Save Summary"}
       </button>
       {saved && <Link href="/" className="btn btn-primary btn-lg w-full">Back to Home</Link>}
     </div>

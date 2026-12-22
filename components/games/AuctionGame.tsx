@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { saveGame } from "@/lib/gameSave";
 import type { Team, Question } from "@/lib/types";
 
 const STARTING_CASH = 500;
@@ -17,6 +18,8 @@ const fmt = (n: number) => "$" + n.toLocaleString();
 
 export default function AuctionGame({ itineraryId, backHref, backLabel = "← All games" }: { itineraryId: string | null; backHref: string; backLabel?: string }) {
   const [teams, setTeams] = useState<Team[]>([]);
+  // "Need two teams" only once we know: it used to show while loading, and for good when the read failed.
+  const [teamsState, setTeamsState] = useState<"loading" | "ok" | "error">("loading");
   const [cash, setCash] = useState<[number, number]>([STARTING_CASH, STARTING_CASH]);
   const [turn, setTurn] = useState<0 | 1>(0);
   const [phase, setPhase] = useState<Phase>("bid");
@@ -32,8 +35,8 @@ export default function AuctionGame({ itineraryId, backHref, backLabel = "← Al
 
   useEffect(() => {
     (async () => {
-      const { data: t } = await supabase.from("teams").select("*").order("name");
-      setTeams((t ?? []) as Team[]);
+      const { data: t, error: tErr } = await supabase.from("teams").select("*").order("name");
+      setTeams((t ?? []) as Team[]); setTeamsState(tErr ? "error" : "ok");
     })();
   }, []);
 
@@ -95,17 +98,15 @@ export default function AuctionGame({ itineraryId, backHref, backLabel = "← Al
     // Convert cash to points: winner earns 1 point per round won, plus a bonus for finishing higher.
     // Simpler: award +1 to whichever team finished with more cash. Skip if tie.
     const winnerIdx = gameOver?.winnerIdx ?? (cash[0] === cash[1] ? null : cash[0] > cash[1] ? 0 : 1);
-    if (winnerIdx !== null) {
-      const winner = winnerIdx === 0 ? teamA : teamB;
-      await supabase.from("score_events").insert({ team_id: winner.id, itinerary_id: itineraryId, points: 1, reason: "Bible Auction win" });
-    }
-    await supabase.from("game_results").insert({
-      itinerary_id: itineraryId, game_type: "bible_auction",
+    const winner = winnerIdx === null ? null : winnerIdx === 0 ? teamA : teamB;
+    const ok = await saveGame(itineraryId, winner ? [{ teamId: winner.id, points: 1, reason: "Bible Auction win" }] : [], {
+      game_type: "bible_auction",
       team_a_id: teamA.id, team_b_id: teamB.id,
       team_a_score: cash[0], team_b_score: cash[1],
       winner_team_id: winnerIdx === null ? null : (winnerIdx === 0 ? teamA.id : teamB.id),
       details: { rounds, starting_cash: STARTING_CASH },
     });
+    if (!ok) setSaved(false); // nothing saved: let them try again
   };
 
   const reset = () => {
@@ -118,7 +119,7 @@ export default function AuctionGame({ itineraryId, backHref, backLabel = "← Al
     return (
       <div className="card p-4">
         <h1>💰 Bible Auction</h1>
-        <p className="mt-2 text-muted">Need two teams to play. Set them up in Teams.</p>
+        <p className="mt-2 text-muted">{teamsState === "loading" ? "Loading teams…" : teamsState === "error" ? "Couldn't load the teams. Check your connection and try again." : "Need two teams to play. Set them up in Teams."}</p>
         <Link href="/teams" className="btn btn-primary mt-3">Go to Teams</Link>
       </div>
     );
@@ -127,8 +128,8 @@ export default function AuctionGame({ itineraryId, backHref, backLabel = "← Al
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h1>💰 Bible Auction</h1>
-        <Link href={backHref} className="btn btn-ghost">{backLabel}</Link>
+        <h1 className="min-w-0 leading-tight">💰 Bible Auction</h1>
+        <Link href={backHref} className="btn btn-ghost shrink-0 whitespace-nowrap">{backLabel}</Link>
       </div>
 
       {/* Scoreboard */}

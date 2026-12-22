@@ -171,9 +171,11 @@ function Chat() {
   async function loadEarlier() {
     const oldest = msgs[0]?.created_at;
     if (!oldest) return;
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("chat_messages").select("*").lt("created_at", oldest)
       .order("created_at", { ascending: false }).limit(PAGE);
+    // A failed read used to hide "Load earlier messages" for good.
+    if (error) { setError("Couldn't load earlier messages. Check your connection."); return; }
     setMore((data ?? []).length === PAGE);
     add((data ?? []) as Msg[]);
   }
@@ -301,7 +303,9 @@ function Chat() {
       </div>
 
       <form onSubmit={send} className="shrink-0 border-t border-line2 bg-ink"
-        style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}>
+        // The tab bar below already clears the iPhone home bar; only pad for
+        // it here when the tabs are hidden (while typing).
+        style={{ paddingBottom: "max(0.5rem, calc(env(safe-area-inset-bottom, 0px) - var(--tabbar-h, 0px)))" }}>
         {error && <p role="alert" className="max-w-3xl mx-auto text-xs text-red-400 px-3 pt-2">{error}</p>}
         <div className="relative max-w-3xl mx-auto flex items-end gap-2 px-3 pt-2">
           {choices.length > 0 && (

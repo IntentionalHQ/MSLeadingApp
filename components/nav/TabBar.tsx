@@ -7,6 +7,7 @@ import { useMe } from "@/lib/me";
 import { useUnread } from "@/lib/chat";
 import { usePushSync } from "@/lib/push";
 import PushPrompt from "@/components/nav/PushPrompt";
+import LeadingStrip from "@/components/nav/LeadingStrip";
 
 // The four tabs along the bottom. Everything else lives inside one of them;
 // Settings, question banks and Sign out are behind your initials at the top.
@@ -84,6 +85,9 @@ export default function TabBar() {
     {me && pathname !== "/chat" && <PushPrompt />}
     <nav ref={ref} aria-label="Main" className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-bar"
       style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}>
+      {/* "Leading: … ›" while a Sunday is being led. Inside the bar so
+          --tabbar-h counts it and Chat leaves room for it. */}
+      <LeadingStrip />
       <div className="max-w-xl mx-auto grid grid-cols-4 px-2 pt-2">
         {TABS.map((t) => {
           // Games library marked admin-only: Tools opens on Teams instead.

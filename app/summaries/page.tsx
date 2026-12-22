@@ -1,5 +1,5 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useCachedState } from "@/lib/cache";
 import PageHeader from "@/components/PageHeader";
@@ -10,14 +10,16 @@ export default function SummariesPage() {
   // Kept on the phone (lib/cache): History shows at once while it reloads.
   const [contests, setContests] = useCachedState<Contest[]>("history:contests", []);
   const [items, setItems] = useCachedState<any[]>("history:summaries", []);
+  const [failed, setFailed] = useState(false); // read failed: don't claim there's no history
 
   useEffect(() => {
     (async () => {
-      const [{ data: c, error }, { data: s }] = await Promise.all([
+      const [{ data: c, error: cErr }, { data: s, error: sErr }] = await Promise.all([
         supabase.from("contests").select("*").eq("status", "archived").order("archived_at", { ascending: false }),
         supabase.from("summaries").select("*").order("date", { ascending: false }),
       ]);
-      if (error) return; // offline: keep what's on screen
+      setFailed(!!(cErr || sErr));
+      if (cErr || sErr) return; // offline: keep what's on screen
       setContests((c ?? []) as any);
       setItems(s ?? []);
     })();
@@ -32,7 +34,7 @@ export default function SummariesPage() {
       <div>
         <h2>Seasons</h2>
         {contests.length === 0 ? (
-          <p className="text-sm text-muted mt-2">No past seasons yet.</p>
+          <p className="text-sm text-muted mt-2">{failed ? "Couldn't load. Check your connection and try again." : "No past seasons yet."}</p>
         ) : (
           <ul className="space-y-2 mt-2">
             {contests.map((c) => {
@@ -67,13 +69,13 @@ export default function SummariesPage() {
 
       <div>
         <h2>Sundays</h2>
-        {items.length === 0 && <p className="text-sm text-muted mt-2">No summaries yet.</p>}
+        {items.length === 0 && <p className="text-sm text-muted mt-2">{failed ? "Couldn't load. Check your connection and try again." : "No summaries yet."}</p>}
         <ul className="space-y-2 mt-2">
           {items.map((s) => (
             <li key={s.id} className="card p-3">
               <details>
                 <summary className="cursor-pointer flex justify-between items-center gap-2">
-                  <span className="font-bold truncate">{s.lesson_title ?? "Sunday"}</span>
+                  <span className="font-bold min-w-0 line-clamp-2 break-words">{s.lesson_title ?? "Sunday"}</span>
                   <span className="text-sm text-muted shrink-0">{s.date}{s.game_played ? ` · ${s.game_played}` : ""}</span>
                 </summary>
                 <div className="mt-2 text-sm">{s.bible_passage ?? ""}</div>

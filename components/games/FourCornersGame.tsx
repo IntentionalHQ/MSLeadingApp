@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { saveGame } from "@/lib/gameSave";
 import type { Team, Question } from "@/lib/types";
 import { shuffle } from "@/lib/shuffle";
 
@@ -39,10 +40,12 @@ export default function FourCornersGame({ itineraryId, backHref, backLabel = "‚Ü
   const [asked, setAsked] = useState(0);
   const [finished, setFinished] = useState(false);
   const [saved, setSaved] = useState(false);
+  // "Loading questions‚Ä¶" stayed up for good when the read failed or the bank had none.
+  const [poolState, setPoolState] = useState<"loading" | "ok" | "error">("loading");
 
   useEffect(() => {
     (async () => {
-      const [{ data: t }, { data: q }] = await Promise.all([
+      const [{ data: t }, { data: q, error: qErr }] = await Promise.all([
         supabase.from("teams").select("*").order("name"),
         supabase.from("questions").select("*").eq("active", true).eq("format", "multiple_choice").limit(500),
       ]);
@@ -52,6 +55,7 @@ export default function FourCornersGame({ itineraryId, backHref, backLabel = "‚Ü
         (x) => Array.isArray(x.choices) && x.choices.length === 4 && correctIndex(x) !== -1
       );
       setPool(shuffle(usable));
+      setPoolState(qErr ? "error" : "ok");
     })();
   }, []);
 
@@ -80,20 +84,17 @@ export default function FourCornersGame({ itineraryId, backHref, backLabel = "‚Ü
     setSaved(true);
     const points = scores;
     const winnerIdx = points[0] === points[1] ? null : points[0] > points[1] ? 0 : 1;
-    for (let i = 0; i < 2; i++) {
-      const team = i === 0 ? teamA : teamB;
-      if (points[i] > 0) {
-        await supabase.from("score_events").insert({ team_id: team.id, itinerary_id: itineraryId, points: points[i], reason: "Four Corners" });
-        await supabase.from("teams").update({ total_score: team.total_score + points[i] }).eq("id", team.id);
-      }
-    }
-    await supabase.from("game_results").insert({
-      itinerary_id: itineraryId, game_type: "four_corners",
+    const ok = await saveGame(itineraryId, [
+      { teamId: teamA.id, points: points[0], reason: "Four Corners" },
+      { teamId: teamB.id, points: points[1], reason: "Four Corners" },
+    ], {
+      game_type: "four_corners",
       team_a_id: teamA.id, team_b_id: teamB.id,
       team_a_score: points[0], team_b_score: points[1],
       winner_team_id: winnerIdx === null ? null : (winnerIdx === 0 ? teamA.id : teamB.id),
       details: { questions_asked: asked },
     });
+    if (!ok) setSaved(false); // nothing saved: let them try again
   };
 
   const reset = () => {
@@ -107,8 +108,8 @@ export default function FourCornersGame({ itineraryId, backHref, backLabel = "‚Ü
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h1>üìç Four Corners</h1>
-        <Link href={backHref} className="btn btn-ghost">{backLabel}</Link>
+        <h1 className="min-w-0 leading-tight">üìç Four Corners</h1>
+        <Link href={backHref} className="btn btn-ghost shrink-0 whitespace-nowrap">{backLabel}</Link>
       </div>
 
       {/* Optional team scoreboard ‚Äî split the room into your two teams, or ignore it and just play. */}
@@ -199,7 +200,7 @@ export default function FourCornersGame({ itineraryId, backHref, backLabel = "‚Ü
       )}
 
       {pool.length === 0 && (
-        <p className="text-xs text-muted text-center">Loading questions‚Ä¶ (need 4-choice questions in the bank)</p>
+        <p className="text-xs text-muted text-center">{poolState === "loading" ? "Loading questions‚Ä¶" : poolState === "error" ? "Couldn't load the questions. Check your connection and try again." : "No 4-choice questions in the bank yet. Add some under Question banks."}</p>
       )}
     </div>
   );

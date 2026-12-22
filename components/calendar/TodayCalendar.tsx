@@ -182,7 +182,7 @@ export default function TodayCalendar() {
     <section aria-label="Calendar" className="space-y-3">
       {/* Title row: month or day, arrows, Today, Day/Month switch */}
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-xl font-semibold truncate">
+        <h2 className="text-xl font-semibold leading-tight min-w-0">
           {shown === "day" ? longDay(day) : `${MONTH_NAMES[month.getMonth()]} ${month.getFullYear()}`}
         </h2>
         <div className="flex p-1 rounded-full bg-raised border border-line2 shrink-0">

@@ -1,15 +1,18 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { supabase, safeAddPoints } from "@/lib/supabase";
 import { useCachedState } from "@/lib/cache";
-import { notifyTeamsChanged } from "@/components/ScoreBar";
+import { notifyTeamsChanged, ScorePanel } from "@/components/ScoreBar";
+import { showToast } from "@/components/Toast";
 import type { Team, Student, Contest } from "@/lib/types";
 import { MASCOTS, pickMascots, type Mascot } from "@/lib/mascots";
 import PageHeader from "@/components/PageHeader";
 import { ToolsTabs } from "@/components/nav/SectionTabs";
 import Confirm from "@/components/Confirm";
 import DateInput from "@/components/DateInput";
+import { todayLocal } from "@/lib/dates";
+import { fromYmd, ymd } from "@/lib/calendar";
 
 // Human "time left" label for the active season, e.g. "3 weeks left" / "Ended".
 function seasonTimeLeft(endDate: string | null): string | null {
@@ -32,46 +35,66 @@ export default function TeamsPage() {
   const [teams, setTeams] = useCachedState<Team[]>("teams", []);
   const [students, setStudents] = useCachedState<Student[]>("teams:students", []);
   const [newStudent, setNewStudent] = useState("");
-  const [reason, setReason] = useState("");
-  const [history, setHistory] = useCachedState<any[]>("teams:history", []);
+  const [history, setHistory] = useCachedState<ScoreEvent[]>("teams:history", []);
+  const [scoring, setScoring] = useState<string | null>(null); // team whose score panel is open
+  const [undoneHere, setUndone] = useState<Set<string>>(new Set()); // taken back on this screen, before the reload shows it
+  const undone = useMemo(() => { const u = undoneEvents(history); undoneHere.forEach((id) => u.add(id)); return u; }, [history, undoneHere]);
+  const [ending, setEnding] = useState(false); // End season confirmation showing
+  const [archiving, setArchiving] = useState(false);
   const [showNewContest, setShowNewContest] = useState(false);
   const [spinning, setSpinning] = useState<{ studentId: string; teamName: string } | null>(null);
   const [tab, setTab] = useState<"scores" | "roster">("scores");
 
   const load = async () => {
-    const [{ data: c }, { data: t, error }, { data: s }, { data: h }] = await Promise.all([
-      supabase.from("contests").select("*").eq("status", "active").maybeSingle(),
+    // Newest active season. (maybeSingle() alone errored once two seasons were
+    // active, and the page then offered "+ New Season", making it worse.)
+    const [{ data: c, error: cErr }, { data: t, error }, { data: s, error: sErr }, { data: h }] = await Promise.all([
+      supabase.from("contests").select("*").eq("status", "active").order("created_at", { ascending: false }).limit(1).maybeSingle(),
       supabase.from("teams").select("*").order("name"),
       supabase.from("students").select("*").order("name"),
-      supabase.from("score_events").select("*").order("created_at", { ascending: false }).limit(20),
+      supabase.from("score_events").select("*").order("created_at", { ascending: false }).limit(40),
     ]);
-    if (error) return; // offline: keep what's on screen
+    if (error || cErr || sErr) return; // offline: keep what's on screen (not "no season", not "no kids")
     setContest(c as any);
     setTeams((t ?? []) as any); setStudents((s ?? []) as any); setHistory(h ?? []);
   };
   useEffect(() => { load(); }, []);
+  // Check-in's "N kids without a team · Assign" opens the roster.
+  useEffect(() => { if (new URLSearchParams(location.search).get("tab") === "roster") setTab("roster"); }, []);
 
-  const addPoints = async (teamId: string, delta: number) => {
-    const team = teams.find((t) => t.id === teamId);
-    if (!team) return;
-    // The database adds the points itself, so other phones' points aren't overwritten.
-    await safeAddPoints({ p_team_id: teamId, p_points: delta, p_reason: reason || null, p_contest_id: contest?.id ?? null });
-    setReason(""); load(); notifyTeamsChanged();
+  // Take back a score event: a new opposite entry, so the history stays honest.
+  // The toast's Undo puts it back the same way.
+  const reverse = async (e: ScoreEvent, putBack = false) => {
+    const t = teams.find((x) => x.id === e.team_id);
+    const name = t?.name ?? "Team";
+    const delta = putBack ? e.points : -e.points;
+    const ok = await safeAddPoints({
+      p_team_id: e.team_id, p_points: delta,
+      p_reason: putBack ? e.reason : undoReason(e),
+      p_itinerary_id: e.itinerary_id ?? null, p_contest_id: e.contest_id ?? null,
+    });
+    if (!ok) { alert("Couldn't change the score. Check you're signed in and try again."); return; }
+    setUndone((u) => { const n = new Set(u); if (putBack) n.delete(e.id); else n.add(e.id); return n; });
+    load(); notifyTeamsChanged();
+    if (!putBack) showToast(`Took back ${name} ${signed(e.points)}`, { undo: () => reverse(e, true) });
   };
 
   const addStudent = async () => {
     if (!newStudent.trim()) return;
-    await supabase.from("students").insert({ name: newStudent.trim() });
+    const { error } = await supabase.from("students").insert({ name: newStudent.trim() });
+    if (error) { alert("Couldn't add them. Check your connection and try again."); return; } // keep the name typed
     setNewStudent(""); load();
   };
 
   const assign = async (studentId: string, teamId: string | null) => {
-    await supabase.from("students").update({ team_id: teamId }).eq("id", studentId);
+    const { error } = await supabase.from("students").update({ team_id: teamId }).eq("id", studentId);
+    if (error) alert("Couldn't move them. Check your connection and try again.");
     load();
   };
 
   const del = async (sid: string) => {
-    await supabase.from("students").delete().eq("id", sid);
+    const { error } = await supabase.from("students").delete().eq("id", sid);
+    if (error) alert("Couldn't remove them. Check your connection and try again.");
     load();
   };
 
@@ -96,16 +119,37 @@ export default function TeamsPage() {
   };
 
   const archive = async () => {
-    if (!contest) return;
-    const snapshot = {
-      teams: teams.map((t) => ({ id: t.id, name: t.name, total_score: t.total_score })),
-      students: students.map((s) => ({ id: s.id, name: s.name, team_id: s.team_id })),
-    };
-    await supabase.from("contests").update({ status: "archived", archived_at: new Date().toISOString(), snapshot }).eq("id", contest.id);
-    // Reset scores + unassign kids for next contest
-    for (const t of teams) await supabase.from("teams").update({ total_score: 0, contest_id: null }).eq("id", t.id);
-    await supabase.from("students").update({ team_id: null }).not("id", "is", null);
-    load();
+    if (!contest || archiving) return;
+    setArchiving(true);
+    try {
+      // Fresh scores and roster, not what this screen loaded: points from
+      // another phone or a game since then belong in the final scores.
+      const [{ data: t, error: tErr }, { data: st, error: sErr }] = await Promise.all([
+        supabase.from("teams").select("*").order("name"),
+        supabase.from("students").select("*").order("name"),
+      ]);
+      if (tErr || sErr || !t) { alert("Couldn't read the latest scores, so the season wasn't ended. Check your connection and try again."); return; }
+      const fresh = t as Team[];
+      const snapshot = {
+        teams: fresh.map((x) => ({ id: x.id, name: x.name, total_score: x.total_score })),
+        students: ((st ?? []) as Student[]).map((x) => ({ id: x.id, name: x.name, team_id: x.team_id })),
+      };
+      const { error } = await supabase.from("contests").update({ status: "archived", archived_at: new Date().toISOString(), snapshot }).eq("id", contest.id);
+      if (error) { alert("Couldn't end the season. Check your connection and try again."); return; }
+      // Reset scores + unassign kids for the next season. The season is saved
+      // by now; if a reset fails, starting a new season resets them anyway.
+      const partly = "The final scores are saved in Past Seasons, but not every team was reset. Check your connection, then start the new season: that resets the scores and the roster.";
+      for (const x of fresh) {
+        const { error: rErr } = await supabase.from("teams").update({ total_score: 0, contest_id: null }).eq("id", x.id);
+        if (rErr) { alert(partly); return; }
+      }
+      const { error: uErr } = await supabase.from("students").update({ team_id: null }).not("id", "is", null);
+      if (uErr) { alert(partly); return; }
+      setEnding(false);
+    } finally {
+      setArchiving(false);
+      load(); notifyTeamsChanged();
+    }
   };
 
   const unassigned = students.filter((s) => !s.team_id);
@@ -116,9 +160,7 @@ export default function TeamsPage() {
       <ToolsTabs />
       <PageHeader
         title="Teams"
-        right={contest ? (
-          <Confirm label="End Season & Reset" confirmLabel="End season" onConfirm={archive} className="btn btn-ghost" title="End season and reset" />
-        ) : (
+        right={contest ? undefined : (
           <button onClick={() => setShowNewContest(true)} className="btn btn-primary">+ New Season</button>
         )}
       />
@@ -131,11 +173,27 @@ export default function TeamsPage() {
 
       {tab === "scores" && (
       <>
+      <div className="grid grid-cols-2 gap-3">
+        {teams.map((t) => (
+          <button key={t.id} type="button" onClick={() => setScoring(t.id)} aria-haspopup="dialog"
+            aria-label={`${t.name}: ${t.total_score} points. Change score`}
+            className="card p-3 text-center active:scale-[.99] transition-transform hover:border-line3">
+            <div className="text-3xl">{t.icon ?? "🏳️"}</div>
+            <div className="font-bold break-words">{t.name}</div>
+            <div className="text-4xl font-mono my-2">{t.total_score}</div>
+            <div className="text-xs text-muted">Tap to change</div>
+          </button>
+        ))}
+      </div>
+
+      <RecentEvents events={history} teams={teams} undone={undone} onUndo={(e) => reverse(e)} />
+
       {contest && (
-        <div className="card p-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="font-bold">{contest.name}</div>
+        <section className="card p-4 space-y-3" aria-label="Season">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs uppercase tracking-wide text-muted">Season</div>
+              <div className="font-bold break-words">{contest.name}</div>
               <div className="text-xs text-muted">
                 {contest.start_date ?? "—"} → {contest.end_date ?? "—"}
                 {contest.duration_months ? ` · ${contest.duration_months} month${contest.duration_months === 1 ? "" : "s"}` : contest.weeks ? ` · ${contest.weeks} weeks` : ""}
@@ -143,46 +201,26 @@ export default function TeamsPage() {
             </div>
             {(() => {
               const label = seasonTimeLeft(contest.end_date);
-              return label ? <div className="text-xs font-semibold text-muted text-right">{label}</div> : null;
+              return label ? <div className="text-xs font-semibold text-muted text-right shrink-0">{label}</div> : null;
             })()}
           </div>
-        </div>
-      )}
-
-      <div className="grid grid-cols-2 gap-3">
-        {teams.map((t) => (
-          <div key={t.id} className="card p-3">
-            <div className="text-center text-3xl">{t.icon ?? "🏳️"}</div>
-            <div className="text-center font-bold">{t.name}</div>
-            <div className="text-center text-4xl font-mono my-2">{t.total_score}</div>
-            <div className="flex gap-1 justify-center">
-              <button onClick={() => addPoints(t.id, -1)} className="btn btn-ghost">-1</button>
-              <button onClick={() => addPoints(t.id, +1)} className="btn btn-ghost">+1</button>
-              <button onClick={() => addPoints(t.id, +5)} className="btn btn-primary">+5</button>
+          {!ending ? (
+            <button type="button" onClick={() => setEnding(true)} className="btn btn-ghost w-full">End season…</button>
+          ) : (
+            <div role="alertdialog" aria-label="End this season?" className="rounded-2xl border border-red-700 bg-red-950/30 p-3 space-y-3">
+              <p className="text-sm">
+                <b>End {contest.name}?</b> The final scores are saved to Past Seasons. Then every team goes back to 0
+                and every kid comes off their team (names stay on the roster) so you can shuffle for the next season.
+                This can&apos;t be undone.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setEnding(false)} className="btn btn-ghost">Keep playing</button>
+                <button type="button" onClick={archive} disabled={archiving} className="btn btn-danger">{archiving ? "Ending…" : "End season"}</button>
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="card p-3">
-        <label>Reason for next point change (optional)</label>
-        <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Answered a bonus question" />
-      </div>
-
-      <div className="card p-3">
-        <h2>Recent Score Events</h2>
-        <ul className="mt-2 text-sm space-y-1">
-          {history.map((h) => {
-            const t = teams.find((x) => x.id === h.team_id);
-            return (
-              <li key={h.id} className="flex justify-between">
-                <span>{t?.name ?? "?"} {h.points > 0 ? "+" : ""}{h.points} {h.reason ? `— ${h.reason}` : ""}</span>
-                <span className="text-muted">{new Date(h.created_at).toLocaleString()}</span>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+          )}
+        </section>
+      )}
       </>
       )}
 
@@ -245,16 +283,115 @@ export default function TeamsPage() {
       </>
       )}
 
-      <Link href="/summaries" className="btn btn-ghost w-full">📜 Past Seasons & Sundays</Link>
+      <div className="grid grid-cols-2 gap-2">
+        {/* Full-screen live scores to cast to the room TV. */}
+        <Link href="/scoreboard" className="btn btn-ghost">📺 TV scoreboard</Link>
+        <Link href="/summaries" className="btn btn-ghost">📜 Past seasons</Link>
+      </div>
+
+      {scoring && teams.find((t) => t.id === scoring) && (
+        <ScorePanel team={teams.find((t) => t.id === scoring)!} contestId={contest?.id ?? null}
+          onClose={() => { setScoring(null); load(); }}
+          onChanged={(delta) => setTeams((ts) => ts.map((x) => (x.id === scoring ? { ...x, total_score: x.total_score + delta } : x)))} />
+      )}
 
       {showNewContest && <NewSeasonModal teams={teams} onClose={() => setShowNewContest(false)} onCreated={() => { setShowNewContest(false); load(); }} />}
     </div>
   );
 }
 
+type ScoreEvent = {
+  id: string; team_id: string; points: number; reason: string | null;
+  itinerary_id: string | null; contest_id: string | null; created_at: string;
+};
+
+const undoReason = (e: Pick<ScoreEvent, "reason" | "points">) => `Undo: ${e.reason || signed(e.points)}`.slice(0, 200);
+
+/**
+ * Which events have been taken back, worked out from the "Undo: …" entries
+ * themselves, so it survives a reload and shows the same on every phone.
+ * Oldest first, each undo is paired with the latest earlier change it
+ * reverses (same team, opposite points, matching reason) not yet paired.
+ * Only within the loaded list: an undo of an older change just shows.
+ */
+function undoneEvents(events: ScoreEvent[]): Set<string> {
+  const done = new Set<string>();
+  const open: ScoreEvent[] = [];
+  for (const e of [...events].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+    if (!(e.reason ?? "").startsWith("Undo")) { open.push(e); continue; }
+    for (let i = open.length - 1; i >= 0; i--) {
+      const o = open[i];
+      if (o.team_id === e.team_id && o.points === -e.points && (o.itinerary_id ?? null) === (e.itinerary_id ?? null) && undoReason(o) === e.reason) {
+        done.add(o.id); open.splice(i, 1); break;
+      }
+    }
+  }
+  return done;
+}
+
+const signed = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
+const dayKey = (iso: string) => new Date(iso).toLocaleDateString("en-CA");
+function dayLabel(key: string): string {
+  const today = new Date().toLocaleDateString("en-CA");
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  if (key === today) return "Today";
+  if (key === y.toLocaleDateString("en-CA")) return "Yesterday";
+  return fromYmd(key).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+}
+
+// The last 40 score changes, a group per day (Sundays, mostly) with times
+// like "10:42 AM". Each can be taken back, which logs its own opposite entry.
+function RecentEvents({ events, teams, undone, onUndo }: {
+  events: ScoreEvent[]; teams: Team[]; undone: Set<string>; onUndo: (e: ScoreEvent) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState<string | null>(null);
+  if (events.length === 0) return null;
+  const days: { key: string; items: ScoreEvent[] }[] = [];
+  for (const e of events) {
+    const k = dayKey(e.created_at);
+    if (days[days.length - 1]?.key !== k) days.push({ key: k, items: [] });
+    days[days.length - 1].items.push(e);
+  }
+  return (
+    <section className="card p-3 space-y-3">
+      <h2>Recent score changes</h2>
+      {days.map((d) => (
+        <div key={d.key}>
+          <h3 className="text-xs uppercase tracking-wide text-muted mb-1">{dayLabel(d.key)}</h3>
+          <ul className="divide-y divide-line2">
+            {d.items.map((e) => {
+              const t = teams.find((x) => x.id === e.team_id);
+              const isUndo = (e.reason ?? "").startsWith("Undo");
+              return (
+                <li key={e.id} className="flex items-center gap-3 py-1.5 text-sm">
+                  <span className="text-muted tabular-nums shrink-0 w-[4.5rem]">
+                    {new Date(e.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+                  </span>
+                  <span className={"flex-1 min-w-0 break-words " + (undone.has(e.id) ? "line-through text-muted" : "")}>
+                    {t?.name ?? "?"} <span className="font-semibold tabular-nums">{signed(e.points)}</span>
+                    {e.reason ? <span className="text-muted"> · {e.reason}</span> : null}
+                  </span>
+                  {!isUndo && !undone.has(e.id) && (
+                    <button type="button" disabled={busy === e.id}
+                      onClick={async () => { setBusy(e.id); try { await onUndo(e); } finally { setBusy(null); } }}
+                      className="shrink-0 min-h-[44px] px-3 rounded-xl text-xs font-semibold text-muted underline underline-offset-4 hover:text-cream disabled:opacity-40"
+                      aria-label={`Undo ${t?.name ?? "team"} ${signed(e.points)}`}>
+                      Undo
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 function NewSeasonModal({ teams, onClose, onCreated }: { teams: Team[]; onClose: () => void; onCreated: () => void }) {
   const [name, setName] = useState("");
-  const [start, setStart] = useState(new Date().toISOString().slice(0, 10));
+  const [start, setStart] = useState(todayLocal()); // local date: toISOString() is UTC, a day ahead on US evenings
   const [end, setEnd] = useState("");
   const [months, setMonths] = useState(2); // default: teams last 2 months
   // One mascot per existing team row; the app picks a fresh pairing up front.
@@ -264,10 +401,13 @@ function NewSeasonModal({ teams, onClose, onCreated }: { teams: Team[]; onClose:
 
   useEffect(() => {
     // Derive end date from start + months
+    // Local dates only: new Date("YYYY-MM-DD") is UTC midnight, which put the
+    // end a day early across a daylight-saving change. Clamp to the month's
+    // last day (Dec 31 + 2 months is Feb 28, not Mar 3).
     if (start && months) {
-      const d = new Date(start);
-      d.setMonth(d.getMonth() + months);
-      setEnd(d.toISOString().slice(0, 10));
+      const s = fromYmd(start);
+      const lastDay = new Date(s.getFullYear(), s.getMonth() + months + 1, 0).getDate();
+      setEnd(ymd(new Date(s.getFullYear(), s.getMonth() + months, Math.min(s.getDate(), lastDay))));
     }
   }, [start, months]);
 

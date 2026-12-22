@@ -26,13 +26,14 @@ export default function QuestionsAdminPage() {
   useEffect(() => { load(); }, [filter, search]);
 
   const save = async (q: Partial<Question>, isNew: boolean) => {
+    // Keep the form open if the save fails (it used to close and lose the typing).
     if (isNew) {
-      const { data } = await supabase.from("questions").insert(q).select().single();
-      if (data) {
-        await supabase.from("question_game_uses").insert({ question_id: (data as any).id, game_type: "bible_baseball", role: (data as any).difficulty });
-      }
+      const { data, error } = await supabase.from("questions").insert(q).select().single();
+      if (error || !data) { alert("Couldn't save. Your changes are still here: check your connection and try again."); return; }
+      await supabase.from("question_game_uses").insert({ question_id: (data as any).id, game_type: "bible_baseball", role: (data as any).difficulty });
     } else if (editing) {
-      await supabase.from("questions").update(q).eq("id", editing.id);
+      const { error } = await supabase.from("questions").update(q).eq("id", editing.id);
+      if (error) { alert("Couldn't save. Your changes are still here: check your connection and try again."); return; }
       await supabase.from("question_game_uses").upsert({ question_id: editing.id, game_type: "bible_baseball", role: q.difficulty ?? editing.difficulty });
     }
     setEditing(null); setCreating(false);

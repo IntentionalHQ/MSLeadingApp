@@ -132,14 +132,16 @@ export default function CardPresenter({
 
   // Keep the screen awake and the page behind from scrolling.
   useEffect(() => {
-    let lock: any = null;
-    const grab = async () => { try { lock = await (navigator as any).wakeLock?.request("screen"); } catch {} };
+    // alive: a lock granted after we left must be let go at once, or the
+    // screen stays awake on whatever page comes next.
+    let lock: any = null, alive = true;
+    const grab = async () => { try { const l = await (navigator as any).wakeLock?.request("screen"); if (alive) lock = l; else l?.release?.(); } catch {} };
     grab();
     const onVis = () => { if (document.visibilityState === "visible") grab(); };
     document.addEventListener("visibilitychange", onVis);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => { lock?.release?.(); document.removeEventListener("visibilitychange", onVis); document.body.style.overflow = prev; };
+    return () => { alive = false; lock?.release?.(); document.removeEventListener("visibilitychange", onVis); document.body.style.overflow = prev; };
   }, []);
 
   const outline = mode === "outline";
@@ -192,8 +194,18 @@ export default function CardPresenter({
         transformOrigin: "top left",
         transform: lock.deg === -90 ? "rotate(-90deg) translateX(-100%)" : "rotate(90deg) translateY(-100%)",
         "--card-h": `${lock.w}px`,
+        // Turned sideways, the box's top edge sits on the phone's left (-90°)
+        // or right (90°) side, where the notch and rounded corners are.
+        "--safe-top": `env(safe-area-inset-${lock.deg === -90 ? "left" : "right"}, 0px)`,
+        "--safe-bottom": `env(safe-area-inset-${lock.deg === -90 ? "right" : "left"}, 0px)`,
       }
-    : { height: "100dvh", "--card-h": "100dvh" }) as unknown as React.CSSProperties;
+    : {
+        height: "100dvh", "--card-h": "100dvh",
+        // Home Screen app on an iPhone: the page runs under the status bar and
+        // home bar, so the exit button and the card text keep clear of them.
+        "--safe-top": "env(safe-area-inset-top, 0px)",
+        "--safe-bottom": "env(safe-area-inset-bottom, 0px)",
+      }) as unknown as React.CSSProperties;
 
   return (
     <div className="fixed inset-0 z-50 bg-ink text-cream" style={rootStyle}>
@@ -210,7 +222,7 @@ export default function CardPresenter({
         )}
 
         {outline && n > 0 && (
-          <header className="mx-auto w-full max-w-2xl px-5 pt-16 pb-4 border-b border-line2">
+          <header className="mx-auto w-full max-w-2xl px-5 pb-4 border-b border-line2" style={{ paddingTop: "calc(4rem + var(--safe-top))" }}>
             <div className="text-xs font-semibold uppercase tracking-widest text-muted">Outline · {n} card{n === 1 ? "" : "s"}</div>
             <h1 className="mt-1 text-2xl font-bold leading-tight">{deck.title}</h1>
             {(deck.passage || deck.subtitle) && (
@@ -228,11 +240,12 @@ export default function CardPresenter({
               data-idx={i}
               className={
                 "flex flex-col mx-auto w-full max-w-2xl px-5 " +
-                (outline ? "py-6 border-b border-line2 last:border-b-0" : "snap-start snap-always pt-16 pb-8")
+                (outline ? "py-6 border-b border-line2 last:border-b-0" : "snap-start snap-always")
               }
               style={outline
-                ? (colorSolid(c.color) ? { borderLeft: `4px solid ${colorSolid(c.color)}`, paddingLeft: "1rem" } : undefined)
-                : { height: "var(--card-h)" }}
+                ? { ...(colorSolid(c.color) ? { borderLeft: `4px solid ${colorSolid(c.color)}`, paddingLeft: "1rem" } : {}),
+                    ...(last ? { paddingBottom: "calc(1.5rem + var(--safe-bottom))" } : {}) }
+                : { height: "var(--card-h)", paddingTop: "calc(4rem + var(--safe-top))", paddingBottom: "calc(2rem + var(--safe-bottom))" }}
             >
               {/* Dry run: open this card in the quick editor; the clock pauses while it's open. */}
               {rehearse && !outline && onSaveCard && (
@@ -288,7 +301,7 @@ export default function CardPresenter({
       </div>
 
       {/* Chrome: thin progress line, exit, mode toggle, "Card 2 of 4", clock. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0">
+      <div className="pointer-events-none absolute inset-x-0 top-0" style={{ paddingTop: "var(--safe-top)" }}>
         {/* Progress as one segment per card, tinted with the card's section colour
             (neutral when none), passed cards filled and the current one lit. */}
         <button
@@ -361,7 +374,8 @@ export default function CardPresenter({
       {mapOpen && (
         <div className="absolute inset-0 z-[55] flex items-end bg-black/70 sm:items-center sm:justify-center" onClick={() => setMapOpen(false)}>
           <div
-            className="w-full max-h-[80%] overflow-y-auto overscroll-y-contain rounded-t-2xl border border-line2 bg-raised p-3 pb-6 shadow-2xl sm:max-w-md sm:rounded-2xl"
+            className="w-full max-h-[80%] overflow-y-auto overscroll-y-contain rounded-t-2xl border border-line2 bg-raised p-3 shadow-2xl sm:max-w-md sm:rounded-2xl"
+            style={{ paddingBottom: "calc(1.5rem + var(--safe-bottom))" }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-2 flex items-center justify-between">

@@ -7,11 +7,12 @@ import type { CueBullet, CueCard, CueDeck } from "@/lib/types";
 import { CUE_COLORS, cardFitWarning, colorSolid, filledBullets, normalizeCard } from "@/lib/cueCards";
 import type { ParsedDeck } from "@/lib/cueCardsXlsx";
 import PageHeader from "@/components/PageHeader";
+import LoadFailed, { loadFail, type LoadFail } from "@/components/LoadFailed";
 import Confirm from "@/components/Confirm";
 import { trashRow } from "@/lib/trash";
 import AutoTextarea from "@/components/AutoTextarea";
 import SaveIndicator from "@/components/outline/SaveIndicator";
-import { useSaveState } from "@/components/outline/useBlurSave";
+import { useSaveState, useSerialWrites } from "@/components/outline/useBlurSave";
 import BulletEditor from "@/components/cards/BulletEditor";
 import CueBulletView from "@/components/cards/CueBulletView";
 import DeckFileMenu from "@/components/cards/DeckFileMenu";
@@ -23,6 +24,10 @@ export default function DeckEditorPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { state, track } = useSaveState();
+  // Card position writes land one batch at a time, in the order they were
+  // made: quick up/down taps used to land out of order and leave two cards on
+  // one position (the order changed on reload).
+  const serial = useSerialWrites();
   const [deck, setDeck] = useState<CueDeck | null>(null);
   const [cards, setCards] = useState<CueCard[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -52,11 +57,15 @@ export default function DeckEditorPage() {
   const listRef = useRef<HTMLDivElement | null>(null);
   const rectsRef = useRef<DOMRect[]>([]);
 
+  const [failed, setFailed] = useState<LoadFail>("");
   const load = async () => {
-    const [{ data: d }, { data: c }] = await Promise.all([
-      supabase.from("cue_decks").select("*").eq("id", id).single(),
+    const [{ data: d, error }, { data: c, error: cErr }] = await Promise.all([
+      supabase.from("cue_decks").select("*").eq("id", id).maybeSingle(),
       supabase.from("cue_cards").select("*").eq("deck_id", id).order("position"),
     ]);
+    const fail = loadFail(error || cErr, d && !cErr ? d : null);
+    setFailed(fail);
+    if (fail) return;
     setDeck((d as CueDeck) ?? null);
     const rows = ((c ?? []) as any[]).map(normalizeCard);
     setCards(rows);
@@ -88,8 +97,14 @@ export default function DeckEditorPage() {
     return track(supabase.from("cue_cards").update(full.bullets ? { ...full, bullets: filledBullets(full.bullets) } : full).eq("id", cid));
   };
 
+  // One add at a time: a double tap used to add two cards at one position.
+  const adding = useRef(false);
   const addCard = async () => {
-    const { data } = await supabase.from("cue_cards").insert({ deck_id: id, position: cards.length, title: "", bullets: [] }).select().single();
+    if (adding.current) return;
+    adding.current = true;
+    const { data, error } = await supabase.from("cue_cards").insert({ deck_id: id, position: cards.length, title: "", bullets: [] }).select().single();
+    adding.current = false;
+    if (error) alert("Couldn't add the card. Check your connection and try again.");
     if (data) {
       const row = normalizeCard(data);
       setCards((p) => [...p, row]);
@@ -101,7 +116,7 @@ export default function DeckEditorPage() {
 
   const persistPositions = (next: CueCard[], prev: CueCard[]) => {
     const changed = next.filter((c) => prev.find((p) => p.id === c.id)?.position !== c.position);
-    if (changed.length) track(Promise.all(changed.map((c) => supabase.from("cue_cards").update({ position: c.position }).eq("id", c.id))) as any);
+    if (changed.length) track(serial(() => Promise.all(changed.map((c) => supabase.from("cue_cards").update({ position: c.position }).eq("id", c.id)))) as any);
   };
 
   const reorder = (from: number, to: number) => {
@@ -188,23 +203,29 @@ export default function DeckEditorPage() {
     setDragging({ id: cid, overIndex: cards.findIndex((c) => c.id === cid) });
   };
 
+  if (!deck && failed) return <LoadFailed kind={failed} what="deck" back="/cards" backLabel="Back to Cards" />;
   if (!deck) return <div className="card p-4">Loading…</div>;
 
   return (
     <div className="space-y-4 pb-20">
       <PageHeader
         title={deck.title}
-        subtitle={`${cards.length} card${cards.length === 1 ? "" : "s"}${deck.passage ? ` · ${deck.passage}` : ""}`}
+        subtitle={<span className="inline-flex flex-wrap items-center gap-x-2">{`${cards.length} card${cards.length === 1 ? "" : "s"}${deck.passage ? ` · ${deck.passage}` : ""}`}<SaveIndicator state={state} /></span>}
         backHref="/cards"
         backLabel="Cards"
         right={
-          <div className="flex flex-wrap items-center gap-2">
-            <SaveIndicator state={state} />
-            <DeckFileMenu deck={deck} cards={cards} onApply={applyImport} />
-            <Link href={`/cards/${id}/present?view=outline`} className={"btn btn-ghost" + (cards.length === 0 ? " pointer-events-none opacity-40" : "")} title="Read the whole deck top to bottom">📄 Review</Link>
-            <Link href={`/cards/${id}/present?rehearse=1`} className={"btn btn-ghost" + (cards.length === 0 ? " pointer-events-none opacity-40" : "")} title="Present with an Edit button on every card; editing pauses the clock">🎯 Dry run</Link>
-            <Link href={`/cards/${id}/present`} className={"btn btn-primary" + (cards.length === 0 ? " pointer-events-none opacity-40" : "")}>▶ Present</Link>
-            <Confirm label="🗑" title="Delete deck" confirmLabel="Delete deck" onConfirm={deleteDeck} />
+          // Two rows on a phone: the three ways to run the deck, then the
+          // file menu and delete (the file menu first, so it opens on screen).
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
+            <div className="grid grid-cols-3 gap-2 sm:flex">
+              <Link href={`/cards/${id}/present?view=outline`} className={"btn btn-ghost !px-2 sm:!px-[18px]" + (cards.length === 0 ? " pointer-events-none opacity-40" : "")} title="Read the whole deck top to bottom">📄 Review</Link>
+              <Link href={`/cards/${id}/present?rehearse=1`} className={"btn btn-ghost !px-2 sm:!px-[18px]" + (cards.length === 0 ? " pointer-events-none opacity-40" : "")} title="Present with an Edit button on every card; editing pauses the clock">🎯 Dry run</Link>
+              <Link href={`/cards/${id}/present`} className={"btn btn-primary !px-2 sm:!px-[18px]" + (cards.length === 0 ? " pointer-events-none opacity-40" : "")}>▶ Present</Link>
+            </div>
+            <div className="flex items-center gap-2">
+              <DeckFileMenu deck={deck} cards={cards} onApply={applyImport} />
+              <Confirm label="🗑" title="Delete deck" confirmLabel="Delete deck" onConfirm={deleteDeck} />
+            </div>
           </div>
         }
       />

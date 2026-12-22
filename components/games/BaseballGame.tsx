@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { saveGame } from "@/lib/gameSave";
+import { inPractice } from "@/lib/practice";
 import type { Team, Question } from "@/lib/types";
 
 type Difficulty = "single" | "double" | "triple" | "home_run";
@@ -48,6 +50,7 @@ export default function BaseballGame({ itineraryId, backHref, backLabel = "← A
   const [popFly, setPopFly] = useState(false);
   const [suddenDeath, setSuddenDeath] = useState(false);
   const [gameOver, setGameOver] = useState<{ winnerIdx: number | null } | null>(null);
+  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -157,34 +160,27 @@ export default function BaseballGame({ itineraryId, backHref, backLabel = "← A
   };
 
   const recordGame = async () => {
-    if (!gameOver || !teamA || !teamB) return;
+    // One save per game: a second tap (or a slow alert) used to add the runs
+    // and the win bonus again.
+    if (!gameOver || !teamA || !teamB || saved) return;
+    setSaved(true);
     const winner = gameOver.winnerIdx === null ? null : gameOver.winnerIdx === 0 ? teamA.id : teamB.id;
-    await supabase.from("game_results").insert({
-      itinerary_id: itineraryId, game_type: "bible_baseball",
+    const awards = [teamA, teamB].flatMap((team, i) => [
+      { teamId: team.id, points: state.runs[i], reason: "Bible Baseball runs" },
+      { teamId: team.id, points: winner === team.id ? 3 : 0, reason: "Bible Baseball win" },
+    ]);
+    const ok = await saveGame(itineraryId, awards, {
+      game_type: "bible_baseball",
       team_a_id: teamA.id, team_b_id: teamB.id,
       team_a_score: state.runs[0], team_b_score: state.runs[1],
       winner_team_id: winner,
       details: { innings: state.inning, sudden_death: suddenDeath },
     });
-    for (let i = 0; i < 2; i++) {
-      const team = i === 0 ? teamA : teamB;
-      const winBonus = winner === team.id ? 3 : 0;
-      const runs = state.runs[i];
-      const delta = winBonus + runs;
-      if (delta > 0) {
-        await supabase.from("teams").update({ total_score: team.total_score + delta }).eq("id", team.id);
-      }
-      if (runs > 0) {
-        await supabase.from("score_events").insert({ team_id: team.id, itinerary_id: itineraryId, points: runs, reason: "Bible Baseball runs" });
-      }
-      if (winBonus > 0) {
-        await supabase.from("score_events").insert({ team_id: team.id, itinerary_id: itineraryId, points: winBonus, reason: "Bible Baseball win" });
-      }
-    }
-    alert("Game recorded.");
+    if (!ok) { setSaved(false); return; }
+    if (!inPractice()) alert("Game recorded."); // practice: saveGame already said nothing was saved
   };
 
-  const restart = () => { setState(initial); setGameOver(null); setSuddenDeath(false); setPopFly(false); clearAtBat(); };
+  const restart = () => { setState(initial); setGameOver(null); setSaved(false); setSuddenDeath(false); setPopFly(false); clearAtBat(); };
 
   if (teams.length < 2) return <p className="p-4">Need at least two teams. Go to <Link href="/teams" className="text-cream">Teams</Link>.</p>;
 
@@ -193,8 +189,8 @@ export default function BaseballGame({ itineraryId, backHref, backLabel = "← A
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h1>⚾ Bible Baseball</h1>
-        <Link href={backHref} className="btn btn-ghost">{backLabel}</Link>
+        <h1 className="min-w-0 leading-tight">⚾ Bible Baseball</h1>
+        <Link href={backHref} className="btn btn-ghost shrink-0 whitespace-nowrap">{backLabel}</Link>
       </div>
 
       <div className="grid grid-cols-2 gap-2">
@@ -221,7 +217,7 @@ export default function BaseballGame({ itineraryId, backHref, backLabel = "← A
             {gameOver.winnerIdx === null ? "Tie" : `${(gameOver.winnerIdx === 0 ? teamA : teamB).name} win!`}
           </div>
           <div className="flex gap-2 justify-center flex-wrap">
-            <button onClick={recordGame} className="btn btn-primary">Save Result</button>
+            <button onClick={recordGame} disabled={saved} className="btn btn-primary">{saved ? "Saved ✓" : "Save Result"}</button>
             <button onClick={restart} className="btn btn-ghost">New Game</button>
             {itineraryId && <Link href={`/itineraries/${itineraryId}/summary`} className="btn btn-ghost">To Summary</Link>}
           </div>

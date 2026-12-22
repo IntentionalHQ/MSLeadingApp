@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import ScoreBar from "@/components/ScoreBar";
+import PracticeBanner from "@/components/nav/PracticeBanner";
 import HouseMark from "@/components/nav/HouseMark";
 import { chromeFor } from "@/components/nav/routes";
 import { supabase } from "@/lib/supabase";
@@ -57,8 +58,16 @@ export default function TopNav() {
 
   // The service worker (offline support) used to be registered by the score
   // bar; it lives here now so every screen registers it.
+  // Not under `npm run dev`: there the built files keep their names between
+  // edits, so the worker's cache-first copy kept serving old code and changes
+  // didn't show up. A worker left over from an earlier dev run is removed.
   useEffect(() => {
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+    if (!("serviceWorker" in navigator)) return;
+    if (process.env.NODE_ENV !== "production") {
+      navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {});
+      return;
+    }
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
   }, []);
 
   // Requested, not yet approved: Plans only, plus a way out.
@@ -93,6 +102,7 @@ export default function TopNav() {
           </Link>
           <ScoreBar />
         </div>
+        <PracticeBanner />
       </div>
     );
   }

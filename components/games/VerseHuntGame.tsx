@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { saveGame } from "@/lib/gameSave";
 import type { Team } from "@/lib/types";
 import { shuffle } from "@/lib/shuffle";
 import {
@@ -186,15 +187,10 @@ export default function VerseHuntGame({
     setSaved(true);
     const points = scores;
     const winnerIdx = points[0] === points[1] ? null : points[0] > points[1] ? 0 : 1;
-    for (let i = 0; i < 2; i++) {
-      const team = i === 0 ? teamA : teamB;
-      if (points[i] > 0) {
-        await supabase.from("score_events").insert({ team_id: team.id, itinerary_id: itineraryId, points: points[i], reason: "Verse Hunt" });
-        await supabase.from("teams").update({ total_score: team.total_score + points[i] }).eq("id", team.id);
-      }
-    }
-    await supabase.from("game_results").insert({
-      itinerary_id: itineraryId,
+    const ok = await saveGame(itineraryId, [
+      { teamId: teamA.id, points: points[0], reason: "Verse Hunt" },
+      { teamId: teamB.id, points: points[1], reason: "Verse Hunt" },
+    ], {
       game_type: "verse_hunt",
       team_a_id: teamA.id,
       team_b_id: teamB.id,
@@ -203,13 +199,14 @@ export default function VerseHuntGame({
       winner_team_id: winnerIdx === null ? null : winnerIdx === 0 ? teamA.id : teamB.id,
       details: { rounds_played: roundNum },
     });
+    if (!ok) setSaved(false); // nothing saved: let them try again
   };
 
   // ---------------------------------------------------------------------------
   const Header = (
     <div className="flex items-center justify-between gap-2">
-      <h1>🔦 Verse Hunt</h1>
-      <Link href={backHref} className="btn btn-ghost">{backLabel}</Link>
+      <h1 className="min-w-0 leading-tight">🔦 Verse Hunt</h1>
+      <Link href={backHref} className="btn btn-ghost shrink-0 whitespace-nowrap">{backLabel}</Link>
     </div>
   );
 

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useCachedState } from "@/lib/cache";
 import { ListSkeleton } from "@/components/Skeleton";
@@ -16,11 +16,12 @@ export default function PlansPage() {
   // Kept on the phone (lib/cache): the list shows at once while it reloads.
   const [items, setItems] = useCachedState<Itinerary[] | null>("plans:readonly", null);
   const today = todayLocal();
+  const [failed, setFailed] = useState(false); // read failed: don't claim "No Sundays planned yet"
 
   useEffect(() => {
     supabase.from("itineraries").select("*").eq("is_template", false).is("deleted_at", null)
       .order("scheduled_date", { ascending: true })
-      .then(({ data, error }) => setItems((prev) => (error ? prev ?? [] : (data ?? []) as Itinerary[])));
+      .then(({ data, error }) => { setFailed(!!error); setItems((prev) => (error ? prev ?? [] : (data ?? []) as Itinerary[])); });
   }, []);
 
   const byStart = (a: Itinerary, b: Itinerary) => (parseClock(a.start_time) ?? 9999) - (parseClock(b.start_time) ?? 9999);
@@ -33,7 +34,7 @@ export default function PlansPage() {
     <li key={it.id}>
       <Link href={`/plans/${it.id}`} className="card p-3 flex items-center justify-between gap-3 active:scale-[.99] transition-transform">
         <div className="min-w-0">
-          <div className="font-semibold truncate flex items-center gap-2"><span className="truncate">{it.title}</span><StatusTag status={it.status} /></div>
+          <div className="font-semibold flex items-center gap-2"><span className="min-w-0 line-clamp-2 break-words">{it.title}</span><StatusTag status={it.status} className="shrink-0 whitespace-nowrap" /></div>
           <div className="text-xs text-muted truncate">
             {it.lesson_title ?? "—"} · {it.scheduled_date ?? "No date"}
             {parseClock(it.start_time) !== null && <span className="text-cream"> · {formatClock(parseClock(it.start_time)!)}</span>}
@@ -57,7 +58,7 @@ export default function PlansPage() {
           {past.length > 0 && (
             <div><h2 className="mb-2">Past</h2><ul className="space-y-2">{past.map(row)}</ul></div>
           )}
-          {items.length === 0 && <p className="text-sm text-muted">No Sundays planned yet.</p>}
+          {items.length === 0 && <p className="text-sm text-muted">{failed ? "Couldn't load. Check your connection and try again." : "No Sundays planned yet."}</p>}
         </>
       )}
     </div>

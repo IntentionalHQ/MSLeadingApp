@@ -19,11 +19,11 @@ export default function GameStubPage() {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <h1>
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="min-w-0 leading-tight">
           <span className="mr-2">{def.icon}</span>{def.label}
         </h1>
-        <Link href={`/itineraries/${id}/lead`} className="btn btn-ghost">← Leader</Link>
+        <Link href={`/itineraries/${id}/lead`} className="btn btn-ghost shrink-0 whitespace-nowrap">← Leader</Link>
       </div>
 
       <div className="card p-4 space-y-3">

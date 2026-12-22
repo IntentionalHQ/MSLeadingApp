@@ -9,6 +9,7 @@ import { SECTION_DEFAULTS } from "@/lib/types";
 import { buildTimeline, timelineSummary } from "@/lib/schedule";
 import { parseClock, formatClock } from "@/lib/dates";
 import PageHeader from "@/components/PageHeader";
+import LoadFailed, { loadFail, type LoadFail } from "@/components/LoadFailed";
 import Confirm from "@/components/Confirm";
 import DateInput from "@/components/DateInput";
 import StatusTag from "@/components/StatusTag";
@@ -16,7 +17,7 @@ import SectionRow from "@/components/outline/SectionRow";
 import SectionPalette from "@/components/outline/SectionPalette";
 import TimelineFooter from "@/components/outline/TimelineFooter";
 import SaveIndicator from "@/components/outline/SaveIndicator";
-import { useSaveState } from "@/components/outline/useBlurSave";
+import { useSaveState, useSerialWrites } from "@/components/outline/useBlurSave";
 import PlanFileMenu from "@/components/outline/PlanFileMenu";
 import type { ParsedPlan, PastOutline } from "@/lib/planXlsx";
 import { trashRow } from "@/lib/trash";
@@ -48,16 +49,32 @@ export default function EditItineraryPage() {
   const rectsRef = useRef<DOMRect[]>([]);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
+  const [failed, setFailed] = useState<LoadFail>("");
   const load = async () => {
     // Both reads at once (they used to wait for each other).
-    const [{ data: it }, { data: secs }] = await Promise.all([
-      supabase.from("itineraries").select("*").eq("id", id).single(),
+    const [{ data: it, error }, { data: secs, error: secErr }] = await Promise.all([
+      supabase.from("itineraries").select("*").eq("id", id).maybeSingle(),
       supabase.from("itinerary_sections").select("*").eq("itinerary_id", id).order("position"),
     ]);
+    const fail = loadFail(error || secErr, it && !secErr ? it : null);
+    setFailed(fail);
+    if (fail) return; // gone or offline: say so instead of "Loading…" for good
     setIt(it as any);
     setSections((secs ?? []) as any);
   };
   useEffect(() => { load(); }, [id]);
+
+  // ?section=<id> (Today's "No game picked" and the like): open that section
+  // and bring it into view once the outline has loaded.
+  const openedFromLink = useRef(false);
+  useEffect(() => {
+    if (openedFromLink.current || !sections.length) return;
+    const want = new URLSearchParams(window.location.search).get("section");
+    openedFromLink.current = true;
+    if (!want || !sections.some((s) => s.id === want)) return;
+    setExpanded(want);
+    setTimeout(() => document.getElementById(`section-${want}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 120);
+  }, [sections]);
 
   // Close overflow menu on outside click / Escape.
   useEffect(() => {
@@ -110,14 +127,20 @@ export default function EditItineraryPage() {
     return track(supabase.from("itinerary_sections").update(patch).eq("id", sid));
   };
 
+  // One add at a time: a double tap used to add two sections at one position.
+  const adding = useRef(false);
   const addSection = async (type: SectionType) => {
+    if (adding.current) return;
+    adding.current = true;
     markDirty();
     const def = SECTION_DEFAULTS[type];
-    const { data } = await supabase.from("itinerary_sections").insert({
+    const { data, error } = await supabase.from("itinerary_sections").insert({
       itinerary_id: id, position: sections.length, title: def.title, section_type: type,
       duration_minutes: def.duration,
       chosen_game: type === "group_game" ? "pick_at_time" : null,
     }).select().single();
+    adding.current = false;
+    if (error) alert("Couldn't add the section. Check your connection and try again.");
     if (data) {
       const row = data as Section;
       setSections((p) => [...p, row]);
@@ -126,6 +149,7 @@ export default function EditItineraryPage() {
     }
   };
 
+  const serial = useSerialWrites(); // position writes land in the order they were made
   const reorder = (from: number, to: number) => {
     if (from === to || from < 0 || to < 0 || from >= sections.length || to >= sections.length) return;
     markDirty();
@@ -136,7 +160,7 @@ export default function EditItineraryPage() {
     const changed = renumbered.filter((s) => sections.find((p) => p.id === s.id)?.position !== s.position);
     setSections(renumbered);
     if (changed.length) {
-      track(Promise.all(changed.map((s) => supabase.from("itinerary_sections").update({ position: s.position }).eq("id", s.id))) as any);
+      track(serial(() => Promise.all(changed.map((s) => supabase.from("itinerary_sections").update({ position: s.position }).eq("id", s.id)))) as any);
     }
   };
 
@@ -159,7 +183,7 @@ export default function EditItineraryPage() {
     setSections(remaining);
     if (expanded === sid) setExpanded(null);
     if (changed.length) {
-      track(Promise.all(changed.map((s) => supabase.from("itinerary_sections").update({ position: s.position }).eq("id", s.id))) as any);
+      track(serial(() => Promise.all(changed.map((s) => supabase.from("itinerary_sections").update({ position: s.position }).eq("id", s.id)))) as any);
     }
   };
 
@@ -239,7 +263,23 @@ export default function EditItineraryPage() {
 
   // Replace this Sunday's outline with an uploaded plan. Blank plan fields keep
   // their current values; sections are fully replaced.
+  // Bumped after an import so the detail fields (uncontrolled inputs) show
+  // the imported values; before, they kept the old ones, and tapping through
+  // a field wrote the old value back over the import.
+  const [importRev, setImportRev] = useState(0);
   const applyImport = async (plan: ParsedPlan) => {
+    try {
+      await importPlan(plan);
+    } catch (e) {
+      // Part of it may have been written (sections deleted, new ones not in):
+      // show what the database now has rather than the old outline.
+      await load();
+      throw e;
+    } finally {
+      setImportRev((n) => n + 1);
+    }
+  };
+  const importPlan = async (plan: ParsedPlan) => {
     if (!it) return;
     markDirty();
     const patch: Partial<Itinerary> = {};
@@ -269,8 +309,11 @@ export default function EditItineraryPage() {
       if (plan.deck.deck.passage) dp.passage = plan.deck.deck.passage;
       if (plan.deck.deck.subtitle) dp.subtitle = plan.deck.deck.subtitle;
       if (deckId) {
-        await supabase.from("cue_decks").update({ ...dp, updated_at: new Date().toISOString() }).eq("id", deckId);
-        await supabase.from("cue_cards").delete().eq("deck_id", deckId);
+        const { error: deckErr } = await supabase.from("cue_decks").update({ ...dp, updated_at: new Date().toISOString() }).eq("id", deckId);
+        if (deckErr) throw deckErr;
+        // Stop here if the old cards didn't go, or the deck would hold both sets.
+        const { error: clearErr } = await supabase.from("cue_cards").delete().eq("deck_id", deckId);
+        if (clearErr) throw clearErr;
       } else {
         const { data: d, error } = await supabase.from("cue_decks").insert({
           title: dp.title || merged.lesson_title || merged.title,
@@ -356,6 +399,7 @@ export default function EditItineraryPage() {
     return () => { window.removeEventListener("beforeunload", onBeforeUnload); document.removeEventListener("click", onClick, true); };
   }, []);
 
+  if (!it && failed) return <LoadFailed kind={failed} what="Sunday" />;
   if (!it) return <div className="card p-4">Loading…</div>;
 
   const timeline = buildTimeline(it.start_time, sections);
@@ -365,15 +409,17 @@ export default function EditItineraryPage() {
     <div className="space-y-4 pb-20">
       <PageHeader
         title={it.title}
-        subtitle={<span className="inline-flex items-center gap-2">{timelineSummary(it.start_time, sections)}<StatusTag status={it.status} />{dirty && <span className="text-xs text-amber-400">edited since marked</span>}</span>}
+        subtitle={<span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">{timelineSummary(it.start_time, sections)}<StatusTag status={it.status} />{dirty && <span className="text-xs text-amber-400">edited since marked</span>}<SaveIndicator state={state} /></span>}
         backHref="/itineraries"
         backLabel="Sundays"
         right={
-          <div className="flex flex-wrap items-center gap-2">
-            <SaveIndicator state={state} />
+          // Two tidy rows instead of one row that wrapped anywhere: the status
+          // pair, then File · Lead · ⋯ (⋯ last, so its menu opens on screen).
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:items-end">
+            <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              className={"btn " + (it.status === "draft" ? "btn-primary !bg-amber-600 hover:!bg-amber-500" : "btn-ghost")}
+              className={"btn !px-3 text-[15px] leading-tight sm:!px-[18px] sm:text-base " + (it.status === "draft" ? "btn-primary !bg-amber-600 hover:!bg-amber-500" : "btn-ghost")}
               onClick={() => setStatus("draft")}
               title="Mark this outline as still being worked on"
             >
@@ -381,14 +427,16 @@ export default function EditItineraryPage() {
             </button>
             <button
               type="button"
-              className={"btn " + (it.status === "ready" ? "btn-primary !bg-green-600 hover:!bg-green-500" : "btn-ghost")}
+              className={"btn !px-3 text-[15px] leading-tight sm:!px-[18px] sm:text-base " + (it.status === "ready" ? "btn-primary !bg-green-600 hover:!bg-green-500" : "btn-ghost")}
               onClick={() => setStatus("ready")}
               title="Mark this outline as ready to lead"
             >
               {it.status === "ready" ? "✓ Ready to go" : "Save as ready"}
             </button>
+            </div>
+            <div className="flex items-center gap-2">
             <PlanFileMenu itinerary={it} sections={sections} loadPast={loadPast} loadDeckCards={loadDeckCards} onApply={applyImport} />
-            <Link href={`/itineraries/${id}/lead`} className="btn btn-primary">▶ Lead</Link>
+            <Link href={`/itineraries/${id}/lead`} className="btn btn-primary flex-1 sm:flex-none">▶ Lead</Link>
             <div className="relative" ref={menuRef}>
               <button type="button" className="btn btn-ghost" aria-label="More actions" onClick={() => setMenuOpen((o) => !o)}>⋯</button>
               {menuOpen && (
@@ -402,13 +450,14 @@ export default function EditItineraryPage() {
                 </div>
               )}
             </div>
+            </div>
           </div>
         }
       />
 
       {leaveTo && (
         <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
-          <div className="card p-4 w-full max-w-md space-y-3">
+          <div className="card p-4 w-full max-w-md space-y-3 max-h-full overflow-y-auto">
             <h2>Mark this outline before you go?</h2>
             <p className="text-sm text-muted">Your edits are already saved. Pick a status so the home screen shows whether this Sunday is still in progress or ready to lead.</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -449,7 +498,7 @@ export default function EditItineraryPage() {
       )}
 
       {/* Details */}
-      <div className="card p-4 space-y-3">
+      <div key={importRev} className="card p-4 space-y-3">
         <div>
           <label>Title</label>
           <input defaultValue={it.title} onBlur={(e) => { if (e.target.value !== it.title) patchItinerary({ title: e.target.value }); }} />

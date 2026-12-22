@@ -152,7 +152,7 @@ function Group({ title, rows, today }: { title?: string; rows: Row[]; today: str
           return (
             <li key={r.id}>
               <Link href={`/sermons/${r.id}`} className="card p-3 block hover:border-cream transition-colors">
-                <div className="font-semibold truncate">{r.title}</div>
+                <div className="font-semibold line-clamp-2 break-words">{r.title}</div>
                 <div className="text-xs text-muted truncate">
                   {dateRange(r.weeks)}{nowWeek ? ` · week ${nowWeek} of ${r.weeks.length}` : ""}
                 </div>

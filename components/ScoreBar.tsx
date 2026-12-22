@@ -1,6 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { supabase, safeAddPoints } from "@/lib/supabase";
 import { readCache, writeCache } from "@/lib/cache";
 import type { Team } from "@/lib/types";
@@ -111,35 +113,117 @@ export function useTeams(): [Team[] | null, React.Dispatch<React.SetStateAction<
   return [teams, setTeams];
 }
 
-// Scores with − and + for the leading and game screens.
+// Scores for the leading and game screens. The header only shows them: a
+// − or + one stray tap from a kid's score was too easy to hit mid-lesson.
+// Tap a team to open the score panel.
 export default function ScoreBar() {
   const [teams, setTeams] = useTeams();
-
-  const bump = async (team: Team, delta: number) => {
-    // Optimistic update. The database adds the point itself, so quick taps and
-    // other phones can't overwrite each other; queued if offline.
-    setTeams((prev) => prev && prev.map((t) => (t.id === team.id ? { ...t, total_score: t.total_score + delta } : t)));
-    await safeAddPoints({ p_team_id: team.id, p_points: delta, p_reason: "Live tweak" });
-  };
+  const [openId, setOpenId] = useState<string | null>(null);
 
   if (!teams || teams.length === 0) return null;
+  const open = openId ? teams.find((t) => t.id === openId) : undefined;
 
   return (
-    // min-w: each team needs room for its name and score beside the − and +
-    // buttons. Below it, the header wraps and the scores take their own row
-    // (see TopNav), instead of squeezing names to nothing on 360 px phones.
-    <div className="flex-1 min-w-[min(19rem,100%)] grid grid-cols-2 gap-1.5 max-w-md">
-      {teams.map((t) => (
-        <div key={t.id} className="flex items-center gap-1 min-w-0 rounded-full bg-raised border border-line2 pl-2.5 pr-0.5 py-0.5">
-          <div className="flex-1 min-w-0 leading-tight">
-            <div className="text-[11px] text-muted truncate"><span className="hidden sm:inline">{t.icon ? `${t.icon} ` : ""}</span>{t.name}</div>
-            <div className="text-lg font-semibold tabular-nums">{t.total_score}</div>
+    <>
+      <div className="flex-1 min-w-0 grid gap-1.5 max-w-md" style={{ gridTemplateColumns: `repeat(${Math.min(teams.length, 4)}, minmax(0, 1fr))` }}>
+        {teams.map((t) => (
+          <button key={t.id} type="button" onClick={() => setOpenId(t.id)}
+            aria-label={`${t.name}: ${t.total_score} points. Change score`} aria-haspopup="dialog"
+            className="flex flex-col items-start justify-center min-w-0 min-h-[44px] rounded-2xl bg-raised border border-line2 px-3 py-1 text-left leading-tight active:scale-[.98] transition-transform">
+            <span className="w-full text-[11px] text-muted truncate"><span className="hidden sm:inline">{t.icon ? `${t.icon} ` : ""}</span>{t.name}</span>
+            <span className="text-lg font-semibold tabular-nums">{t.total_score}</span>
+          </button>
+        ))}
+      </div>
+      {open && (
+        <ScorePanel team={open} defaultReason="Live tweak" onClose={() => setOpenId(null)}
+          onChanged={(delta) => setTeams((prev) => prev && prev.map((t) => (t.id === open.id ? { ...t, total_score: t.total_score + delta } : t)))} />
+      )}
+    </>
+  );
+}
+
+/**
+ * A bottom sheet for one team: −1, +1, +5, an optional reason, and Undo for
+ * the last change made here. The reason only applies while the panel is open
+ * (on Teams it used to stick to every later tap). Undo adds the opposite
+ * points as a new entry, so the score history stays honest.
+ * Rendered into <body>: the sticky header's backdrop blur would otherwise
+ * trap a fixed sheet inside the header.
+ */
+export function ScorePanel({ team, onClose, onChanged, defaultReason = null, contestId = null }: {
+  team: Team;
+  onClose: () => void;
+  /** Called at once with the change, before it's saved (for an instant total). */
+  onChanged?: (delta: number) => void;
+  defaultReason?: string | null;
+  contestId?: string | null;
+}) {
+  const [reason, setReason] = useState("");
+  // On a Sunday's screens (/itineraries/<id>/lead, /verse, /games/…) the
+  // points belong to that Sunday, so its recap counts them in "Points today".
+  const path = usePathname() || "";
+  const itineraryId = /^\/itineraries\/([0-9a-f-]{36})\//i.exec(path)?.[1] ?? null;
+  const [last, setLast] = useState<{ delta: number; reason: string | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const change = async (delta: number, why: string | null, undoing = false) => {
+    if (busy) return;
+    setBusy(true); setError("");
+    onChanged?.(delta);
+    const ok = await safeAddPoints({ p_team_id: team.id, p_points: delta, p_reason: why, p_contest_id: contestId, p_itinerary_id: itineraryId });
+    setBusy(false);
+    notifyTeamsChanged(); // also puts the right total back if the save failed
+    if (!ok) { setError("Couldn't change the score. Check you're signed in and try again."); return; }
+    setLast(undoing ? null : { delta, reason: why });
+  };
+
+  const give = (delta: number) => change(delta, reason.trim() || defaultReason);
+  // Same wording as Teams uses, so Teams can tell which change this took back.
+  const undo = () => last && change(-last.delta, `Undo: ${last.reason ?? signed(last.delta)}`.slice(0, 200), true);
+  const signed = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
+
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-end sm:items-center sm:justify-center bg-black/60" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={`Change ${team.name}'s score`}
+        className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl border border-line2 bg-raised p-4 space-y-3 shadow-2xl"
+        style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
+        onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-sm text-muted break-words">{team.icon ? `${team.icon} ` : ""}{team.name}</div>
+            <div className="text-4xl font-semibold tabular-nums leading-tight">{team.total_score}</div>
           </div>
-          <button onClick={() => bump(t, -1)} className="shrink-0 w-11 h-11 rounded-full bg-raised2 border border-line3 text-lg leading-none active:scale-95" aria-label={`${t.name} minus 1`}>−</button>
-          <button onClick={() => bump(t, +1)} className="shrink-0 w-11 h-11 rounded-full bg-cream text-ink text-lg font-semibold leading-none active:scale-95" aria-label={`${t.name} plus 1`}>+</button>
+          <button type="button" onClick={onClose} className="btn btn-ghost !px-4">Done</button>
         </div>
-      ))}
-    </div>
+        <div className="grid grid-cols-3 gap-2">
+          <button type="button" onClick={() => give(-1)} disabled={busy} className="btn btn-ghost btn-lg">−1</button>
+          <button type="button" onClick={() => give(1)} disabled={busy} className="btn btn-ghost btn-lg">+1</button>
+          <button type="button" onClick={() => give(5)} disabled={busy} className="btn btn-primary btn-lg">+5</button>
+        </div>
+        <div>
+          <label htmlFor={`reason-${team.id}`}>Reason (optional)</label>
+          <input id={`reason-${team.id}`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={120}
+            placeholder="e.g. Answered a bonus question" autoComplete="off" />
+        </div>
+        {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+        {last && (
+          <div role="status" className="flex items-center justify-between gap-3 rounded-2xl bg-raised2 border border-line3 pl-4 pr-1.5 py-1">
+            <span className="text-sm min-w-0 break-words">{team.name} {signed(last.delta)}{last.reason ? ` · ${last.reason}` : ""}</span>
+            <button type="button" onClick={undo} disabled={busy}
+              className="shrink-0 min-h-[44px] px-4 rounded-xl text-sm font-semibold underline underline-offset-4 hover:bg-hover disabled:opacity-40">Undo</button>
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body,
   );
 }
 
