@@ -50,11 +50,11 @@ export default function PromptsAdminPage() {
       banned_words: draft.banned_words ?? null,
       active: draft.active ?? true,
     };
-    if (editingId) {
-      await supabase.from("game_prompts").update(payload).eq("id", editingId);
-    } else {
-      await supabase.from("game_prompts").insert(payload);
-    }
+    // Keep the form open if the save fails (it used to close and lose the typing).
+    const { error } = editingId
+      ? await supabase.from("game_prompts").update(payload).eq("id", editingId)
+      : await supabase.from("game_prompts").insert(payload);
+    if (error) { alert("Couldn't save. Your changes are still here: check your connection and try again."); return; }
     setDraft(null); setEditingId(null);
     load();
   };

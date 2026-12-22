@@ -24,17 +24,33 @@ export default function CardsPage() {
 
   const load = async () => {
     // The 30-day purge runs alongside the reads (once per app open) instead of before them.
-    const [, { data: d, error }, { data: c }] = await Promise.all([
+    // Card counts come back with the decks (cue_cards(count)). Reading every
+    // card's deck_id to count them downloaded one row per card and stopped at
+    // PostgREST's 1,000-row cap, so later decks showed "0 cards" and couldn't
+    // be presented. The old way stays as a fallback.
+    const [, withCounts] = await Promise.all([
       purgeOldOnce("cue_decks"),
-      supabase.from("cue_decks").select("*").order("updated_at", { ascending: false }),
-      supabase.from("cue_cards").select("deck_id"),
+      supabase.from("cue_decks").select("*, cue_cards(count)").order("updated_at", { ascending: false }),
     ]);
+    let d: unknown[] | null = withCounts.data, error = withCounts.error;
+    const n: Record<string, number> = {};
+    if (!error) {
+      for (const row of (d ?? []) as { id: string; cue_cards?: { count: number }[] }[]) {
+        n[row.id] = row.cue_cards?.[0]?.count ?? 0;
+        delete row.cue_cards;
+      }
+    } else {
+      const [decks, c] = await Promise.all([
+        supabase.from("cue_decks").select("*").order("updated_at", { ascending: false }),
+        supabase.from("cue_cards").select("deck_id"),
+      ]);
+      d = decks.data; error = decks.error;
+      for (const row of (c.data ?? []) as { deck_id: string }[]) n[row.deck_id] = (n[row.deck_id] ?? 0) + 1;
+    }
     if (error) { setLoading(false); return; } // offline: keep what's on screen
     const all = (d ?? []) as CueDeck[];
     setDecks(all.filter((x) => !x.deleted_at));
     setTrashed(all.filter((x) => x.deleted_at && !expired(x.deleted_at)).sort((a, b) => b.deleted_at!.localeCompare(a.deleted_at!)));
-    const n: Record<string, number> = {};
-    for (const row of (c ?? []) as { deck_id: string }[]) n[row.deck_id] = (n[row.deck_id] ?? 0) + 1;
     setCounts(n);
     setLoading(false);
   };

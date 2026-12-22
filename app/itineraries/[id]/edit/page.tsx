@@ -9,6 +9,7 @@ import { SECTION_DEFAULTS } from "@/lib/types";
 import { buildTimeline, timelineSummary } from "@/lib/schedule";
 import { parseClock, formatClock } from "@/lib/dates";
 import PageHeader from "@/components/PageHeader";
+import LoadFailed, { loadFail, type LoadFail } from "@/components/LoadFailed";
 import Confirm from "@/components/Confirm";
 import DateInput from "@/components/DateInput";
 import StatusTag from "@/components/StatusTag";
@@ -48,12 +49,16 @@ export default function EditItineraryPage() {
   const rectsRef = useRef<DOMRect[]>([]);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
+  const [failed, setFailed] = useState<LoadFail>("");
   const load = async () => {
     // Both reads at once (they used to wait for each other).
-    const [{ data: it }, { data: secs }] = await Promise.all([
-      supabase.from("itineraries").select("*").eq("id", id).single(),
+    const [{ data: it, error }, { data: secs, error: secErr }] = await Promise.all([
+      supabase.from("itineraries").select("*").eq("id", id).maybeSingle(),
       supabase.from("itinerary_sections").select("*").eq("itinerary_id", id).order("position"),
     ]);
+    const fail = loadFail(error || secErr, it && !secErr ? it : null);
+    setFailed(fail);
+    if (fail) return; // gone or offline: say so instead of "Loading…" for good
     setIt(it as any);
     setSections((secs ?? []) as any);
   };
@@ -110,14 +115,20 @@ export default function EditItineraryPage() {
     return track(supabase.from("itinerary_sections").update(patch).eq("id", sid));
   };
 
+  // One add at a time: a double tap used to add two sections at one position.
+  const adding = useRef(false);
   const addSection = async (type: SectionType) => {
+    if (adding.current) return;
+    adding.current = true;
     markDirty();
     const def = SECTION_DEFAULTS[type];
-    const { data } = await supabase.from("itinerary_sections").insert({
+    const { data, error } = await supabase.from("itinerary_sections").insert({
       itinerary_id: id, position: sections.length, title: def.title, section_type: type,
       duration_minutes: def.duration,
       chosen_game: type === "group_game" ? "pick_at_time" : null,
     }).select().single();
+    adding.current = false;
+    if (error) alert("Couldn't add the section. Check your connection and try again.");
     if (data) {
       const row = data as Section;
       setSections((p) => [...p, row]);
@@ -239,7 +250,23 @@ export default function EditItineraryPage() {
 
   // Replace this Sunday's outline with an uploaded plan. Blank plan fields keep
   // their current values; sections are fully replaced.
+  // Bumped after an import so the detail fields (uncontrolled inputs) show
+  // the imported values; before, they kept the old ones, and tapping through
+  // a field wrote the old value back over the import.
+  const [importRev, setImportRev] = useState(0);
   const applyImport = async (plan: ParsedPlan) => {
+    try {
+      await importPlan(plan);
+    } catch (e) {
+      // Part of it may have been written (sections deleted, new ones not in):
+      // show what the database now has rather than the old outline.
+      await load();
+      throw e;
+    } finally {
+      setImportRev((n) => n + 1);
+    }
+  };
+  const importPlan = async (plan: ParsedPlan) => {
     if (!it) return;
     markDirty();
     const patch: Partial<Itinerary> = {};
@@ -269,8 +296,11 @@ export default function EditItineraryPage() {
       if (plan.deck.deck.passage) dp.passage = plan.deck.deck.passage;
       if (plan.deck.deck.subtitle) dp.subtitle = plan.deck.deck.subtitle;
       if (deckId) {
-        await supabase.from("cue_decks").update({ ...dp, updated_at: new Date().toISOString() }).eq("id", deckId);
-        await supabase.from("cue_cards").delete().eq("deck_id", deckId);
+        const { error: deckErr } = await supabase.from("cue_decks").update({ ...dp, updated_at: new Date().toISOString() }).eq("id", deckId);
+        if (deckErr) throw deckErr;
+        // Stop here if the old cards didn't go, or the deck would hold both sets.
+        const { error: clearErr } = await supabase.from("cue_cards").delete().eq("deck_id", deckId);
+        if (clearErr) throw clearErr;
       } else {
         const { data: d, error } = await supabase.from("cue_decks").insert({
           title: dp.title || merged.lesson_title || merged.title,
@@ -356,6 +386,7 @@ export default function EditItineraryPage() {
     return () => { window.removeEventListener("beforeunload", onBeforeUnload); document.removeEventListener("click", onClick, true); };
   }, []);
 
+  if (!it && failed) return <LoadFailed kind={failed} what="Sunday" />;
   if (!it) return <div className="card p-4">Loading…</div>;
 
   const timeline = buildTimeline(it.start_time, sections);
@@ -454,7 +485,7 @@ export default function EditItineraryPage() {
       )}
 
       {/* Details */}
-      <div className="card p-4 space-y-3">
+      <div key={importRev} className="card p-4 space-y-3">
         <div>
           <label>Title</label>
           <input defaultValue={it.title} onBlur={(e) => { if (e.target.value !== it.title) patchItinerary({ title: e.target.value }); }} />

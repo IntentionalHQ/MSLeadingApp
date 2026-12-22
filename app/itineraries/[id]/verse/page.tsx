@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase, safeAddPoints } from "@/lib/supabase";
 import { notifyTeamsChanged } from "@/components/ScoreBar";
@@ -16,15 +16,22 @@ export default function VerseCheckPage() {
   const [applied, setApplied] = useState<Record<string, number>>({});
   const [saving, setSaving] = useState(false);
   const [flash, setFlash] = useState("");
+  const [failed, setFailed] = useState<"" | "missing" | "error">("");
+  const bumping = useRef(new Set<string>()); // teams with a ±1 still saving
 
   const load = async () => {
-    const [{ data: it }, { data: t }, { data: s }, { data: r }, { data: events }] = await Promise.all([
-      supabase.from("itineraries").select("*").eq("id", id).single(),
+    const [{ data: it, error: itErr }, { data: t, error: tErr }, { data: s, error: sErr }, { data: r, error: rErr }, { data: events, error: eErr }] = await Promise.all([
+      supabase.from("itineraries").select("*").eq("id", id).maybeSingle(),
       supabase.from("teams").select("*").order("name"),
       supabase.from("students").select("*").order("name"),
       supabase.from("memory_verse_recites").select("student_id").eq("itinerary_id", id),
       supabase.from("score_events").select("team_id,points").eq("itinerary_id", id).eq("reason", "Memory verse recites"),
     ]);
+    // A failed read used to leave "Loading…" up for good, or (for the other
+    // lists) wipe the check marks and the applied counts off the screen.
+    if (itErr || tErr || sErr || rErr || eErr) { if (!it) setFailed("error"); return; }
+    if (!it) { setFailed("missing"); return; }
+    setFailed("");
     setIt(it as any); setTeams((t ?? []) as any); setStudents((s ?? []) as any);
     setDone(new Set((r ?? []).map((x: any) => x.student_id)));
     const a: Record<string, number> = {};
@@ -33,31 +40,41 @@ export default function VerseCheckPage() {
   };
   useEffect(() => { load(); }, [id]);
 
+  // Show the tap at once, then save. (It used to save first and then put back
+  // the set it started from, so tapping kid B before kid A's save came back
+  // wiped A's check mark, and Sync then gave the team a point too few.)
   const toggle = async (studentId: string) => {
-    const next = new Set(done);
-    if (next.has(studentId)) {
-      next.delete(studentId);
-      await supabase.from("memory_verse_recites").delete().eq("itinerary_id", id).eq("student_id", studentId);
-    } else {
-      next.add(studentId);
-      await supabase.from("memory_verse_recites").upsert({ itinerary_id: id, student_id: studentId, success: true });
-    }
-    setDone(next);
+    const wasDone = done.has(studentId);
+    const flip = (on: boolean) => setDone((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(studentId); else next.delete(studentId);
+      return next;
+    });
+    flip(!wasDone);
+    const { error } = wasDone
+      ? await supabase.from("memory_verse_recites").delete().eq("itinerary_id", id).eq("student_id", studentId)
+      : await supabase.from("memory_verse_recites").upsert({ itinerary_id: id, student_id: studentId, success: true });
+    if (error) { flip(wasDone); setFlash("Couldn't save that tap. Try again."); setTimeout(() => setFlash(""), 2500); }
   };
 
   // Bump / lower the applied count for a team without needing per-student checks
   // (e.g. an extra kid we forgot to enter). Adjusts total_score by the delta.
   const bump = async (teamId: string, delta: number) => {
     const team = teams.find((x) => x.id === teamId);
-    if (!team) return;
+    // One change per team at a time: a double tap used to apply twice from
+    // the same starting count (−1 twice past the 0 floor).
+    if (!team || bumping.current.has(teamId)) return;
     const cur = applied[teamId] ?? 0;
     const next = Math.max(0, cur + delta);
     const diff = next - cur;
     if (diff === 0) return;
-    await safeAddPoints({ p_team_id: teamId, p_points: diff, p_reason: "Memory verse recites", p_itinerary_id: id });
-    notifyTeamsChanged();
-    setApplied({ ...applied, [teamId]: next });
-    setTeams(teams.map((x) => (x.id === teamId ? { ...x, total_score: x.total_score + diff } : x)));
+    bumping.current.add(teamId);
+    try {
+      if (!(await safeAddPoints({ p_team_id: teamId, p_points: diff, p_reason: "Memory verse recites", p_itinerary_id: id }))) return;
+      notifyTeamsChanged();
+      setApplied((a) => ({ ...a, [teamId]: next }));
+      setTeams((ts) => ts.map((x) => (x.id === teamId ? { ...x, total_score: x.total_score + diff } : x)));
+    } finally { bumping.current.delete(teamId); }
   };
 
   const syncFromChecks = async () => {
@@ -77,6 +94,14 @@ export default function VerseCheckPage() {
     load();
   };
 
+  if (failed && !it) return (
+    <div className="space-y-4">
+      <PageHeader title="Memory Verse Check" backHref="/plans" backLabel="Plans" />
+      <p role="alert" className="card p-4 text-sm text-muted">
+        {failed === "missing" ? "This Sunday isn't here any more. It may have been deleted." : "Couldn't load it. Check your connection and try again."}
+      </p>
+    </div>
+  );
   if (!it) return <p>Loading…</p>;
 
   return (

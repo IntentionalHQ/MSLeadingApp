@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
@@ -85,6 +85,9 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   }, []);
 
   const userId = session?.user.id;
+  // The latest session, for refresh() without re-creating it on every token refresh.
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
 
   const refresh = useCallback(async () => {
     if (!userId) return;
@@ -94,17 +97,23 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       // signed-in leaders straight in, the way it worked before.
       if (error.code === "PGRST205" || error.code === "42P01") {
         setLegacy(true);
-        setProfile(legacyProfile(session!));
+        if (sessionRef.current) setProfile((p) => p ?? legacyProfile(sessionRef.current!));
         return;
       }
-      setProfile(cachedProfile(userId) ?? null);
+      // Offline or a hiccup: keep whoever is on screen rather than dropping
+      // a signed-in leader onto the "Waiting for approval" screen.
+      setProfile((p) => p ?? cachedProfile(userId) ?? null);
       return;
     }
-    if (!data && !navigator.onLine) { setProfile(cachedProfile(userId) ?? null); return; }
+    if (!data && !navigator.onLine) { setProfile((p) => p ?? cachedProfile(userId) ?? null); return; }
     if (data) localStorage.setItem(ME_KEY, JSON.stringify(data));
     else localStorage.removeItem(ME_KEY);
-    setProfile((data as Profile) ?? null);
-  }, [userId, session]);
+    // Keep the same object when nothing changed. A new one re-rendered every
+    // page each time the app came back to the front, and pages whose loaders
+    // depend on can() reloaded and wiped what the leader was typing (a kid's
+    // care notes, for one).
+    setProfile((prev) => (data && prev && same(prev, data) ? prev : (data as Profile) ?? null));
+  }, [userId]);
 
   // Which parts the admin marked admin-only. Before v28 runs there's no
   // table: the starting values in lib/features.ts apply.
@@ -116,7 +125,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     for (const r of (data ?? []) as { key: string; admin_only: boolean }[])
       if (r.key in map) map[r.key as FeatureKey] = r.admin_only;
     localStorage.setItem(FEATURES_KEY, JSON.stringify(map));
-    setFeatures(map);
+    setFeatures((prev) => (same(prev, map) ? prev : map));
   }, [userId]);
 
   useEffect(() => {
@@ -135,6 +144,12 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     document.addEventListener("visibilitychange", onFocus);
     return () => document.removeEventListener("visibilitychange", onFocus);
   }, [userId, refresh, refreshFeatures]);
+
+  // Stable across re-renders, so pages can list can() in their effects'
+  // dependencies without reloading (and losing input) when the app returns.
+  const can = useCallback((key: FeatureKey) => !!profile && canUse(profile, features, key), [profile, features]);
+  const me = useMemo(() => (session && profile ? { session, profile, refresh, features, refreshFeatures, can } : null),
+    [session, profile, refresh, features, refreshFeatures, can]);
 
   if (session === undefined) return <AppSkeleton />;
   if (!session && localPreview) {
@@ -165,10 +180,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   if (!legacy && profile.status === "approved" && !profile.full_name.trim())
     return <AskName profile={profile} onSaved={refresh} />;
   return (
-    <MeContext.Provider value={{
-      session, profile, refresh, features, refreshFeatures,
-      can: (key) => canUse(profile, features, key),
-    }}>
+    <MeContext.Provider value={me!}>
       {profile.status === "pending"
         ? <ViewOnly>{children}</ViewOnly>
         : <FeatureGuard profile={profile} features={features}>{children}</FeatureGuard>}
@@ -198,6 +210,8 @@ function FeatureGuard({ profile, features, children }: { profile: Profile; featu
   useEffect(() => { if (!ok) router.replace("/"); }, [ok, router]);
   return ok ? <>{children}</> : null;
 }
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 function cachedFeatures(): FeatureMap {
   if (typeof window === "undefined") return DEFAULT_FEATURES;

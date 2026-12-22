@@ -11,7 +11,10 @@ export function useSaveState() {
     setState("saving");
     try {
       const r: any = await p;
-      if (r && r.error) throw r.error;
+      // Promise.all(...) of several writes answers with an array: look inside
+      // it too (reorders used to show "Saved ✓" even when every write failed).
+      const failed = Array.isArray(r) ? r.find((x) => x && x.error) : r;
+      if (failed && failed.error) throw failed.error;
       setState("saved");
     } catch {
       setState("error");

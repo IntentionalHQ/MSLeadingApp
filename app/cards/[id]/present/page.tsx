@@ -1,5 +1,6 @@
 "use client";
 import { Suspense, useEffect, useState } from "react";
+import LoadFailed, { loadFail, type LoadFail } from "@/components/LoadFailed";
 import { useParams, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import type { CueCard, CueDeck } from "@/lib/types";
@@ -15,19 +16,25 @@ function PresentInner() {
   const params = useSearchParams();
   const [deck, setDeck] = useState<CueDeck | null>(null);
   const [cards, setCards] = useState<CueCard[] | null>(null);
+  const [failed, setFailed] = useState<LoadFail>("");
 
   useEffect(() => {
     (async () => {
-      const [{ data: d }, { data: c }] = await Promise.all([
-        supabase.from("cue_decks").select("*").eq("id", id).single(),
+      const [{ data: d, error }, { data: c, error: cErr }] = await Promise.all([
+        supabase.from("cue_decks").select("*").eq("id", id).maybeSingle(),
         supabase.from("cue_cards").select("*").eq("deck_id", id).order("position"),
       ]);
+      const fail = loadFail(error || cErr, d && !cErr ? d : null);
+      if (fail) { setFailed(fail); return; }
       setDeck((d as CueDeck) ?? null);
       setCards(((c ?? []) as any[]).map(normalizeCard));
     })();
   }, [id]);
 
-  const back = params.get("back") || `/cards/${id}`;
+  // Only a path inside the app: a crafted ?back=https://… link must not send
+  // a leader off to another site.
+  const backParam = params.get("back");
+  const back = backParam && backParam.startsWith("/") && !backParam.startsWith("//") ? backParam : `/cards/${id}`;
   const sinceRaw = params.get("since");
   const since = sinceRaw && !Number.isNaN(Number(sinceRaw)) ? Number(sinceRaw) : null;
   const planRaw = params.get("plan");
@@ -49,6 +56,9 @@ function PresentInner() {
     supabase.from("cue_decks").update({ updated_at: new Date().toISOString() }).eq("id", id).then(() => {});
   };
 
+  if ((!deck || !cards) && failed) {
+    return <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink p-4"><LoadFailed kind={failed} what="deck" back={back} backLabel="Back" /></div>;
+  }
   if (!deck || !cards) {
     return <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink text-muted">Loading cards…</div>;
   }

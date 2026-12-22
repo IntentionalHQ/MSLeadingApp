@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useMe } from "@/lib/me";
@@ -67,14 +67,27 @@ export default function SeriesPage() {
     run(() => supabase.from("sermon_weeks").update({ [field]: value }).eq("id", w.id));
   };
 
-  const moveDates = (list: SermonWeek[], days: number) =>
-    run(() => Promise.all(list.map((w) => supabase.from("sermon_weeks").update({ week_date: addDays(w.week_date, days) }).eq("id", w.id))), true);
+  // One date move at a time, shown on screen straight away. Each change of
+  // the First Sunday field used to measure its shift from the dates still on
+  // screen while earlier moves were in flight, so quick picks (or typing a
+  // year digit by digit: 0002, 0020, 0202, 2027) stacked up and threw every
+  // week far off.
+  const moving = useRef(false);
+  const moveDates = async (list: SermonWeek[], days: number) => {
+    if (moving.current || !list.length || !days) return;
+    moving.current = true;
+    const ids = new Set(list.map((w) => w.id));
+    setWeeks((all) => all.map((w) => (ids.has(w.id) ? { ...w, week_date: addDays(w.week_date, days) } : w)));
+    try {
+      await run(() => Promise.all(list.map((w) => supabase.from("sermon_weeks").update({ week_date: addDays(w.week_date, days) }).eq("id", w.id))), true);
+    } finally { moving.current = false; }
+  };
 
-  // New first Sunday: every week moves by the same amount.
+  // New first Sunday: every week moves by the same amount. Only a whole,
+  // sensible date (not a year still being typed).
   const setStart = (date: string) => {
-    if (!date || !weeks.length) return;
-    const shift = daysBetween(weeks[0].week_date, date);
-    if (shift) moveDates(weeks, shift);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number(date.slice(0, 4)) < 2000 || !weeks.length) return;
+    moveDates(weeks, daysBetween(weeks[0].week_date, date));
   };
 
   // No sermon in this series that Sunday: this week and every later one move a week later.

@@ -28,8 +28,10 @@ export const FEATURES: {
     blocks: (p) => p === "/sermons" || p.startsWith("/sermons/") },
   { key: "questions", label: "Question banks", note: "Adding and editing game questions.", adminOnly: false,
     blocks: (p) => p === "/admin" || p.startsWith("/admin/") },
+  // The library and its stand-alone games (/games/…); games opened from a
+  // Sunday live under /itineraries/… and still run.
   { key: "games", label: "Games library", note: "The Games list. Games inside a Sunday plan still run.", adminOnly: false,
-    blocks: (p) => p === "/games" },
+    blocks: (p) => p === "/games" || p.startsWith("/games/") },
   { key: "cards", label: "Cue card library", note: "The Cards list. Decks linked from a Sunday still open.", adminOnly: false,
     blocks: (p) => p === "/cards" },
   { key: "history", label: "History", note: "Past seasons and Sunday recaps.", adminOnly: false,

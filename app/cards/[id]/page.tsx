@@ -7,6 +7,7 @@ import type { CueBullet, CueCard, CueDeck } from "@/lib/types";
 import { CUE_COLORS, cardFitWarning, colorSolid, filledBullets, normalizeCard } from "@/lib/cueCards";
 import type { ParsedDeck } from "@/lib/cueCardsXlsx";
 import PageHeader from "@/components/PageHeader";
+import LoadFailed, { loadFail, type LoadFail } from "@/components/LoadFailed";
 import Confirm from "@/components/Confirm";
 import { trashRow } from "@/lib/trash";
 import AutoTextarea from "@/components/AutoTextarea";
@@ -52,11 +53,15 @@ export default function DeckEditorPage() {
   const listRef = useRef<HTMLDivElement | null>(null);
   const rectsRef = useRef<DOMRect[]>([]);
 
+  const [failed, setFailed] = useState<LoadFail>("");
   const load = async () => {
-    const [{ data: d }, { data: c }] = await Promise.all([
-      supabase.from("cue_decks").select("*").eq("id", id).single(),
+    const [{ data: d, error }, { data: c, error: cErr }] = await Promise.all([
+      supabase.from("cue_decks").select("*").eq("id", id).maybeSingle(),
       supabase.from("cue_cards").select("*").eq("deck_id", id).order("position"),
     ]);
+    const fail = loadFail(error || cErr, d && !cErr ? d : null);
+    setFailed(fail);
+    if (fail) return;
     setDeck((d as CueDeck) ?? null);
     const rows = ((c ?? []) as any[]).map(normalizeCard);
     setCards(rows);
@@ -88,8 +93,14 @@ export default function DeckEditorPage() {
     return track(supabase.from("cue_cards").update(full.bullets ? { ...full, bullets: filledBullets(full.bullets) } : full).eq("id", cid));
   };
 
+  // One add at a time: a double tap used to add two cards at one position.
+  const adding = useRef(false);
   const addCard = async () => {
-    const { data } = await supabase.from("cue_cards").insert({ deck_id: id, position: cards.length, title: "", bullets: [] }).select().single();
+    if (adding.current) return;
+    adding.current = true;
+    const { data, error } = await supabase.from("cue_cards").insert({ deck_id: id, position: cards.length, title: "", bullets: [] }).select().single();
+    adding.current = false;
+    if (error) alert("Couldn't add the card. Check your connection and try again.");
     if (data) {
       const row = normalizeCard(data);
       setCards((p) => [...p, row]);
@@ -188,6 +199,7 @@ export default function DeckEditorPage() {
     setDragging({ id: cid, overIndex: cards.findIndex((c) => c.id === cid) });
   };
 
+  if (!deck && failed) return <LoadFailed kind={failed} what="deck" back="/cards" backLabel="Back to Cards" />;
   if (!deck) return <div className="card p-4">Loading…</div>;
 
   return (

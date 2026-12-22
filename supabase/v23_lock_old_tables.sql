@@ -33,7 +33,12 @@ declare
 begin
   for t in
     select tablename from pg_tables
-    where schemaname = 'public' and tablename not in ('profiles', 'chat_messages')
+    where schemaname = 'public' and tablename not in ('profiles', 'chat_messages',
+      -- Tables from v24 on have their own, stricter rules. A blanket
+      -- "approved may do anything" rule here would be OR'ed with them and
+      -- cancel them (see v32_audit_fixes.sql), so a re-run must skip them.
+      'events', 'event_reminders_sent', 'push_subscriptions', 'chat_reads', 'feature_access',
+      'sermon_series', 'sermon_weeks', 'attendance', 'student_care', 'prayer_requests')
   loop
     execute format('alter table %I enable row level security;', t);
     execute format('drop policy if exists %I on %I;', t || '_allow_all', t);

@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { saveGame } from "@/lib/gameSave";
 import type { Team, GamePrompt } from "@/lib/types";
 import { shuffle } from "@/lib/shuffle";
 
@@ -52,6 +53,8 @@ function bannedFor(p: GamePrompt): string[] {
 
 export default function TabooGame({ itineraryId, backHref, backLabel = "← All games" }: { itineraryId: string | null; backHref: string; backLabel?: string }) {
   const [teams, setTeams] = useState<Team[]>([]);
+  // "Need two teams" only once we know: it used to show while loading, and for good when the read failed.
+  const [teamsState, setTeamsState] = useState<"loading" | "ok" | "error">("loading");
   const [pool, setPool] = useState<GamePrompt[]>([]);
   const [used, setUsed] = useState<string[]>([]);
   const [scores, setScores] = useState<[number, number]>([0, 0]);
@@ -66,11 +69,11 @@ export default function TabooGame({ itineraryId, backHref, backLabel = "← All 
 
   useEffect(() => {
     (async () => {
-      const [{ data: t }, { data: p }] = await Promise.all([
+      const [{ data: t, error: tErr }, { data: p }] = await Promise.all([
         supabase.from("teams").select("*").order("name"),
         supabase.from("game_prompts").select("*").eq("active", true).limit(500),
       ]);
-      setTeams((t ?? []) as Team[]);
+      setTeams((t ?? []) as Team[]); setTeamsState(tErr ? "error" : "ok");
       setPool(shuffle((p ?? []) as GamePrompt[]));
     })();
   }, []);
@@ -115,6 +118,9 @@ export default function TabooGame({ itineraryId, backHref, backLabel = "← All 
   };
 
   const gotIt = () => {
+    // Work out the win from this render's scores: gameOver below is still the
+    // old value, so the winning tap used to draw (and use up) one more card.
+    const won = scores[turn] + 1 >= WIN_TARGET;
     setScores((s) => {
       const next: [number, number] = [...s] as [number, number];
       next[turn] += 1;
@@ -122,7 +128,7 @@ export default function TabooGame({ itineraryId, backHref, backLabel = "← All 
       if (winnerIdx !== null) { setGameOver({ winnerIdx }); setRunning(false); setRoundActive(false); setCurrent(null); }
       return next;
     });
-    if (!gameOver) nextCard();
+    if (!won) nextCard();
   };
 
   const pass = () => nextCard();
@@ -140,19 +146,16 @@ export default function TabooGame({ itineraryId, backHref, backLabel = "← All 
     setSaved(true);
     const points: [number, number] = scores;
     const winnerIdx = gameOver?.winnerIdx ?? (points[0] === points[1] ? null : points[0] > points[1] ? 0 : 1);
-    for (let i = 0; i < 2; i++) {
-      const team = i === 0 ? teamA : teamB;
-      if (points[i] > 0) {
-        await supabase.from("score_events").insert({ team_id: team.id, itinerary_id: itineraryId, points: points[i], reason: "Bible Taboo" });
-        await supabase.from("teams").update({ total_score: team.total_score + points[i] }).eq("id", team.id);
-      }
-    }
-    await supabase.from("game_results").insert({
-      itinerary_id: itineraryId, game_type: "bible_taboo",
+    const ok = await saveGame(itineraryId, [
+      { teamId: teamA.id, points: points[0], reason: "Bible Taboo" },
+      { teamId: teamB.id, points: points[1], reason: "Bible Taboo" },
+    ], {
+      game_type: "bible_taboo",
       team_a_id: teamA.id, team_b_id: teamB.id,
       team_a_score: points[0], team_b_score: points[1],
       winner_team_id: winnerIdx === null ? null : (winnerIdx === 0 ? teamA.id : teamB.id),
     });
+    if (!ok) setSaved(false); // nothing saved: let them try again
   };
 
   const reset = () => {
@@ -166,7 +169,7 @@ export default function TabooGame({ itineraryId, backHref, backLabel = "← All 
     return (
       <div className="card p-4">
         <h1>🚫 Bible Taboo</h1>
-        <p className="mt-2 text-muted">Need two teams to play. Set them up in Teams.</p>
+        <p className="mt-2 text-muted">{teamsState === "loading" ? "Loading teams…" : teamsState === "error" ? "Couldn't load the teams. Check your connection and try again." : "Need two teams to play. Set them up in Teams."}</p>
         <Link href="/teams" className="btn btn-primary mt-3">Go to Teams</Link>
       </div>
     );
@@ -192,6 +195,13 @@ export default function TabooGame({ itineraryId, backHref, backLabel = "← All 
         ))}
       </div>
 
+      {/* Group time can run out before anyone reaches the target: finish here so the points still count. */}
+      {!gameOver && scores[0] + scores[1] > 0 && (
+        <button type="button" className="text-sm text-muted underline"
+          onClick={() => { setRunning(false); setRoundActive(false); setCurrent(null); setGameOver({ winnerIdx: scores[0] === scores[1] ? null : scores[0] > scores[1] ? 0 : 1 }); }}>
+          Out of time? Finish the game now
+        </button>
+      )}
       {gameOver ? (
         <div className="card p-6 text-center space-y-3">
           <div className="text-2xl">🎉 {gameOver.winnerIdx === null ? "It's a tie!" : `${(gameOver.winnerIdx === 0 ? teamA : teamB).name} wins!`}</div>

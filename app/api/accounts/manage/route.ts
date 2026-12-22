@@ -88,7 +88,8 @@ export async function POST(req: Request) {
     case "restore": {
       const { error } = await db.auth.admin.updateUserById(userId, { ban_duration: "none" });
       if (error) return json({ error: error.message }, 500);
-      await db.from("profiles").update({ status: "approved", approved_at: now, archived_at: null }).eq("id", userId);
+      const upd = await db.from("profiles").update({ status: "approved", approved_at: now, archived_at: null }).eq("id", userId);
+      if (upd.error) return json({ error: upd.error.message }, 500);
       let emailed = false;
       if (action === "approve") {
         const first = target.full_name.split(" ")[0] || "there";
@@ -109,7 +110,8 @@ export async function POST(req: Request) {
     case "archive": {
       const { error } = await db.auth.admin.updateUserById(userId, { ban_duration: FOREVER });
       if (error) return json({ error: error.message }, 500);
-      await db.from("profiles").update({ status: "archived", archived_at: now }).eq("id", userId);
+      const upd = await db.from("profiles").update({ status: "archived", archived_at: now }).eq("id", userId);
+      if (upd.error) return json({ error: upd.error.message }, 500);
       return json({ ok: true });
     }
 

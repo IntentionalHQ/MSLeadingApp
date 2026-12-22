@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { saveGame } from "@/lib/gameSave";
 import type { Team, PirQuestion } from "@/lib/types";
 import { shuffle } from "@/lib/shuffle";
 
@@ -11,6 +12,8 @@ type Phase = "idle" | "bidding" | "revealed";
 
 export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "‚Üê All games" }: { itineraryId: string | null; backHref: string; backLabel?: string }) {
   const [teams, setTeams] = useState<Team[]>([]);
+  // "Need two teams" only once we know: it used to show while loading, and for good when the read failed.
+  const [teamsState, setTeamsState] = useState<"loading" | "ok" | "error">("loading");
   const [pool, setPool] = useState<PirQuestion[]>([]);
   const [used, setUsed] = useState<string[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
@@ -25,11 +28,11 @@ export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "‚
 
   useEffect(() => {
     (async () => {
-      const [{ data: t }, { data: p }] = await Promise.all([
+      const [{ data: t, error: tErr }, { data: p }] = await Promise.all([
         supabase.from("teams").select("*").order("name"),
         supabase.from("pir_questions").select("*").eq("active", true).limit(500),
       ]);
-      setTeams((t ?? []) as Team[]);
+      setTeams((t ?? []) as Team[]); setTeamsState(tErr ? "error" : "ok");
       const list = shuffle((p ?? []) as PirQuestion[]);
       setPool(list);
       const cats = Array.from(new Set(list.map((q) => q.category).filter(Boolean))) as string[];
@@ -63,15 +66,19 @@ export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "‚
     let winnerIdx: 0 | 1 | null = null;
     if (aValid && bValid) {
       const aOver = a > target; const bOver = b > target;
-      if (!aOver && !bOver) {
-        winnerIdx = Math.abs(target - a) <= Math.abs(target - b) ? 0 : 1;
+      // Equally close (same bid, or the same distance either side): nobody
+      // scores. "<=" used to hand every tie to the first team.
+      if (Math.abs(target - a) === Math.abs(target - b) && aOver === bOver) {
+        winnerIdx = null;
+      } else if (!aOver && !bOver) {
+        winnerIdx = Math.abs(target - a) < Math.abs(target - b) ? 0 : 1;
       } else if (!aOver && bOver) {
         winnerIdx = 0;
       } else if (aOver && !bOver) {
         winnerIdx = 1;
       } else {
         // both over ‚Äî closest wins (kid-friendly, everyone still gets a point sometimes)
-        winnerIdx = Math.abs(target - a) <= Math.abs(target - b) ? 0 : 1;
+        winnerIdx = Math.abs(target - a) < Math.abs(target - b) ? 0 : 1;
       }
     } else if (aValid) winnerIdx = 0;
     else if (bValid) winnerIdx = 1;
@@ -97,18 +104,16 @@ export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "‚
     setSaved(true);
     const points: [number, number] = scores;
     const winnerIdx = gameOver?.winnerIdx ?? (points[0] === points[1] ? null : points[0] > points[1] ? 0 : 1);
-    for (let i = 0; i < 2; i++) {
-      const team = i === 0 ? teamA : teamB;
-      if (points[i] > 0) {
-        await supabase.from("score_events").insert({ team_id: team.id, itinerary_id: itineraryId, points: points[i], reason: "Bible Price Is Right" });
-      }
-    }
-    await supabase.from("game_results").insert({
-      itinerary_id: itineraryId, game_type: "bible_price_is_right",
+    const ok = await saveGame(itineraryId, [
+      { teamId: teamA.id, points: points[0], reason: "Bible Price Is Right" },
+      { teamId: teamB.id, points: points[1], reason: "Bible Price Is Right" },
+    ], {
+      game_type: "bible_price_is_right",
       team_a_id: teamA.id, team_b_id: teamB.id,
       team_a_score: points[0], team_b_score: points[1],
       winner_team_id: winnerIdx === null ? null : (winnerIdx === 0 ? teamA.id : teamB.id),
     });
+    if (!ok) setSaved(false); // nothing saved: let them try again
   };
 
   const reset = () => {
@@ -128,7 +133,7 @@ export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "‚
     return (
       <div className="card p-4">
         <h1>üéØ Bible Price Is Right</h1>
-        <p className="mt-2 text-muted">Need two teams to play. Set them up in Teams.</p>
+        <p className="mt-2 text-muted">{teamsState === "loading" ? "Loading teams‚Ä¶" : teamsState === "error" ? "Couldn't load the teams. Check your connection and try again." : "Need two teams to play. Set them up in Teams."}</p>
         <Link href="/teams" className="btn btn-primary mt-3">Go to Teams</Link>
       </div>
     );
@@ -150,6 +155,13 @@ export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "‚
         ))}
       </div>
 
+      {/* Group time can run out before anyone reaches the target: finish here so the points still count. */}
+      {!gameOver && scores[0] + scores[1] > 0 && (
+        <button type="button" className="text-sm text-muted underline"
+          onClick={() => { setGameOver({ winnerIdx: scores[0] === scores[1] ? null : scores[0] > scores[1] ? 0 : 1 }); }}>
+          Out of time? Finish the game now
+        </button>
+      )}
       {gameOver ? (
         <div className="card p-6 text-center space-y-3">
           <div className="text-2xl">üéâ {gameOver.winnerIdx === null ? "It's a tie!" : `${(gameOver.winnerIdx === 0 ? teamA : teamB).name} wins!`}</div>

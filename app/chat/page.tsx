@@ -171,9 +171,11 @@ function Chat() {
   async function loadEarlier() {
     const oldest = msgs[0]?.created_at;
     if (!oldest) return;
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("chat_messages").select("*").lt("created_at", oldest)
       .order("created_at", { ascending: false }).limit(PAGE);
+    // A failed read used to hide "Load earlier messages" for good.
+    if (error) { setError("Couldn't load earlier messages. Check your connection."); return; }
     setMore((data ?? []).length === PAGE);
     add((data ?? []) as Msg[]);
   }

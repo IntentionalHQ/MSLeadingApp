@@ -64,7 +64,22 @@ export async function pendingCount(): Promise<number> {
   return tx("readonly", (s) => s.count());
 }
 
-export async function drain(runOp: (op: QueuedOp) => Promise<void>) {
+// One drain at a time: the "online" and "load" events (or two quick
+// reconnects) used to start two drains over the same queue, and each
+// replayed every op, so queued points were added twice.
+let draining: Promise<void> | null = null;
+
+/**
+ * Replays the queue in order. A lost connection stops the drain (try again
+ * next time). A write the database refuses (isPermanent) is dropped: it would
+ * fail the same way forever and block every write queued after it.
+ */
+export function drain(runOp: (op: QueuedOp) => Promise<void>, isPermanent: (e: unknown) => boolean = () => false): Promise<void> {
+  draining ??= drainOnce(runOp, isPermanent).finally(() => { draining = null; });
+  return draining;
+}
+
+async function drainOnce(runOp: (op: QueuedOp) => Promise<void>, isPermanent: (e: unknown) => boolean) {
   const db = await openDb();
   const all: QueuedOp[] = await new Promise((res, rej) => {
     const t = db.transaction(STORE, "readonly").objectStore(STORE);
@@ -75,12 +90,12 @@ export async function drain(runOp: (op: QueuedOp) => Promise<void>) {
   for (const op of all) {
     try {
       await runOp(op);
-      await tx("readwrite", (s) => s.delete(op.id!));
-      notifyPendingChange();
-    } catch {
-      // Stop on first failure; will retry next time we come online
-      break;
+    } catch (e) {
+      if (!isPermanent(e)) break; // offline again: keep it and everything after it
+      console.error("Dropped a queued change the database refused", op, e);
     }
+    await tx("readwrite", (s) => s.delete(op.id!));
+    notifyPendingChange();
   }
 }
 

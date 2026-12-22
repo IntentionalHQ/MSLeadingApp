@@ -34,7 +34,7 @@ async function replayOp(op: any) {
 }
 
 if (typeof window !== "undefined") {
-  const tryDrain = () => drain(replayOp).catch(() => {});
+  const tryDrain = () => drain(replayOp, (e) => !isNetworkError(e)).catch(() => {});
   window.addEventListener("online", tryDrain);
   // Also drain on load in case we came back online while closed
   window.addEventListener("load", tryDrain);
@@ -47,25 +47,25 @@ if (typeof window !== "undefined") {
 // -----------------------------------------------------------------------------
 export async function safeInsert(table: string, values: any) {
   try { const { error } = await supabase.from(table).insert(values); if (error) throw error; }
-  catch { await enqueue({ table, op: "insert", values, ts: Date.now() }); }
+  catch (e) { if (!isNetworkError(e)) throw e; await enqueue({ table, op: "insert", values, ts: Date.now() }); }
 }
 export async function safeUpsert(table: string, values: any) {
   try { const { error } = await supabase.from(table).upsert(values); if (error) throw error; }
-  catch { await enqueue({ table, op: "upsert", values, ts: Date.now() }); }
+  catch (e) { if (!isNetworkError(e)) throw e; await enqueue({ table, op: "upsert", values, ts: Date.now() }); }
 }
 export async function safeUpdate(table: string, values: any, match: Record<string, any>) {
   try {
     let b: any = supabase.from(table).update(values);
     for (const [k, v] of Object.entries(match)) b = b.eq(k, v);
     const { error } = await b; if (error) throw error;
-  } catch { await enqueue({ table, op: "update", values, match, ts: Date.now() }); }
+  } catch (e) { if (!isNetworkError(e)) throw e; await enqueue({ table, op: "update", values, match, ts: Date.now() }); }
 }
 export async function safeDelete(table: string, match: Record<string, any>) {
   try {
     let b: any = supabase.from(table).delete();
     for (const [k, v] of Object.entries(match)) b = b.eq(k, v);
     const { error } = await b; if (error) throw error;
-  } catch { await enqueue({ table, op: "delete", match, ts: Date.now() }); }
+  } catch (e) { if (!isNetworkError(e)) throw e; await enqueue({ table, op: "delete", match, ts: Date.now() }); }
 }
 
 // -----------------------------------------------------------------------------
