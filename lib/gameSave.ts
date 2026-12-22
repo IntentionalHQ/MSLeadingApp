@@ -11,6 +11,8 @@
 // queue when offline), and a refused save tells the leader so they can retry.
 import { safeAddPoints, safeInsert } from "@/lib/supabase";
 import { notifyTeamsChanged } from "@/components/ScoreBar";
+import { inPractice } from "@/lib/practice";
+import { showToast } from "@/components/Toast";
 
 export type Award = { teamId: string; points: number; reason: string };
 
@@ -20,6 +22,8 @@ export type Award = { teamId: string; points: number; reason: string };
  * once the points are in (an alert explains if only the result row failed).
  */
 export async function saveGame(itineraryId: string | null, awards: Award[], result: Record<string, unknown>): Promise<boolean> {
+  // Practice Sunday: play it all the way through, save nothing.
+  if (inPractice()) { showToast("Practice game: nothing was saved."); return true; }
   for (const a of awards) {
     if (!a.points) continue;
     const ok = await safeAddPoints({ p_team_id: a.teamId, p_points: a.points, p_reason: a.reason, p_itinerary_id: itineraryId });

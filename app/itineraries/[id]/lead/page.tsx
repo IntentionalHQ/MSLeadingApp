@@ -15,6 +15,16 @@ import SaveIndicator from "@/components/outline/SaveIndicator";
 import { useSaveState } from "@/components/outline/useBlurSave";
 import { readLeading, setLeading } from "@/components/nav/LeadingStrip";
 import { gamePlayedText, loadRecap, saveRecap, saveRecapNotes, type Recap } from "@/lib/recap";
+import { PRACTICE_SECTIONS, PRACTICE_SUNDAY, isPracticeId } from "@/lib/practice";
+
+// Practice Sunday progress, kept for this browser tab only (sessionStorage) so
+// coming back from the practice game picks up where you were. Never stored.
+const PRACTICE_KEY = "msl-practice-run";
+type PracticeRun = { led_at: string | null; done: Record<string, string> }; // section id → completed_at
+function readPracticeRun(): PracticeRun {
+  try { return JSON.parse(sessionStorage.getItem(PRACTICE_KEY) ?? "null") ?? { led_at: null, done: {} }; }
+  catch { return { led_at: null, done: {} }; }
+}
 
 const SIX_HOURS = 6 * 60 * 60 * 1000;
 
@@ -33,7 +43,14 @@ export default function LeaderModePage() {
   const [noteOpenFor, setNoteOpenFor] = useState<string | null>(null); // section whose empty note box was opened
 
   const [failed, setFailed] = useState<LoadFail>("");
+  const practice = isPracticeId(id);
   const load = async () => {
+    if (practice) {
+      const run = readPracticeRun();
+      setIt({ ...PRACTICE_SUNDAY, led_at: run.led_at });
+      setSections(PRACTICE_SECTIONS.map((s) => (run.done[s.id] ? { ...s, completed: true, completed_at: run.done[s.id] } : { ...s })));
+      return;
+    }
     // Both reads at once (they used to wait for each other).
     const [{ data: it, error }, { data: secs, error: secErr }] = await Promise.all([
       supabase.from("itineraries").select("*").eq("id", id).maybeSingle(),
@@ -45,6 +62,14 @@ export default function LeaderModePage() {
     setIt(it as any); setSections((secs ?? []) as any);
   };
   useEffect(() => { load(); }, [id]);
+
+  // Practice: remember progress in this tab (see PracticeRun). Nothing goes to the database.
+  useEffect(() => {
+    if (!practice || !it) return;
+    const done: Record<string, string> = {};
+    for (const s of sections) if (s.completed && s.completed_at) done[s.id] = s.completed_at;
+    try { sessionStorage.setItem(PRACTICE_KEY, JSON.stringify({ led_at: it.led_at, done })); } catch { /* ignore */ }
+  }, [practice, it, sections]);
 
   // That week's big idea from the sermon series, for the Bible Reading
   // section. Quietly nothing if there's no series week or it can't be read.
@@ -84,7 +109,7 @@ export default function LeaderModePage() {
   const runningNow = !!it && !done && !!current && (doneSecs > 0 || (ledMsNow != null && Date.now() - ledMsNow <= SIX_HOURS));
   const prevDoneAtNow = currentIdx > 0 ? sections[currentIdx - 1]?.completed_at : null;
   useEffect(() => {
-    if (!it) return;
+    if (!it || practice) return; // a practice run never shows the Resume strip
     if (runningNow && current) {
       const start = Math.max(ledMsNow ?? Date.now(), prevDoneAtNow ? Date.parse(prevDoneAtNow) : 0);
       const mins = current.duration_minutes ?? 0;
@@ -109,7 +134,7 @@ export default function LeaderModePage() {
     setRecapState("saved");
   };
   useEffect(() => {
-    if (!done) { setRecap(null); setRecapState(""); return; }
+    if (!done || practice) { setRecap(null); setRecapState(""); return; } // practice: no recap is saved
     let live = true;
     (async () => {
       setRecapState("saving");
@@ -188,6 +213,7 @@ export default function LeaderModePage() {
   // after the current section has already moved on.
   const patchSection = (sid: string, patch: Partial<Section>) => {
     setSections((prev) => prev.map((s) => (s.id === sid ? { ...s, ...patch } : s)));
+    if (practice) return; // practice: change it on screen only
     return track(supabase.from("itinerary_sections").update(patch).eq("id", sid));
   };
 
@@ -246,7 +272,7 @@ export default function LeaderModePage() {
   } else if (current?.section_type === "group_game") {
     if (current.chosen_game && current.chosen_game !== "pick_at_time") {
       action = { href: gameRoutePath(id, current.chosen_game), label: `🎮 Play ${gameLabel(current.chosen_game)}`, short: `Play ${gameLabel(current.chosen_game)}`, primary: true };
-      extras.push({ href: `/itineraries/${id}/games`, label: "Change game" });
+      if (!practice) extras.push({ href: `/itineraries/${id}/games`, label: "Change game" });
     } else {
       action = { href: `/itineraries/${id}/games`, label: "🎮 Choose a game", short: "Choose a game", primary: true };
     }
@@ -265,8 +291,8 @@ export default function LeaderModePage() {
         subtitle={notStarted
           ? `${totalSecs} section${totalSecs === 1 ? "" : "s"} · not started`
           : <Tick>{(now) => `${doneSecs}/${totalSecs} · Group ${fmt(clock(now).groupElapsed)}`}</Tick>}
-        backHref={`/itineraries/${id}/edit`}
-        backLabel="Outline"
+        backHref={practice ? "/" : `/itineraries/${id}/edit`}
+        backLabel={practice ? "Home" : "Outline"}
       />
       <div className="w-full bg-line2 rounded-full h-2 overflow-hidden">
         <div className="bg-cream h-2" style={{ width: `${totalSecs ? (doneSecs / totalSecs) * 100 : 0}%` }} />
@@ -282,6 +308,9 @@ export default function LeaderModePage() {
           <div className="card p-5 space-y-3">
             <div className="text-center">
               <h1>🎉 Group Complete</h1>
+              {practice && (
+                <p className="text-sm mt-2">That's a whole Sunday. On a real one, the recap (lesson, game, winner and points) saves itself right here.</p>
+              )}
               <p className="text-sm text-muted mt-1" role="status">
                 {recapState === "saving" ? "Saving the recap…"
                   : recapState === "saved" ? "Recap saved to History ✓"
@@ -322,7 +351,7 @@ export default function LeaderModePage() {
           <div className="flex flex-wrap gap-2 justify-center">
             <button onClick={previous} className="btn btn-ghost">← Reopen last section</button>
             <button onClick={restart} className="btn btn-ghost">Start over</button>
-            <Link href={`/itineraries/${id}/summary`} className="btn btn-ghost">Open summary</Link>
+            {!practice && <Link href={`/itineraries/${id}/summary`} className="btn btn-ghost">Open summary</Link>}
             <Link href="/" className="btn btn-primary">Done</Link>
           </div>
         </div>

@@ -11,6 +11,7 @@ import { ScoreCard } from "@/components/ScoreBar";
 import TodayCalendar from "@/components/calendar/TodayCalendar";
 import TodayKids from "@/components/leader/TodayKids";
 import { useLeading } from "@/components/nav/LeadingStrip";
+import { PRACTICE_START } from "@/lib/practice";
 
 const STATUS_WORD: Record<string, string> = { draft: "Work in progress", ready: "Ready to go" };
 
@@ -171,6 +172,10 @@ export default function Home() {
       <TodayCalendar />
 
       <ScoreCard />
+
+      <Link href={PRACTICE_START} className="block text-center text-sm text-muted underline underline-offset-4 py-2">
+        Try a practice Sunday (nothing is saved)
+      </Link>
     </div>
   );
 }
