@@ -64,6 +64,18 @@ export default function EditItineraryPage() {
   };
   useEffect(() => { load(); }, [id]);
 
+  // ?section=<id> (Today's "No game picked" and the like): open that section
+  // and bring it into view once the outline has loaded.
+  const openedFromLink = useRef(false);
+  useEffect(() => {
+    if (openedFromLink.current || !sections.length) return;
+    const want = new URLSearchParams(window.location.search).get("section");
+    openedFromLink.current = true;
+    if (!want || !sections.some((s) => s.id === want)) return;
+    setExpanded(want);
+    setTimeout(() => document.getElementById(`section-${want}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 120);
+  }, [sections]);
+
   // Close overflow menu on outside click / Escape.
   useEffect(() => {
     if (!menuOpen) return;

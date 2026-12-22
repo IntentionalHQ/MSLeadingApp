@@ -46,7 +46,17 @@ export default function LeaderModePage() {
   };
   useEffect(() => { load(); }, [id]);
 
-
+  // That week's big idea from the sermon series, for the Bible Reading
+  // section. Quietly nothing if there's no series week or it can't be read.
+  const [bigIdea, setBigIdea] = useState("");
+  const sundayDate = it?.scheduled_date ?? null;
+  useEffect(() => {
+    if (!sundayDate) return;
+    let live = true;
+    supabase.from("sermon_weeks").select("big_idea").eq("week_date", sundayDate).limit(1)
+      .then(({ data, error }) => { if (live && !error) setBigIdea(((data?.[0] as { big_idea?: string } | undefined)?.big_idea ?? "").trim()); }, () => {});
+    return () => { live = false; };
+  }, [sundayDate]);
   // The clocks tick in <Tick> below, so only they re-render each second
   // (this whole page, notes and editors included, used to).
 
@@ -388,6 +398,7 @@ export default function LeaderModePage() {
               <div className="text-xs text-cream">Read together</div>
               <div className="text-lg font-semibold mt-1">{it.bible_passage}</div>
               {it.lesson_title && <div className="text-sm text-muted mt-1">Lesson: {it.lesson_title}</div>}
+              {bigIdea && <div className="text-sm mt-2"><span className="text-muted">Big idea:</span> {bigIdea}</div>}
             </div>
           )}
 
