@@ -12,7 +12,7 @@ import Confirm from "@/components/Confirm";
 import { trashRow } from "@/lib/trash";
 import AutoTextarea from "@/components/AutoTextarea";
 import SaveIndicator from "@/components/outline/SaveIndicator";
-import { useSaveState } from "@/components/outline/useBlurSave";
+import { useSaveState, useSerialWrites } from "@/components/outline/useBlurSave";
 import BulletEditor from "@/components/cards/BulletEditor";
 import CueBulletView from "@/components/cards/CueBulletView";
 import DeckFileMenu from "@/components/cards/DeckFileMenu";
@@ -24,6 +24,10 @@ export default function DeckEditorPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { state, track } = useSaveState();
+  // Card position writes land one batch at a time, in the order they were
+  // made: quick up/down taps used to land out of order and leave two cards on
+  // one position (the order changed on reload).
+  const serial = useSerialWrites();
   const [deck, setDeck] = useState<CueDeck | null>(null);
   const [cards, setCards] = useState<CueCard[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -112,7 +116,7 @@ export default function DeckEditorPage() {
 
   const persistPositions = (next: CueCard[], prev: CueCard[]) => {
     const changed = next.filter((c) => prev.find((p) => p.id === c.id)?.position !== c.position);
-    if (changed.length) track(Promise.all(changed.map((c) => supabase.from("cue_cards").update({ position: c.position }).eq("id", c.id))) as any);
+    if (changed.length) track(serial(() => Promise.all(changed.map((c) => supabase.from("cue_cards").update({ position: c.position }).eq("id", c.id)))) as any);
   };
 
   const reorder = (from: number, to: number) => {
