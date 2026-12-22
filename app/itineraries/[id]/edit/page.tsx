@@ -17,7 +17,7 @@ import SectionRow from "@/components/outline/SectionRow";
 import SectionPalette from "@/components/outline/SectionPalette";
 import TimelineFooter from "@/components/outline/TimelineFooter";
 import SaveIndicator from "@/components/outline/SaveIndicator";
-import { useSaveState } from "@/components/outline/useBlurSave";
+import { useSaveState, useSerialWrites } from "@/components/outline/useBlurSave";
 import PlanFileMenu from "@/components/outline/PlanFileMenu";
 import type { ParsedPlan, PastOutline } from "@/lib/planXlsx";
 import { trashRow } from "@/lib/trash";
@@ -63,6 +63,18 @@ export default function EditItineraryPage() {
     setSections((secs ?? []) as any);
   };
   useEffect(() => { load(); }, [id]);
+
+  // ?section=<id> (Today's "No game picked" and the like): open that section
+  // and bring it into view once the outline has loaded.
+  const openedFromLink = useRef(false);
+  useEffect(() => {
+    if (openedFromLink.current || !sections.length) return;
+    const want = new URLSearchParams(window.location.search).get("section");
+    openedFromLink.current = true;
+    if (!want || !sections.some((s) => s.id === want)) return;
+    setExpanded(want);
+    setTimeout(() => document.getElementById(`section-${want}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 120);
+  }, [sections]);
 
   // Close overflow menu on outside click / Escape.
   useEffect(() => {
@@ -137,6 +149,7 @@ export default function EditItineraryPage() {
     }
   };
 
+  const serial = useSerialWrites(); // position writes land in the order they were made
   const reorder = (from: number, to: number) => {
     if (from === to || from < 0 || to < 0 || from >= sections.length || to >= sections.length) return;
     markDirty();
@@ -147,7 +160,7 @@ export default function EditItineraryPage() {
     const changed = renumbered.filter((s) => sections.find((p) => p.id === s.id)?.position !== s.position);
     setSections(renumbered);
     if (changed.length) {
-      track(Promise.all(changed.map((s) => supabase.from("itinerary_sections").update({ position: s.position }).eq("id", s.id))) as any);
+      track(serial(() => Promise.all(changed.map((s) => supabase.from("itinerary_sections").update({ position: s.position }).eq("id", s.id)))) as any);
     }
   };
 
@@ -170,7 +183,7 @@ export default function EditItineraryPage() {
     setSections(remaining);
     if (expanded === sid) setExpanded(null);
     if (changed.length) {
-      track(Promise.all(changed.map((s) => supabase.from("itinerary_sections").update({ position: s.position }).eq("id", s.id))) as any);
+      track(serial(() => Promise.all(changed.map((s) => supabase.from("itinerary_sections").update({ position: s.position }).eq("id", s.id)))) as any);
     }
   };
 

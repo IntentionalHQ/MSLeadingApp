@@ -126,6 +126,7 @@ export default function SectionRow({
             <div>
               <label>This week's memory verse</label>
               <AutoTextarea
+                saveOnLeave
                 rows={3}
                 defaultValue={memoryVerse ?? ""}
                 placeholder={'e.g. "Trust in the LORD with all your heart…" — Proverbs 3:5'}
@@ -187,6 +188,7 @@ export default function SectionRow({
             <div key={field}>
               <label>{FIELD_LABEL[field]}</label>
               <AutoTextarea
+                saveOnLeave
                 rows={field === "notes" ? 2 : 4}
                 defaultValue={(section[field] as string | null) ?? ""}
                 onBlur={(e) => {

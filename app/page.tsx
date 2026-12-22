@@ -6,16 +6,33 @@ import { useCachedState } from "@/lib/cache";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { useMe } from "@/lib/me";
 import { todayLocal, parseClock, formatClock } from "@/lib/dates";
-import type { Itinerary } from "@/lib/types";
+import type { Itinerary, Section } from "@/lib/types";
 import { ScoreCard } from "@/components/ScoreBar";
 import TodayCalendar from "@/components/calendar/TodayCalendar";
 import TodayKids from "@/components/leader/TodayKids";
+import { useLeading } from "@/components/nav/LeadingStrip";
 
 const STATUS_WORD: Record<string, string> = { draft: "Work in progress", ready: "Ready to go" };
 
 // "2026-12-20" → "Dec 20"
 function shortDate(d: string): string {
   return new Date(d + "T00:00:00").toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+// What a plan still needs before Sunday: each line links to the editor at the
+// section to fix (?section=).
+type Missing = { text: string; section: string | null };
+function missingFor(it: Itinerary, secs: Section[] | undefined): Missing[] {
+  if (!secs) return [];
+  if (secs.length === 0) return [{ text: "No sections yet", section: null }];
+  const out: Missing[] = [];
+  const game = secs.find((s) => s.section_type === "group_game" && (!s.chosen_game || s.chosen_game === "pick_at_time"));
+  if (game) out.push({ text: "No game picked", section: game.id });
+  const cards = secs.find((s) => s.section_type === "cue_cards" && !s.cue_deck_id);
+  if (cards) out.push({ text: "No deck linked", section: cards.id });
+  const verse = secs.find((s) => s.section_type === "memory_verse") ?? secs.find((s) => s.section_type === "memory_verse_check");
+  if (verse && !it.memory_verse?.trim()) out.push({ text: "No memory verse", section: verse.id });
+  return out;
 }
 
 function heroLabel(date: string, today: string): { text: string; cls: string } {
@@ -29,12 +46,27 @@ function heroLabel(date: string, today: string): { text: string; cls: string } {
 
 export default function Home() {
   const { can } = useMe();
+  const leading = useLeading(); // a Sunday being led on this phone: its button reads Resume
   // Every service on the next upcoming date. Kept on the phone, so coming
   // back to Today shows it at once while the fresh copy loads.
   const [heroes, setHeroes, cached] = useCachedState<Itinerary[]>("today:heroes", []);
   const [loading, setLoading] = useState(!cached);
   const [failed, setFailed] = useState(false); // read failed with nothing saved: don't say "Nothing planned yet"
   const today = todayLocal();
+  // Each hero's sections, for "what's still missing" (kept on the phone too).
+  const [heroSections, setHeroSections] = useCachedState<Record<string, Section[]>>("today:hero-sections", {});
+  const heroIds = heroes.map((h) => h.id).join(",");
+  useEffect(() => {
+    if (!heroIds) return;
+    const ids = heroIds.split(",");
+    supabase.from("itinerary_sections").select("*").in("itinerary_id", ids).order("position").then(({ data, error }) => {
+      if (error) return; // offline: keep what we had
+      const next: Record<string, Section[]> = Object.fromEntries(ids.map((i) => [i, []]));
+      for (const s of (data ?? []) as Section[]) next[s.itinerary_id]?.push(s);
+      setHeroSections(next);
+    }, () => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heroIds]);
 
   useEffect(() => {
     (async () => {
@@ -98,9 +130,25 @@ export default function Home() {
                   <Link href={`/itineraries/${h.id}/lead`}
                     className="shrink-0 flex items-center justify-center gap-2 h-11 px-5 rounded-full bg-ink text-cream font-semibold active:scale-[.98] transition-transform">
                     <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden><path d="M3 1.5v13l11-6.5z" /></svg>
-                    Lead
+                    {leading?.id === h.id ? "Resume" : "Lead"}
                   </Link>
                 </div>
+                {(() => {
+                  const missing = missingFor(h, heroSections[h.id]);
+                  if (!missing.length) return null;
+                  return (
+                    <ul aria-label="Still to plan" className="flex flex-wrap gap-x-3 gap-y-1 mt-1.5 text-[13px]">
+                      {missing.map((m) => (
+                        <li key={m.text}>
+                          <Link href={`/itineraries/${h.id}/edit${m.section ? `?section=${m.section}` : ""}`}
+                            className="inline-flex items-center gap-1 min-h-[32px] text-muted-ink underline underline-offset-4">
+                            <span aria-hidden className="w-1.5 h-1.5 rounded-full bg-amber-500" />{m.text}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  );
+                })()}
               </div>
             ))}
           </div>
