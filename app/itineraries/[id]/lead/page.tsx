@@ -194,6 +194,9 @@ export default function LeaderModePage() {
   const advance = async () => {
     if (!current) return;
     if (currentIdx === totalSecs - 1) justFinished.current = true; // the last one: save the recap
+    // The "partway through" question is for opening the page mid-Sunday, not
+    // for the leader who just tapped Next (it used to pop up after section 1).
+    setGateDismissed(true);
     const iso = new Date().toISOString();
     setEditingField(null);
     setSections((prev) => prev.map((s) => (s.id === current.id ? { ...s, completed: true, completed_at: iso } : s)));
@@ -226,9 +229,12 @@ export default function LeaderModePage() {
   if (!it) return <div className="card p-4">Loading…</div>;
 
   const timeline = buildTimeline(it.start_time, sections);
-  const showGate = doneSecs > 0 && !done && !gateDismissed;
 
   const ledAtMs = it.led_at ? Date.parse(it.led_at) : null;
+  // "You're partway through": only for progress left from an earlier run (no
+  // group start in the last 6 hours). Coming back from a game, verse check or
+  // cue cards mid-Sunday used to ask every time.
+  const showGate = doneSecs > 0 && !done && !gateDismissed && (ledAtMs == null || Date.now() - ledAtMs > SIX_HOURS);
   // Not started yet: nothing done, and no group start from the last 6 hours
   // (an older one is last week's run).
   const notStarted = !done && doneSecs === 0 && totalSecs > 0 && (ledAtMs == null || Date.now() - ledAtMs > SIX_HOURS);
@@ -371,7 +377,7 @@ export default function LeaderModePage() {
                   }}</Tick>}
             </div>
           </div>
-          <button onClick={setLedNow} className="btn btn-primary btn-lg w-full">▶ Start group</button>
+          <button onClick={() => { setGateDismissed(true); setLedNow(); }} className="btn btn-primary btn-lg w-full">▶ Start group</button>
           <p className="text-xs text-muted">The clock starts when you tap Start, so you can look the plan over first.</p>
         </div>
       ) : showGate ? (
