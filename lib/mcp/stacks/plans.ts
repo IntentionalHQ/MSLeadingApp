@@ -130,7 +130,7 @@ const SECTION_PROPS = {
   section_type: { type: "string", enum: [...SECTION_TYPES], description: "What kind of part of the morning this is." },
   duration_minutes: { type: "integer", minimum: 1, maximum: 240, description: "Minutes. Defaults by type." },
   instructions: { type: "string", description: "What the leader does. Plain words; never quote Scripture." },
-  script: { type: "string", description: "Words the leader says. NOT allowed on memory_verse, memory_verse_check or bible_reading sections." },
+  script: { type: "string", description: "Words the leader says. NOT allowed on memory_verse, memory_verse_check or bible_reading sections. Never write 'Read Luke 2:1-7' as a sentence: where a passage is read aloud, put the marker [READ: Luke 2:1-7] on its own line." },
   discussion_questions: { type: "string", description: "Questions, one per line." },
   notes: { type: "string", description: "Leader notes." },
 };
