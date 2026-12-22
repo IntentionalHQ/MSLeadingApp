@@ -15,6 +15,16 @@ import SaveIndicator from "@/components/outline/SaveIndicator";
 import { useSaveState } from "@/components/outline/useBlurSave";
 import { readLeading, setLeading } from "@/components/nav/LeadingStrip";
 import { gamePlayedText, loadRecap, saveRecap, saveRecapNotes, type Recap } from "@/lib/recap";
+import { PRACTICE_SECTIONS, PRACTICE_SUNDAY, isPracticeId } from "@/lib/practice";
+
+// Practice Sunday progress, kept for this browser tab only (sessionStorage) so
+// coming back from the practice game picks up where you were. Never stored.
+const PRACTICE_KEY = "msl-practice-run";
+type PracticeRun = { led_at: string | null; done: Record<string, string> }; // section id → completed_at
+function readPracticeRun(): PracticeRun {
+  try { return JSON.parse(sessionStorage.getItem(PRACTICE_KEY) ?? "null") ?? { led_at: null, done: {} }; }
+  catch { return { led_at: null, done: {} }; }
+}
 
 const SIX_HOURS = 6 * 60 * 60 * 1000;
 
@@ -33,7 +43,14 @@ export default function LeaderModePage() {
   const [noteOpenFor, setNoteOpenFor] = useState<string | null>(null); // section whose empty note box was opened
 
   const [failed, setFailed] = useState<LoadFail>("");
+  const practice = isPracticeId(id);
   const load = async () => {
+    if (practice) {
+      const run = readPracticeRun();
+      setIt({ ...PRACTICE_SUNDAY, led_at: run.led_at });
+      setSections(PRACTICE_SECTIONS.map((s) => (run.done[s.id] ? { ...s, completed: true, completed_at: run.done[s.id] } : { ...s })));
+      return;
+    }
     // Both reads at once (they used to wait for each other).
     const [{ data: it, error }, { data: secs, error: secErr }] = await Promise.all([
       supabase.from("itineraries").select("*").eq("id", id).maybeSingle(),
@@ -45,6 +62,14 @@ export default function LeaderModePage() {
     setIt(it as any); setSections((secs ?? []) as any);
   };
   useEffect(() => { load(); }, [id]);
+
+  // Practice: remember progress in this tab (see PracticeRun). Nothing goes to the database.
+  useEffect(() => {
+    if (!practice || !it) return;
+    const done: Record<string, string> = {};
+    for (const s of sections) if (s.completed && s.completed_at) done[s.id] = s.completed_at;
+    try { sessionStorage.setItem(PRACTICE_KEY, JSON.stringify({ led_at: it.led_at, done })); } catch { /* ignore */ }
+  }, [practice, it, sections]);
 
   // That week's big idea from the sermon series, for the Bible Reading
   // section. Quietly nothing if there's no series week or it can't be read.
@@ -81,43 +106,58 @@ export default function LeaderModePage() {
   // The strip that brings you back here from any screen (LeadingStrip): what
   // is being led and when this section's time is up. Cleared once finished.
   const ledMsNow = it?.led_at ? Date.parse(it.led_at) : null;
-  const runningNow = !!it && !done && !!current && (doneSecs > 0 || (ledMsNow != null && Date.now() - ledMsNow <= SIX_HOURS));
+  // Running = started in the last 6 hours. An old Sunday left unfinished (the
+  // last Next is often never tapped) isn't "being led" when opened later, so
+  // it no longer brings the strip back as "10,082:15 over".
+  const runningNow = !!it && !done && !!current && ledMsNow != null && Date.now() - ledMsNow <= SIX_HOURS;
   const prevDoneAtNow = currentIdx > 0 ? sections[currentIdx - 1]?.completed_at : null;
   useEffect(() => {
-    if (!it) return;
+    if (!it || practice) return; // a practice run never shows the Resume strip
     if (runningNow && current) {
       const start = Math.max(ledMsNow ?? Date.now(), prevDoneAtNow ? Date.parse(prevDoneAtNow) : 0);
       const mins = current.duration_minutes ?? 0;
-      setLeading({ id, title: it.title, section: current.title, endsAt: mins ? start + mins * 60000 : null });
+      setLeading({ id, title: it.title, section: current.title, endsAt: mins ? start + mins * 60000 : null, ledAt: ledMsNow });
     } else if (readLeading()?.id === id) {
       setLeading(null);
     }
   }, [it, id, runningNow, current?.id, current?.title, current?.duration_minutes, ledMsNow, prevDoneAtNow]);
 
-  // The recap saves itself when the last section is done (no separate step).
-  // Opening a finished Sunday saves it only if it was never saved; finishing
-  // again (after reopening a section) saves it again with the latest points.
+  // The recap saves itself when the last section is done on this screen (no
+  // separate step); finishing again after reopening a section saves it again
+  // with the latest points. Opening an already finished Sunday later never
+  // saves one: its points would be today's, not that Sunday's.
   const [recap, setRecap] = useState<Recap | null>(null);
-  const [recapState, setRecapState] = useState<"" | "saving" | "saved" | "error">("");
+  const [recapState, setRecapState] = useState<"" | "saving" | "saved" | "error" | "none">("");
   const [recapNotes, setRecapNotes] = useState("");
   const justFinished = useRef(false);
+  // One full save at a time: the notes timer and the box losing focus could
+  // both start one before the first had an id, and insert the recap twice.
+  const recapSaving = useRef(false);
   const saveFullRecap = async (r: Recap, notes?: string) => {
+    if (recapSaving.current) return;
+    recapSaving.current = true;
     setRecapState("saving");
-    const res = await saveRecap(r, notes ?? r.notes);
+    const res = await saveRecap(r, notes ?? r.notes, { refreshScores: true });
+    recapSaving.current = false;
     if (res.error) { setRecap(r); setRecapState("error"); return; }
     setRecap({ ...r, summaryId: res.id, notes: notes ?? r.notes });
     setRecapState("saved");
   };
   useEffect(() => {
-    if (!done) { setRecap(null); setRecapState(""); return; }
+    if (!done || practice) { setRecap(null); setRecapState(""); return; } // practice: no recap is saved
     let live = true;
     (async () => {
       setRecapState("saving");
       const out = await loadRecap(id);
       if (!live) return;
-      if ("fail" in out) { setRecapState("error"); return; }
+      // Only a Sunday just finished here offers Try again (anything else would save today's numbers).
+      if ("fail" in out) { setRecapState(justFinished.current ? "error" : ""); return; }
       setRecapNotes(out.recap.notes);
-      if (out.recap.summaryId && !justFinished.current) { setRecap(out.recap); setRecapState("saved"); return; }
+      if (!justFinished.current) {
+        if (out.recap.summaryId) { setRecap(out.recap); setRecapState("saved"); }
+        else setRecapState("none"); // finished before, never saved: Summary can add one
+        return;
+      }
       justFinished.current = false;
       await saveFullRecap(out.recap);
     })();
@@ -169,6 +209,9 @@ export default function LeaderModePage() {
   const advance = async () => {
     if (!current) return;
     if (currentIdx === totalSecs - 1) justFinished.current = true; // the last one: save the recap
+    // The "partway through" question is for opening the page mid-Sunday, not
+    // for the leader who just tapped Next (it used to pop up after section 1).
+    setGateDismissed(true);
     const iso = new Date().toISOString();
     setEditingField(null);
     setSections((prev) => prev.map((s) => (s.id === current.id ? { ...s, completed: true, completed_at: iso } : s)));
@@ -188,6 +231,7 @@ export default function LeaderModePage() {
   // after the current section has already moved on.
   const patchSection = (sid: string, patch: Partial<Section>) => {
     setSections((prev) => prev.map((s) => (s.id === sid ? { ...s, ...patch } : s)));
+    if (practice) return; // practice: change it on screen only
     return track(supabase.from("itinerary_sections").update(patch).eq("id", sid));
   };
 
@@ -200,9 +244,12 @@ export default function LeaderModePage() {
   if (!it) return <div className="card p-4">Loading…</div>;
 
   const timeline = buildTimeline(it.start_time, sections);
-  const showGate = doneSecs > 0 && !done && !gateDismissed;
 
   const ledAtMs = it.led_at ? Date.parse(it.led_at) : null;
+  // "You're partway through": only for progress left from an earlier run (no
+  // group start in the last 6 hours). Coming back from a game, verse check or
+  // cue cards mid-Sunday used to ask every time.
+  const showGate = doneSecs > 0 && !done && !gateDismissed && (ledAtMs == null || Date.now() - ledAtMs > SIX_HOURS);
   // Not started yet: nothing done, and no group start from the last 6 hours
   // (an older one is last week's run).
   const notStarted = !done && doneSecs === 0 && totalSecs > 0 && (ledAtMs == null || Date.now() - ledAtMs > SIX_HOURS);
@@ -246,7 +293,7 @@ export default function LeaderModePage() {
   } else if (current?.section_type === "group_game") {
     if (current.chosen_game && current.chosen_game !== "pick_at_time") {
       action = { href: gameRoutePath(id, current.chosen_game), label: `🎮 Play ${gameLabel(current.chosen_game)}`, short: `Play ${gameLabel(current.chosen_game)}`, primary: true };
-      extras.push({ href: `/itineraries/${id}/games`, label: "Change game" });
+      if (!practice) extras.push({ href: `/itineraries/${id}/games`, label: "Change game" });
     } else {
       action = { href: `/itineraries/${id}/games`, label: "🎮 Choose a game", short: "Choose a game", primary: true };
     }
@@ -265,8 +312,8 @@ export default function LeaderModePage() {
         subtitle={notStarted
           ? `${totalSecs} section${totalSecs === 1 ? "" : "s"} · not started`
           : <Tick>{(now) => `${doneSecs}/${totalSecs} · Group ${fmt(clock(now).groupElapsed)}`}</Tick>}
-        backHref={`/itineraries/${id}/edit`}
-        backLabel="Outline"
+        backHref={practice ? "/" : `/itineraries/${id}/edit`}
+        backLabel={practice ? "Home" : "Outline"}
       />
       <div className="w-full bg-line2 rounded-full h-2 overflow-hidden">
         <div className="bg-cream h-2" style={{ width: `${totalSecs ? (doneSecs / totalSecs) * 100 : 0}%` }} />
@@ -282,10 +329,14 @@ export default function LeaderModePage() {
           <div className="card p-5 space-y-3">
             <div className="text-center">
               <h1>🎉 Group Complete</h1>
+              {practice && (
+                <p className="text-sm mt-2">That's a whole Sunday. On a real one, the recap (lesson, game, winner and points) saves itself right here.</p>
+              )}
               <p className="text-sm text-muted mt-1" role="status">
                 {recapState === "saving" ? "Saving the recap…"
                   : recapState === "saved" ? "Recap saved to History ✓"
-                  : recapState === "error" ? "Couldn't save the recap yet." : ""}
+                  : recapState === "error" ? "Couldn't save the recap yet."
+                  : recapState === "none" ? "No recap was saved for this Sunday. Add one from Open summary." : ""}
               </p>
               {recapState === "error" && (
                 <button type="button" className="btn btn-primary mt-2"
@@ -322,7 +373,7 @@ export default function LeaderModePage() {
           <div className="flex flex-wrap gap-2 justify-center">
             <button onClick={previous} className="btn btn-ghost">← Reopen last section</button>
             <button onClick={restart} className="btn btn-ghost">Start over</button>
-            <Link href={`/itineraries/${id}/summary`} className="btn btn-ghost">Open summary</Link>
+            {!practice && <Link href={`/itineraries/${id}/summary`} className="btn btn-ghost">Open summary</Link>}
             <Link href="/" className="btn btn-primary">Done</Link>
           </div>
         </div>
@@ -342,7 +393,7 @@ export default function LeaderModePage() {
                   }}</Tick>}
             </div>
           </div>
-          <button onClick={setLedNow} className="btn btn-primary btn-lg w-full">▶ Start group</button>
+          <button onClick={() => { setGateDismissed(true); setLedNow(); }} className="btn btn-primary btn-lg w-full">▶ Start group</button>
           <p className="text-xs text-muted">The clock starts when you tap Start, so you can look the plan over first.</p>
         </div>
       ) : showGate ? (

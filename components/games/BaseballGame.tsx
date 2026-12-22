@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { saveGame } from "@/lib/gameSave";
+import { inPractice } from "@/lib/practice";
 import type { Team, Question } from "@/lib/types";
 
 type Difficulty = "single" | "double" | "triple" | "home_run";
@@ -176,7 +177,7 @@ export default function BaseballGame({ itineraryId, backHref, backLabel = "← A
       details: { innings: state.inning, sudden_death: suddenDeath },
     });
     if (!ok) { setSaved(false); return; }
-    alert("Game recorded.");
+    if (!inPractice()) alert("Game recorded."); // practice: saveGame already said nothing was saved
   };
 
   const restart = () => { setState(initial); setGameOver(null); setSaved(false); setSuddenDeath(false); setPopFly(false); clearAtBat(); };

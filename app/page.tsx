@@ -11,6 +11,8 @@ import { ScoreCard } from "@/components/ScoreBar";
 import TodayCalendar from "@/components/calendar/TodayCalendar";
 import TodayKids from "@/components/leader/TodayKids";
 import { useLeading } from "@/components/nav/LeadingStrip";
+import { PRACTICE_START } from "@/lib/practice";
+import WelcomeCard from "@/components/nav/WelcomeCard";
 
 const STATUS_WORD: Record<string, string> = { draft: "Work in progress", ready: "Ready to go" };
 
@@ -26,7 +28,8 @@ function missingFor(it: Itinerary, secs: Section[] | undefined): Missing[] {
   if (!secs) return [];
   if (secs.length === 0) return [{ text: "No sections yet", section: null }];
   const out: Missing[] = [];
-  const game = secs.find((s) => s.section_type === "group_game" && (!s.chosen_game || s.chosen_game === "pick_at_time"));
+  // "Let the leader pick during group" (pick_at_time) is a choice, not a gap.
+  const game = secs.find((s) => s.section_type === "group_game" && !s.chosen_game);
   if (game) out.push({ text: "No game picked", section: game.id });
   const cards = secs.find((s) => s.section_type === "cue_cards" && !s.cue_deck_id);
   if (cards) out.push({ text: "No deck linked", section: cards.id });
@@ -96,6 +99,8 @@ export default function Home() {
   return (
     <div className="space-y-5">
       {/* Next up: a compact cream card with one obvious button */}
+      <WelcomeCard />
+
       <section className="rounded-[24px] bg-cream text-ink px-4 py-3.5">
         {loading ? (
           <div role="status" aria-label="Loading" className="space-y-2 py-1"><SkeletonBlock className="h-3.5 w-28 !bg-ink/10" /><SkeletonBlock className="h-6 w-2/3 !bg-ink/10" /><SkeletonBlock className="h-4 w-1/2 !bg-ink/10" /></div>
@@ -171,6 +176,10 @@ export default function Home() {
       <TodayCalendar />
 
       <ScoreCard />
+
+      <Link href={PRACTICE_START} className="block text-center text-sm text-muted underline underline-offset-4 py-2">
+        Try a practice Sunday (nothing is saved)
+      </Link>
     </div>
   );
 }

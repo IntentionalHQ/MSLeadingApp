@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import ScoreBar from "@/components/ScoreBar";
+import PracticeBanner from "@/components/nav/PracticeBanner";
 import HouseMark from "@/components/nav/HouseMark";
 import { chromeFor } from "@/components/nav/routes";
 import { supabase } from "@/lib/supabase";
@@ -101,6 +102,7 @@ export default function TopNav() {
           </Link>
           <ScoreBar />
         </div>
+        <PracticeBanner />
       </div>
     );
   }

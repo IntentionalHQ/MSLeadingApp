@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { inPractice } from "@/lib/practice";
 import { shuffle } from "@/lib/shuffle";
 import {
   TRUE_FALSE_QUESTIONS,
@@ -161,7 +162,7 @@ export default function TrueFalseShowdownGame({
   };
 
   const saveResult = async () => {
-    if (saved) return;
+    if (saved || inPractice()) return; // Practice Sunday: nothing is saved
     setSaved(true);
     try {
       await supabase.from("game_results").insert({
