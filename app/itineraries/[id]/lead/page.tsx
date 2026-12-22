@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase, safeUpdate } from "@/lib/supabase";
 import type { Itinerary, Section } from "@/lib/types";
@@ -13,6 +13,8 @@ import LoadFailed, { loadFail, type LoadFail } from "@/components/LoadFailed";
 import AutoTextarea from "@/components/AutoTextarea";
 import SaveIndicator from "@/components/outline/SaveIndicator";
 import { useSaveState } from "@/components/outline/useBlurSave";
+import { readLeading, setLeading } from "@/components/nav/LeadingStrip";
+import { gamePlayedText, loadRecap, saveRecap, saveRecapNotes, type Recap } from "@/lib/recap";
 
 const SIX_HOURS = 6 * 60 * 60 * 1000;
 
@@ -66,6 +68,68 @@ export default function LeaderModePage() {
   const doneSecs = sections.filter((s) => s.completed).length;
   const done = totalSecs > 0 && currentIdx === -1;
 
+  // The strip that brings you back here from any screen (LeadingStrip): what
+  // is being led and when this section's time is up. Cleared once finished.
+  const ledMsNow = it?.led_at ? Date.parse(it.led_at) : null;
+  const runningNow = !!it && !done && !!current && (doneSecs > 0 || (ledMsNow != null && Date.now() - ledMsNow <= SIX_HOURS));
+  const prevDoneAtNow = currentIdx > 0 ? sections[currentIdx - 1]?.completed_at : null;
+  useEffect(() => {
+    if (!it) return;
+    if (runningNow && current) {
+      const start = Math.max(ledMsNow ?? Date.now(), prevDoneAtNow ? Date.parse(prevDoneAtNow) : 0);
+      const mins = current.duration_minutes ?? 0;
+      setLeading({ id, title: it.title, section: current.title, endsAt: mins ? start + mins * 60000 : null });
+    } else if (readLeading()?.id === id) {
+      setLeading(null);
+    }
+  }, [it, id, runningNow, current?.id, current?.title, current?.duration_minutes, ledMsNow, prevDoneAtNow]);
+
+  // The recap saves itself when the last section is done (no separate step).
+  // Opening a finished Sunday saves it only if it was never saved; finishing
+  // again (after reopening a section) saves it again with the latest points.
+  const [recap, setRecap] = useState<Recap | null>(null);
+  const [recapState, setRecapState] = useState<"" | "saving" | "saved" | "error">("");
+  const [recapNotes, setRecapNotes] = useState("");
+  const justFinished = useRef(false);
+  const saveFullRecap = async (r: Recap, notes?: string) => {
+    setRecapState("saving");
+    const res = await saveRecap(r, notes ?? r.notes);
+    if (res.error) { setRecap(r); setRecapState("error"); return; }
+    setRecap({ ...r, summaryId: res.id, notes: notes ?? r.notes });
+    setRecapState("saved");
+  };
+  useEffect(() => {
+    if (!done) { setRecap(null); setRecapState(""); return; }
+    let live = true;
+    (async () => {
+      setRecapState("saving");
+      const out = await loadRecap(id);
+      if (!live) return;
+      if ("fail" in out) { setRecapState("error"); return; }
+      setRecapNotes(out.recap.notes);
+      if (out.recap.summaryId && !justFinished.current) { setRecap(out.recap); setRecapState("saved"); return; }
+      justFinished.current = false;
+      await saveFullRecap(out.recap);
+    })();
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [done, id]);
+  // "How did it go?" saves as you type (a moment after you stop).
+  const notesTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveNotes = async (text: string) => {
+    if (!recap) return;
+    if (notesTimer.current) { clearTimeout(notesTimer.current); notesTimer.current = null; }
+    if (!recap.summaryId) { await saveFullRecap(recap, text); return; }
+    setRecapState("saving");
+    const { error } = await saveRecapNotes(recap.summaryId, text);
+    setRecapState(error ? "error" : "saved");
+    if (!error) setRecap((r) => (r ? { ...r, notes: text } : r));
+  };
+  const typeNotes = (text: string) => {
+    setRecapNotes(text);
+    if (notesTimer.current) clearTimeout(notesTimer.current);
+    notesTimer.current = setTimeout(() => saveNotes(text), 900);
+  };
 
   // Lead-mode progress survives bad church Wi-Fi: a lost connection queues
   // the write (lib/offline) and the save indicator shows a refusal. These
@@ -94,6 +158,7 @@ export default function LeaderModePage() {
 
   const advance = async () => {
     if (!current) return;
+    if (currentIdx === totalSecs - 1) justFinished.current = true; // the last one: save the recap
     const iso = new Date().toISOString();
     setEditingField(null);
     setSections((prev) => prev.map((s) => (s.id === current.id ? { ...s, completed: true, completed_at: iso } : s)));
@@ -203,12 +268,52 @@ export default function LeaderModePage() {
           <Link href={`/itineraries/${id}/edit`} className="btn btn-primary">Plan it in the outline</Link>
         </div>
       ) : done ? (
-        <div className="card p-6 text-center space-y-3">
-          <h1>🎉 Group Complete</h1>
+        <div className="space-y-3">
+          <div className="card p-5 space-y-3">
+            <div className="text-center">
+              <h1>🎉 Group Complete</h1>
+              <p className="text-sm text-muted mt-1" role="status">
+                {recapState === "saving" ? "Saving the recap…"
+                  : recapState === "saved" ? "Recap saved to History ✓"
+                  : recapState === "error" ? "Couldn't save the recap yet." : ""}
+              </p>
+              {recapState === "error" && (
+                <button type="button" className="btn btn-primary mt-2"
+                  onClick={async () => {
+                    if (recap) { await saveFullRecap(recap, recapNotes); return; }
+                    const out = await loadRecap(id);
+                    if ("fail" in out) { setRecapState("error"); return; }
+                    await saveFullRecap(out.recap, recapNotes || out.recap.notes);
+                  }}>
+                  Try again
+                </button>
+              )}
+            </div>
+            {recap && (
+              <div className="text-sm space-y-1 border-t border-line2 pt-3">
+                <div><span className="text-muted">Lesson:</span> {recap.it.lesson_title ?? "—"}{recap.it.bible_passage ? ` · ${recap.it.bible_passage}` : ""}</div>
+                <div><span className="text-muted">Game:</span> {gamePlayedText(recap) ?? "—"}</div>
+                <div><span className="text-muted">Winner:</span> {recap.winnerId ? recap.teams.find((t) => t.id === recap.winnerId)?.name ?? "?" : "—"}</div>
+                {recap.teams.length > 0 && (
+                  <div><span className="text-muted">Points today:</span> {recap.teams.map((t) => `${t.name} ${recap.pointsEarned[t.id] ?? 0}`).join(" · ")}</div>
+                )}
+              </div>
+            )}
+            {recap && (
+              <div>
+                <label htmlFor="recap-notes">How did it go?</label>
+                <AutoTextarea id="recap-notes" saveOnLeave rows={3} value={recapNotes}
+                  placeholder="Anything to remember about today (optional)"
+                  onChange={(e) => typeNotes(e.target.value)}
+                  onBlur={(e) => { if (e.target.value !== recap.notes) saveNotes(e.target.value); }} />
+              </div>
+            )}
+          </div>
           <div className="flex flex-wrap gap-2 justify-center">
             <button onClick={previous} className="btn btn-ghost">← Reopen last section</button>
             <button onClick={restart} className="btn btn-ghost">Start over</button>
-            <Link href={`/itineraries/${id}/summary`} className="btn btn-primary btn-lg">Go to Summary</Link>
+            <Link href={`/itineraries/${id}/summary`} className="btn btn-ghost">Open summary</Link>
+            <Link href="/" className="btn btn-primary">Done</Link>
           </div>
         </div>
       ) : notStarted ? (

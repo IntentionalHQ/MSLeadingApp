@@ -10,6 +10,7 @@ import type { Itinerary } from "@/lib/types";
 import { ScoreCard } from "@/components/ScoreBar";
 import TodayCalendar from "@/components/calendar/TodayCalendar";
 import TodayKids from "@/components/leader/TodayKids";
+import { useLeading } from "@/components/nav/LeadingStrip";
 
 const STATUS_WORD: Record<string, string> = { draft: "Work in progress", ready: "Ready to go" };
 
@@ -29,6 +30,7 @@ function heroLabel(date: string, today: string): { text: string; cls: string } {
 
 export default function Home() {
   const { can } = useMe();
+  const leading = useLeading(); // a Sunday being led on this phone: its button reads Resume
   // Every service on the next upcoming date. Kept on the phone, so coming
   // back to Today shows it at once while the fresh copy loads.
   const [heroes, setHeroes, cached] = useCachedState<Itinerary[]>("today:heroes", []);
@@ -98,7 +100,7 @@ export default function Home() {
                   <Link href={`/itineraries/${h.id}/lead`}
                     className="shrink-0 flex items-center justify-center gap-2 h-11 px-5 rounded-full bg-ink text-cream font-semibold active:scale-[.98] transition-transform">
                     <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden><path d="M3 1.5v13l11-6.5z" /></svg>
-                    Lead
+                    {leading?.id === h.id ? "Resume" : "Lead"}
                   </Link>
                 </div>
               </div>
