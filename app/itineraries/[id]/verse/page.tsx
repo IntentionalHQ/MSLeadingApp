@@ -7,6 +7,7 @@ import { useMe } from "@/lib/me";
 import { todayLocal } from "@/lib/dates";
 import type { Itinerary, Team, Student } from "@/lib/types";
 import PageHeader from "@/components/PageHeader";
+import { showToast } from "@/components/Toast";
 
 const REASON = "Memory verse recites";
 
@@ -32,6 +33,8 @@ export default function VerseCheckPage() {
   const bumping = useRef(new Set<string>()); // teams with a ±1 still saving
   const tapping = useRef(new Set<string>()); // kids whose tap is still saving
   const doneRef = useRef(done);
+  const teamsRef = useRef(teams);
+  teamsRef.current = teams;
   const setDone = (f: (prev: Set<string>) => Set<string>) => setDoneState((prev) => (doneRef.current = f(prev)));
 
   const say = (msg: string) => { setFlash(msg); setTimeout(() => setFlash(""), 4000); };
@@ -75,7 +78,7 @@ export default function VerseCheckPage() {
 
   // Show the tap at once, save it, then give (or take back) the team's point.
   // One save per kid at a time, so a double tap can't give two points.
-  const toggle = async (s: Student) => {
+  const toggle = async (s: Student, fromUndo = false): Promise<void> => {
     if (tapping.current.has(s.id)) return;
     tapping.current.add(s.id);
     try {
@@ -90,22 +93,36 @@ export default function VerseCheckPage() {
         ? await supabase.from("memory_verse_recites").delete().eq("itinerary_id", id).eq("student_id", s.id)
         : await supabase.from("memory_verse_recites").upsert({ itinerary_id: id, student_id: s.id, success: true });
       if (error) { flip(wasDone); say("Couldn't save that tap. Try again."); return; }
-      const team = s.team_id ? teams.find((t) => t.id === s.team_id) : undefined;
+      const team = s.team_id ? teamsRef.current.find((t) => t.id === s.team_id) : undefined;
+      let scored = !!team;
       if (team && !(await changeScore(team.id, wasDone ? -1 : 1))) {
+        scored = false;
         say(`Saved ${s.name}'s check mark, but the score didn't change. Use the ±1 buttons to fix it.`);
+      }
+      if (!fromUndo) {
+        const pts = scored && team ? ` · ${team.name} ${wasDone ? "−1" : "+1"}` : "";
+        showToast(`${s.name} ${wasDone ? "unticked" : "said the verse"}${pts}`, { undo: () => toggleRef.current(s, true) });
       }
     } finally { tapping.current.delete(s.id); }
   };
+  const toggleRef = useRef(toggle);
+  toggleRef.current = toggle;
 
   // Fix-ups that don't belong to one kid (an extra kid we forgot to enter).
-  const bump = async (teamId: string, delta: number) => {
+  const bump = async (teamId: string, delta: number, fromUndo = false): Promise<void> => {
     // One change per team at a time: a double tap used to apply twice from
     // the same starting count (−1 twice past the 0 floor).
     if (bumping.current.has(teamId)) return;
     if ((applied[teamId] ?? 0) + delta < 0) return;
     bumping.current.add(teamId);
-    try { await changeScore(teamId, delta); } finally { bumping.current.delete(teamId); }
+    let ok = false;
+    try { ok = await changeScore(teamId, delta); } finally { bumping.current.delete(teamId); }
+    const team = teamsRef.current.find((t) => t.id === teamId);
+    if (ok && !fromUndo) showToast(`${team?.name ?? "Team"} ${delta > 0 ? "+" : "−"}${Math.abs(delta)}`, { undo: () => bumpRef.current(teamId, -delta, true) });
+    else if (!ok) say("Couldn't change the score. Check you're signed in and try again.");
   };
+  const bumpRef = useRef(bump);
+  bumpRef.current = bump;
 
   if (failed && !it) return (
     <div className="space-y-4">

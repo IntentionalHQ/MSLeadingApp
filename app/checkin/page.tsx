@@ -6,6 +6,7 @@ import { useMe, displayName } from "@/lib/me";
 import { todayLocal } from "@/lib/dates";
 import type { Student, Team } from "@/lib/types";
 import { useTeams } from "@/components/ScoreBar";
+import { showToast } from "@/components/Toast";
 import PageHeader from "@/components/PageHeader";
 import DateInput from "@/components/DateInput";
 import { ToolsTabs } from "@/components/nav/SectionTabs";
@@ -87,6 +88,8 @@ export default function CheckinPage() {
   }, [loadAttendance]);
 
   const say = (msg: string) => { setFlash(msg); setTimeout(() => setFlash(""), 4000); };
+  const reload = useRef(loadAttendance);
+  reload.current = loadAttendance;
 
   const here = useMemo(() => new Map(rows.filter((r) => r.service_date === date).map((r) => [r.student_id, r])), [rows, date]);
   const firstTimersToday = [...here.values()].filter((r) => r.first_visit).length;
@@ -96,18 +99,32 @@ export default function CheckinPage() {
     if (busy.has(s.id)) return;
     setBusy((b) => new Set(b).add(s.id));
     const row = here.get(s.id);
+    const day = date;
+    let ok = true;
     if (row) {
       setRows((rs) => rs.filter((r) => r.id !== row.id));
       const { error } = await supabase.from("attendance").delete().eq("id", row.id);
-      if (error) say(`Couldn't undo ${s.name}. Try again.`);
+      if (error) { ok = false; say(`Couldn't undo ${s.name}. Try again.`); }
     } else {
       const { data, error } = await supabase.from("attendance")
-        .insert({ student_id: s.id, service_date: date }).select().single();
-      if (error && error.code !== "23505") say(`Couldn't check in ${s.name}. Try again.`);
+        .insert({ student_id: s.id, service_date: day }).select().single();
+      if (error && error.code !== "23505") { ok = false; say(`Couldn't check in ${s.name}. Try again.`); }
       if (data) setRows((rs) => [...rs.filter((r) => r.id !== data.id), data as Attendance]);
     }
     await loadAttendance();
     setBusy((b) => { const n = new Set(b); n.delete(s.id); return n; });
+    // A checked-in kid folds away under "Here", so offer the way back.
+    if (ok) showToast(row ? `${s.name} unchecked` : `${s.name} checked in`, { undo: () => setPresent(s, !!row, day) });
+  }
+
+  // Undo from the toast: put the kid's check-in for that day back as it was.
+  // (Reads the latest list through a ref; the date on screen may have moved.)
+  async function setPresent(s: Student, on: boolean, day: string) {
+    const { error } = on
+      ? await supabase.from("attendance").insert({ student_id: s.id, service_date: day })
+      : await supabase.from("attendance").delete().eq("student_id", s.id).eq("service_date", day);
+    if (error && error.code !== "23505") say(`Couldn't undo ${s.name}. Try again.`);
+    await reload.current();
   }
 
   async function addKid(name: string, firstVisit: boolean, team: TeamChoice = "random"): Promise<boolean> {
