@@ -263,7 +263,11 @@ export default function TeamsPage() {
       </>
       )}
 
-      <Link href="/summaries" className="btn btn-ghost w-full">📜 Past Seasons & Sundays</Link>
+      <div className="grid grid-cols-2 gap-2">
+        {/* Full-screen live scores to cast to the room TV. */}
+        <Link href="/scoreboard" className="btn btn-ghost">📺 TV scoreboard</Link>
+        <Link href="/summaries" className="btn btn-ghost">📜 Past seasons</Link>
+      </div>
 
       {scoring && teams.find((t) => t.id === scoring) && (
         <ScorePanel team={teams.find((t) => t.id === scoring)!} contestId={contest?.id ?? null}
