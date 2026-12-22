@@ -181,7 +181,8 @@ export function ScorePanel({ team, onClose, onChanged, defaultReason = null, con
   };
 
   const give = (delta: number) => change(delta, reason.trim() || defaultReason);
-  const undo = () => last && change(-last.delta, `Undo: ${last.reason ?? `${last.delta > 0 ? "+" : ""}${last.delta}`}`.slice(0, 200), true);
+  // Same wording as Teams uses, so Teams can tell which change this took back.
+  const undo = () => last && change(-last.delta, `Undo: ${last.reason ?? signed(last.delta)}`.slice(0, 200), true);
   const signed = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
 
   return createPortal(

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { supabase, safeAddPoints } from "@/lib/supabase";
 import { useCachedState } from "@/lib/cache";
 import { notifyTeamsChanged, ScorePanel } from "@/components/ScoreBar";
@@ -37,7 +37,8 @@ export default function TeamsPage() {
   const [newStudent, setNewStudent] = useState("");
   const [history, setHistory] = useCachedState<ScoreEvent[]>("teams:history", []);
   const [scoring, setScoring] = useState<string | null>(null); // team whose score panel is open
-  const [undone, setUndone] = useState<Set<string>>(new Set()); // events taken back from this screen
+  const [undoneHere, setUndone] = useState<Set<string>>(new Set()); // taken back on this screen, before the reload shows it
+  const undone = useMemo(() => { const u = undoneEvents(history); undoneHere.forEach((id) => u.add(id)); return u; }, [history, undoneHere]);
   const [ending, setEnding] = useState(false); // End season confirmation showing
   const [showNewContest, setShowNewContest] = useState(false);
   const [spinning, setSpinning] = useState<{ studentId: string; teamName: string } | null>(null);
@@ -68,7 +69,7 @@ export default function TeamsPage() {
     const delta = putBack ? e.points : -e.points;
     const ok = await safeAddPoints({
       p_team_id: e.team_id, p_points: delta,
-      p_reason: putBack ? e.reason : `Undo: ${e.reason || signed(e.points)}`.slice(0, 200),
+      p_reason: putBack ? e.reason : undoReason(e),
       p_itinerary_id: e.itinerary_id ?? null, p_contest_id: e.contest_id ?? null,
     });
     if (!ok) { alert("Couldn't change the score. Check you're signed in and try again."); return; }
@@ -279,6 +280,30 @@ type ScoreEvent = {
   id: string; team_id: string; points: number; reason: string | null;
   itinerary_id: string | null; contest_id: string | null; created_at: string;
 };
+
+const undoReason = (e: Pick<ScoreEvent, "reason" | "points">) => `Undo: ${e.reason || signed(e.points)}`.slice(0, 200);
+
+/**
+ * Which events have been taken back, worked out from the "Undo: …" entries
+ * themselves, so it survives a reload and shows the same on every phone.
+ * Oldest first, each undo is paired with the latest earlier change it
+ * reverses (same team, opposite points, matching reason) not yet paired.
+ * Only within the loaded list: an undo of an older change just shows.
+ */
+function undoneEvents(events: ScoreEvent[]): Set<string> {
+  const done = new Set<string>();
+  const open: ScoreEvent[] = [];
+  for (const e of [...events].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+    if (!(e.reason ?? "").startsWith("Undo")) { open.push(e); continue; }
+    for (let i = open.length - 1; i >= 0; i--) {
+      const o = open[i];
+      if (o.team_id === e.team_id && o.points === -e.points && undoReason(o) === e.reason) {
+        done.add(o.id); open.splice(i, 1); break;
+      }
+    }
+  }
+  return done;
+}
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
 const dayKey = (iso: string) => new Date(iso).toLocaleDateString("en-CA");
