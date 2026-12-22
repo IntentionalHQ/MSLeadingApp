@@ -54,6 +54,8 @@ export default function TeamsPage() {
     setTeams((t ?? []) as any); setStudents((s ?? []) as any); setHistory(h ?? []);
   };
   useEffect(() => { load(); }, []);
+  // Check-in's "N kids without a team · Assign" opens the roster.
+  useEffect(() => { if (new URLSearchParams(location.search).get("tab") === "roster") setTab("roster"); }, []);
 
   const addPoints = async (teamId: string, delta: number) => {
     const team = teams.find((t) => t.id === teamId);

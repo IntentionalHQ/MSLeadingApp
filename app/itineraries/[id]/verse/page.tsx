@@ -3,21 +3,38 @@ import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase, safeAddPoints } from "@/lib/supabase";
 import { notifyTeamsChanged } from "@/components/ScoreBar";
+import { useMe } from "@/lib/me";
+import { todayLocal } from "@/lib/dates";
 import type { Itinerary, Team, Student } from "@/lib/types";
 import PageHeader from "@/components/PageHeader";
 
+const REASON = "Memory verse recites";
+
+// Memory Verse Check. Kids checked in for this Sunday come first and the rest
+// of the roster folds away. Each tap gives the kid's team its point straight
+// away, and tapping again takes it back, so there's nothing to sync at the end.
+// If Check-in isn't used (switched off, or nobody checked in yet) the whole
+// roster shows, as before.
 export default function VerseCheckPage() {
   const { id } = useParams<{ id: string }>();
+  const { can } = useMe();
   const [it, setIt] = useState<Itinerary | null>(null);
   const [teams, setTeams] = useState<Team[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
-  const [done, setDone] = useState<Set<string>>(new Set());
-  // How many points were already applied to each team for THIS itinerary via memory verse.
+  const [done, setDoneState] = useState<Set<string>>(new Set());
+  // Kids checked in for this Sunday; null = not using check-in here.
+  const [present, setPresent] = useState<Set<string> | null>(null);
+  // Points given to each team for THIS Sunday's verse (from score_events).
   const [applied, setApplied] = useState<Record<string, number>>({});
-  const [saving, setSaving] = useState(false);
+  const [open, setOpen] = useState<Set<string>>(new Set()); // teams with "Not checked in" unfolded
   const [flash, setFlash] = useState("");
   const [failed, setFailed] = useState<"" | "missing" | "error">("");
   const bumping = useRef(new Set<string>()); // teams with a ±1 still saving
+  const tapping = useRef(new Set<string>()); // kids whose tap is still saving
+  const doneRef = useRef(done);
+  const setDone = (f: (prev: Set<string>) => Set<string>) => setDoneState((prev) => (doneRef.current = f(prev)));
+
+  const say = (msg: string) => { setFlash(msg); setTimeout(() => setFlash(""), 4000); };
 
   const load = async () => {
     const [{ data: it, error: itErr }, { data: t, error: tErr }, { data: s, error: sErr }, { data: r, error: rErr }, { data: events, error: eErr }] = await Promise.all([
@@ -25,73 +42,69 @@ export default function VerseCheckPage() {
       supabase.from("teams").select("*").order("name"),
       supabase.from("students").select("*").order("name"),
       supabase.from("memory_verse_recites").select("student_id").eq("itinerary_id", id),
-      supabase.from("score_events").select("team_id,points").eq("itinerary_id", id).eq("reason", "Memory verse recites"),
+      supabase.from("score_events").select("team_id,points").eq("itinerary_id", id).eq("reason", REASON),
     ]);
     // A failed read used to leave "Loading…" up for good, or (for the other
     // lists) wipe the check marks and the applied counts off the screen.
     if (itErr || tErr || sErr || rErr || eErr) { if (!it) setFailed("error"); return; }
     if (!it) { setFailed("missing"); return; }
     setFailed("");
-    setIt(it as any); setTeams((t ?? []) as any); setStudents((s ?? []) as any);
-    setDone(new Set((r ?? []).map((x: any) => x.student_id)));
+    setIt(it as Itinerary); setTeams((t ?? []) as Team[]); setStudents((s ?? []) as Student[]);
+    setDone(() => new Set((r ?? []).map((x: { student_id: string }) => x.student_id)));
     const a: Record<string, number> = {};
-    for (const e of (events ?? [])) a[e.team_id] = (a[e.team_id] || 0) + e.points;
+    for (const e of (events ?? []) as { team_id: string; points: number }[]) a[e.team_id] = (a[e.team_id] || 0) + e.points;
     setApplied(a);
-  };
-  useEffect(() => { load(); }, [id]);
 
-  // Show the tap at once, then save. (It used to save first and then put back
-  // the set it started from, so tapping kid B before kid A's save came back
-  // wiped A's check mark, and Sync then gave the team a point too few.)
-  const toggle = async (studentId: string) => {
-    const wasDone = done.has(studentId);
-    const flip = (on: boolean) => setDone((prev) => {
-      const next = new Set(prev);
-      if (on) next.add(studentId); else next.delete(studentId);
-      return next;
-    });
-    flip(!wasDone);
-    const { error } = wasDone
-      ? await supabase.from("memory_verse_recites").delete().eq("itinerary_id", id).eq("student_id", studentId)
-      : await supabase.from("memory_verse_recites").upsert({ itinerary_id: id, student_id: studentId, success: true });
-    if (error) { flip(wasDone); setFlash("Couldn't save that tap. Try again."); setTimeout(() => setFlash(""), 2500); }
+    // Who's here: this Sunday's check-ins (its date, or today if it has none).
+    // Any problem reading them just means the whole roster shows.
+    if (!can("checkin")) { setPresent(null); return; }
+    const day = (it as Itinerary).scheduled_date || todayLocal();
+    const att = await supabase.from("attendance").select("student_id").eq("service_date", day);
+    const ids = new Set(((att.data ?? []) as { student_id: string }[]).map((x) => x.student_id));
+    setPresent(att.error || ids.size === 0 ? null : ids);
+  };
+  useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const changeScore = async (teamId: string, delta: number): Promise<boolean> => {
+    if (!(await safeAddPoints({ p_team_id: teamId, p_points: delta, p_reason: REASON, p_itinerary_id: id }))) return false;
+    notifyTeamsChanged();
+    setApplied((a) => ({ ...a, [teamId]: (a[teamId] ?? 0) + delta }));
+    setTeams((ts) => ts.map((x) => (x.id === teamId ? { ...x, total_score: x.total_score + delta } : x)));
+    return true;
   };
 
-  // Bump / lower the applied count for a team without needing per-student checks
-  // (e.g. an extra kid we forgot to enter). Adjusts total_score by the delta.
+  // Show the tap at once, save it, then give (or take back) the team's point.
+  // One save per kid at a time, so a double tap can't give two points.
+  const toggle = async (s: Student) => {
+    if (tapping.current.has(s.id)) return;
+    tapping.current.add(s.id);
+    try {
+      const wasDone = doneRef.current.has(s.id);
+      const flip = (on: boolean) => setDone((prev) => {
+        const next = new Set(prev);
+        if (on) next.add(s.id); else next.delete(s.id);
+        return next;
+      });
+      flip(!wasDone);
+      const { error } = wasDone
+        ? await supabase.from("memory_verse_recites").delete().eq("itinerary_id", id).eq("student_id", s.id)
+        : await supabase.from("memory_verse_recites").upsert({ itinerary_id: id, student_id: s.id, success: true });
+      if (error) { flip(wasDone); say("Couldn't save that tap. Try again."); return; }
+      const team = s.team_id ? teams.find((t) => t.id === s.team_id) : undefined;
+      if (team && !(await changeScore(team.id, wasDone ? -1 : 1))) {
+        say(`Saved ${s.name}'s check mark, but the score didn't change. Use the ±1 buttons to fix it.`);
+      }
+    } finally { tapping.current.delete(s.id); }
+  };
+
+  // Fix-ups that don't belong to one kid (an extra kid we forgot to enter).
   const bump = async (teamId: string, delta: number) => {
-    const team = teams.find((x) => x.id === teamId);
     // One change per team at a time: a double tap used to apply twice from
     // the same starting count (−1 twice past the 0 floor).
-    if (!team || bumping.current.has(teamId)) return;
-    const cur = applied[teamId] ?? 0;
-    const next = Math.max(0, cur + delta);
-    const diff = next - cur;
-    if (diff === 0) return;
+    if (bumping.current.has(teamId)) return;
+    if ((applied[teamId] ?? 0) + delta < 0) return;
     bumping.current.add(teamId);
-    try {
-      if (!(await safeAddPoints({ p_team_id: teamId, p_points: diff, p_reason: "Memory verse recites", p_itinerary_id: id }))) return;
-      notifyTeamsChanged();
-      setApplied((a) => ({ ...a, [teamId]: next }));
-      setTeams((ts) => ts.map((x) => (x.id === teamId ? { ...x, total_score: x.total_score + diff } : x)));
-    } finally { bumping.current.delete(teamId); }
-  };
-
-  const syncFromChecks = async () => {
-    setSaving(true);
-    for (const t of teams) {
-      const target = students.filter((s) => s.team_id === t.id && done.has(s.id)).length;
-      const cur = applied[t.id] ?? 0;
-      const diff = target - cur;
-      if (diff !== 0) {
-        await safeAddPoints({ p_team_id: t.id, p_points: diff, p_reason: "Memory verse recites", p_itinerary_id: id });
-      }
-    }
-    notifyTeamsChanged();
-    setFlash("Synced to team totals ✓");
-    setTimeout(() => setFlash(""), 2500);
-    setSaving(false);
-    load();
+    try { await changeScore(teamId, delta); } finally { bumping.current.delete(teamId); }
   };
 
   if (failed && !it) return (
@@ -104,53 +117,87 @@ export default function VerseCheckPage() {
   );
   if (!it) return <p>Loading…</p>;
 
+  // Kids shown up front: checked in, or already ticked (so a tick never hides).
+  const upFront = (s: Student) => !present || present.has(s.id) || done.has(s.id);
+  const teamIds = new Set(teams.map((t) => t.id));
+  const noTeam = students.filter((s) => !s.team_id || !teamIds.has(s.team_id));
+  const groups: { key: string; team: Team | null; kids: Student[] }[] = [
+    ...teams.map((t) => ({ key: t.id, team: t, kids: students.filter((s) => s.team_id === t.id) })),
+    ...(noTeam.length ? [{ key: "none", team: null, kids: noTeam }] : []),
+  ];
+
+  const kidButton = (s: Student) => (
+    <li key={s.id}>
+      <button type="button" onClick={() => toggle(s)} aria-pressed={done.has(s.id)}
+        className={"w-full flex items-center gap-3 min-h-[52px] px-3 rounded-xl text-left text-base border active:scale-[.99] transition " +
+          (done.has(s.id) ? "bg-green-700/40 border-green-500" : "bg-ink border-line2")}>
+        <span aria-hidden className={"shrink-0 flex items-center justify-center w-6 h-6 rounded-full border-2 " +
+          (done.has(s.id) ? "bg-green-500 border-green-500 text-ink" : "border-line3")}>
+          {done.has(s.id) && <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M3 8.5l3.2 3L13 4.5" /></svg>}
+        </span>
+        <span className="min-w-0 break-words">{s.name}</span>
+      </button>
+    </li>
+  );
+
   return (
     <div className="space-y-4">
-      <PageHeader title="Memory Verse Check" backHref={`/itineraries/${id}/lead`} backLabel="Leader" />
+      <PageHeader title="Memory Verse Check" backHref={`/itineraries/${id}/lead`} backLabel="Leader"
+        subtitle="Tap each kid who says the verse. Their team gets the point right away; tap again to take it back." />
 
       {it.memory_verse && (
         <div className="card p-4 border-yellow-600">
-          <div className="text-xs text-yellow-500">This week's verse</div>
+          <div className="text-xs text-yellow-500">This week&apos;s verse</div>
           <div className="italic mt-1 whitespace-pre-line text-lg">{it.memory_verse}</div>
         </div>
       )}
 
+      {flash && <p role="alert" className="text-sm rounded-2xl border border-line3 bg-raised2 px-4 py-2">{flash}</p>}
+      {can("checkin") && !present && (
+        <p className="text-xs text-muted">Nobody&apos;s checked in for this Sunday yet, so everyone on the roster is listed.</p>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {teams.map((t) => {
-          const teamStudents = students.filter((s) => s.team_id === t.id);
-          const count = teamStudents.filter((s) => done.has(s.id)).length;
-          const wasApplied = applied[t.id] ?? 0;
+        {groups.map(({ key, team, kids }) => {
+          const front = kids.filter(upFront);
+          const rest = kids.filter((s) => !upFront(s));
+          const count = kids.filter((s) => done.has(s.id)).length;
+          const unfolded = open.has(key);
+          if (!team && front.length === 0 && rest.length === 0) return null;
           return (
-            <div key={t.id} className="card p-3">
-              <div className="flex items-center justify-between">
-                <div className="font-bold">{t.icon} {t.name}</div>
-                <div className="text-2xl font-mono">{count}</div>
+            <div key={key} className="card p-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-bold min-w-0 break-words">{team ? `${team.icon ?? ""} ${team.name}`.trim() : "No team"}</div>
+                <div className="text-2xl font-mono shrink-0" aria-label={`${count} said the verse`}>{count}</div>
               </div>
-              <div className="text-xs text-muted mt-1">
-                Applied so far: <span className="font-mono">{wasApplied}</span>
-              </div>
-              <div className="flex gap-1 mt-2">
-                <button onClick={() => bump(t.id, -1)} className="btn btn-ghost flex-1">−1</button>
-                <button onClick={() => bump(t.id, +1)} className="btn btn-ghost flex-1">+1</button>
-              </div>
+              {team ? (
+                <div className="flex items-center gap-2 mt-2">
+                  <div className="text-xs text-muted flex-1">Points this Sunday: <span className="font-mono text-cream">{applied[team.id] ?? 0}</span></div>
+                  <button type="button" onClick={() => bump(team.id, -1)} className="btn btn-ghost !px-4" aria-label={`${team.name} minus 1`}>−1</button>
+                  <button type="button" onClick={() => bump(team.id, +1)} className="btn btn-ghost !px-4" aria-label={`${team.name} plus 1`}>+1</button>
+                </div>
+              ) : (
+                <p className="text-xs text-muted mt-1">Not on a team, so no points. Assign them on Teams → Roster.</p>
+              )}
               <ul className="mt-2 space-y-1">
-                {teamStudents.map((s) => (
-                  <li key={s.id}>
-                    <button onClick={() => toggle(s.id)} className={"w-full text-left p-3 rounded-lg text-base " + (done.has(s.id) ? "bg-green-700/40 border border-green-500" : "bg-ink border border-line2")}>
-                      {done.has(s.id) ? "✅ " : "☐ "}{s.name}
-                    </button>
-                  </li>
-                ))}
+                {front.map(kidButton)}
+                {front.length === 0 && <li className="text-xs text-muted py-2">Nobody from this team is checked in.</li>}
               </ul>
+              {rest.length > 0 && (
+                <>
+                  <button type="button" aria-expanded={unfolded}
+                    onClick={() => setOpen((o) => { const n = new Set(o); if (n.has(key)) n.delete(key); else n.add(key); return n; })}
+                    className="flex items-center gap-2 min-h-[44px] text-sm font-semibold text-muted hover:text-cream">
+                    <span aria-hidden className={"transition-transform " + (unfolded ? "rotate-90" : "")}>›</span>
+                    Not checked in ({rest.length})
+                  </button>
+                  {unfolded && <ul className="space-y-1 opacity-80">{rest.map(kidButton)}</ul>}
+                </>
+              )}
             </div>
           );
         })}
       </div>
-
-      <button onClick={syncFromChecks} disabled={saving} className="btn btn-primary btn-lg w-full">
-        {flash || "Sync check-marks → team totals"}
-      </button>
-      <p className="text-xs text-muted">Adjusts each team's applied points to match how many students are checked. Safe to press multiple times — it only applies the difference.</p>
     </div>
   );
 }

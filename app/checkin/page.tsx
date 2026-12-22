@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useMe, displayName } from "@/lib/me";
 import { todayLocal } from "@/lib/dates";
-import type { Student } from "@/lib/types";
+import type { Student, Team } from "@/lib/types";
+import { useTeams } from "@/components/ScoreBar";
 import PageHeader from "@/components/PageHeader";
 import DateInput from "@/components/DateInput";
 import { ToolsTabs } from "@/components/nav/SectionTabs";
@@ -16,6 +17,19 @@ import {
 
 const HISTORY_DAYS = 120;   // how far back to read check-ins (first-timers, "haven't seen")
 const FOLLOW_UP_DAYS = 56;  // first-timers stay on the follow-up list this long
+
+// "random" picks one of the teams with the fewest kids, so new kids even the
+// teams out instead of all landing on one by chance.
+type TeamChoice = "random" | "none" | string;
+function pickTeam(choice: TeamChoice, teams: Team[], students: Student[]): string | null {
+  if (choice === "none" || teams.length === 0) return null;
+  if (choice !== "random") return teams.some((t) => t.id === choice) ? choice : null;
+  const size = new Map(teams.map((t) => [t.id, 0]));
+  for (const s of students) if (s.team_id && size.has(s.team_id)) size.set(s.team_id, size.get(s.team_id)! + 1);
+  const least = Math.min(...size.values());
+  const smallest = teams.filter((t) => size.get(t.id) === least);
+  return smallest[Math.floor(Math.random() * smallest.length)].id;
+}
 
 // Check-in: tap each kid as they arrive. Two phones at the door see each
 // other's taps. New kids are added here as first-timers, and the lists below
@@ -30,6 +44,10 @@ export default function CheckinPage() {
   const [state, setState] = useState<"loading" | "ok" | "setup" | "error">("loading");
   const [find, setFind] = useState("");
   const [adding, setAdding] = useState(false);
+  const [showHere, setShowHere] = useState(false); // "Here (N)" starts folded away
+  const [teamList] = useTeams();
+  const teams = teamList ?? [];
+  const teamById = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
   // Kids whose tap is still saving. Per kid: one busy flag for the whole list
   // silently dropped every other tap while a save was in flight, so at a busy
   // door the second and third kids never got checked in.
@@ -92,7 +110,7 @@ export default function CheckinPage() {
     setBusy((b) => { const n = new Set(b); n.delete(s.id); return n; });
   }
 
-  async function addKid(name: string, firstVisit: boolean): Promise<boolean> {
+  async function addKid(name: string, firstVisit: boolean, team: TeamChoice = "random"): Promise<boolean> {
     const clean = name.trim().replace(/\s+/g, " ");
     if (!clean || addingKid.current) return false;
     if (students.some((s) => s.name.toLowerCase() === clean.toLowerCase())) {
@@ -101,14 +119,19 @@ export default function CheckinPage() {
       return false;
     }
     addingKid.current = true;
-    const { data, error } = await supabase.from("students").insert({ name: clean }).select("id, name, team_id").single();
+    const team_id = pickTeam(team, teams, students);
+    const { data, error } = await supabase.from("students").insert({ name: clean, team_id }).select("id, name, team_id").single();
     addingKid.current = false;
     if (error || !data) { say("Couldn't add them. Try again."); return false; }
     setStudents((ss) => [...ss, data as Student].sort((a, b) => a.name.localeCompare(b.name)));
     const { error: aErr } = await supabase.from("attendance")
       .insert({ student_id: data.id, service_date: date, first_visit: firstVisit });
     if (aErr) say(`Added ${clean}, but couldn't check them in. Tap their name.`);
-    else say(firstVisit ? `Welcome, ${clean}! They're on the follow-up list.` : `${clean} added and checked in.`);
+    else {
+      const t = team_id ? teamById.get(team_id) : null;
+      const onTeam = t ? ` They're on ${t.icon ? t.icon + " " : ""}${t.name}.` : "";
+      say((firstVisit ? `Welcome, ${clean}! They're on the follow-up list.` : `${clean} added and checked in.`) + onTeam);
+    }
     setFind("");
     await loadAttendance();
     return true;
@@ -116,7 +139,49 @@ export default function CheckinPage() {
 
   const q = find.trim().toLowerCase();
   const shown = q ? students.filter((s) => s.name.toLowerCase().includes(q)) : students;
+  // Who's left to arrive comes first; kids already here fold away below.
+  // While searching, every match shows in one list (so a tap can be undone).
+  const notHere = q ? shown : shown.filter((s) => !here.has(s.id));
+  const hereShown = q ? [] : shown.filter((s) => here.has(s.id));
+  const noTeam = teams.length > 0 ? students.filter((s) => !s.team_id || !teamById.has(s.team_id)).length : 0;
   const isToday = date === todayLocal();
+
+  const kidRow = (s: Student) => {
+    const row = here.get(s.id);
+    const c = cares[s.id];
+    const bday = c && birthdayThisWeek(c, date);
+    const team = s.team_id ? teamById.get(s.team_id) : undefined;
+    return (
+      <li key={s.id} className="flex items-stretch gap-1.5">
+        <button type="button" onClick={() => toggle(s)} aria-pressed={!!row} disabled={busy.has(s.id)}
+          className={"flex-1 min-w-0 flex items-center gap-3 min-h-[52px] px-4 rounded-2xl border text-left active:scale-[.99] transition " +
+            (row ? "bg-cream text-ink border-cream" : "bg-raised border-line2 text-cream")}>
+          <span aria-hidden className={"shrink-0 flex items-center justify-center w-6 h-6 rounded-full border-2 " +
+            (row ? "bg-ink border-ink text-cream" : "border-line3")}>
+            {row && <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M3 8.5l3.2 3L13 4.5" /></svg>}
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block font-semibold truncate">{s.name}{bday && <span className="ml-1.5" aria-label="birthday this week">🎂</span>}</span>
+            {(c?.allergies.trim() || row?.first_visit) && (
+              <span className="flex flex-wrap gap-1 mt-0.5">
+                {row?.first_visit && <span className={"text-[11px] rounded-full px-2 border " + (row ? "border-ink" : "border-line3")}>First time</span>}
+                {c?.allergies.trim() && (
+                  <span className="text-[11px] rounded-full px-2 bg-red-600 text-white truncate max-w-full">Allergy: {c.allergies.trim()}</span>
+                )}
+              </span>
+            )}
+          </span>
+          {teams.length > 0 && <TeamDot team={team} on={!!row} />}
+        </button>
+        {care && (
+          <Link href={`/kids/${s.id}`} aria-label={`About ${s.name}`}
+            className="shrink-0 flex items-center justify-center w-12 rounded-2xl border border-line2 bg-raised text-muted hover:text-cream">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
+          </Link>
+        )}
+      </li>
+    );
+  };
 
   return (
     <div className="space-y-4">
@@ -154,7 +219,14 @@ export default function CheckinPage() {
 
           {flash && <p role="status" className="text-sm rounded-2xl border border-line3 bg-raised2 px-4 py-2">{flash}</p>}
 
-          {adding && <NewKid initial={find} onAdd={async (n, f) => { if (await addKid(n, f)) setAdding(false); }} />}
+          {adding && <NewKid initial={find} teams={teams} onAdd={async (n, f, t) => { if (await addKid(n, f, t)) setAdding(false); }} />}
+
+          {noTeam > 0 && (
+            <Link href="/teams?tab=roster" className="flex items-center justify-between gap-3 rounded-2xl border border-line3 bg-raised2 px-4 min-h-[44px] text-sm">
+              <span>{noTeam} kid{noTeam === 1 ? "" : "s"} without a team</span>
+              <span className="font-semibold underline underline-offset-4 shrink-0">Assign</span>
+            </Link>
+          )}
 
           <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a kid"
             aria-label="Find a kid" autoComplete="off" />
@@ -162,49 +234,31 @@ export default function CheckinPage() {
           {students.length === 0 ? (
             <p className="card p-4 text-sm text-muted">No kids on the roster yet. Add the first one with + New kid.</p>
           ) : (
-            <ul className="space-y-1.5" aria-label="Kids">
-              {shown.map((s) => {
-                const row = here.get(s.id);
-                const c = cares[s.id];
-                const bday = c && birthdayThisWeek(c, date);
-                return (
-                  <li key={s.id} className="flex items-stretch gap-1.5">
-                    <button type="button" onClick={() => toggle(s)} aria-pressed={!!row} disabled={busy.has(s.id)}
-                      className={"flex-1 min-w-0 flex items-center gap-3 min-h-[52px] px-4 rounded-2xl border text-left active:scale-[.99] transition " +
-                        (row ? "bg-cream text-ink border-cream" : "bg-raised border-line2 text-cream")}>
-                      <span aria-hidden className={"shrink-0 flex items-center justify-center w-6 h-6 rounded-full border-2 " +
-                        (row ? "bg-ink border-ink text-cream" : "border-line3")}>
-                        {row && <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M3 8.5l3.2 3L13 4.5" /></svg>}
-                      </span>
-                      <span className="flex-1 min-w-0">
-                        <span className="block font-semibold truncate">{s.name}{bday && <span className="ml-1.5" aria-label="birthday this week">🎂</span>}</span>
-                        {(c?.allergies.trim() || row?.first_visit) && (
-                          <span className="flex flex-wrap gap-1 mt-0.5">
-                            {row?.first_visit && <span className={"text-[11px] rounded-full px-2 border " + (row ? "border-ink" : "border-line3")}>First time</span>}
-                            {c?.allergies.trim() && (
-                              <span className="text-[11px] rounded-full px-2 bg-red-600 text-white truncate max-w-full">Allergy: {c.allergies.trim()}</span>
-                            )}
-                          </span>
-                        )}
-                      </span>
+            <>
+              <ul className="space-y-1.5" aria-label={q ? "Kids" : "Not here yet"}>
+                {notHere.map(kidRow)}
+                {!q && notHere.length === 0 && (
+                  <li className="card p-4 text-sm text-muted">Everyone on the roster is here.</li>
+                )}
+                {q && shown.length === 0 && (
+                  <li>
+                    <button type="button" className="btn btn-ghost w-full" onClick={() => addKid(find, true)}>
+                      + Add “{find.trim()}” as a first-timer
                     </button>
-                    {care && (
-                      <Link href={`/kids/${s.id}`} aria-label={`About ${s.name}`}
-                        className="shrink-0 flex items-center justify-center w-12 rounded-2xl border border-line2 bg-raised text-muted hover:text-cream">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
-                      </Link>
-                    )}
                   </li>
-                );
-              })}
-              {q && shown.length === 0 && (
-                <li>
-                  <button type="button" className="btn btn-ghost w-full" onClick={() => addKid(find, true)}>
-                    + Add “{find.trim()}” as a first-timer
+                )}
+              </ul>
+              {hereShown.length > 0 && (
+                <section className="space-y-1.5">
+                  <button type="button" onClick={() => setShowHere((v) => !v)} aria-expanded={showHere}
+                    className="flex items-center gap-2 min-h-[44px] text-sm font-semibold text-muted hover:text-cream">
+                    <span aria-hidden className={"transition-transform " + (showHere ? "rotate-90" : "")}>›</span>
+                    Here ({hereShown.length})
                   </button>
-                </li>
+                  {showHere && <ul className="space-y-1.5" aria-label="Here">{hereShown.map(kidRow)}</ul>}
+                </section>
               )}
-            </ul>
+            </>
           )}
 
           <FollowUps rows={rows} date={date} nameOf={nameOf} who={displayName(profile)} onChange={loadAttendance} />
@@ -215,11 +269,14 @@ export default function CheckinPage() {
   );
 }
 
-function NewKid({ initial, onAdd }: { initial: string; onAdd: (name: string, firstVisit: boolean) => void }) {
+function NewKid({ initial, teams, onAdd }: {
+  initial: string; teams: Team[]; onAdd: (name: string, firstVisit: boolean, team: TeamChoice) => void;
+}) {
   const [name, setName] = useState(initial);
   const [first, setFirst] = useState(true);
+  const [team, setTeam] = useState<TeamChoice>("random");
   const [saving, setSaving] = useState(false);
-  const submit = async () => { if (!name.trim() || saving) return; setSaving(true); await onAdd(name, first); setSaving(false); };
+  const submit = async () => { if (!name.trim() || saving) return; setSaving(true); await onAdd(name, first, team); setSaving(false); };
   return (
     <form className="card p-4 space-y-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <div>
@@ -231,10 +288,35 @@ function NewKid({ initial, onAdd }: { initial: string; onAdd: (name: string, fir
         <input type="checkbox" checked={first} onChange={(e) => setFirst(e.target.checked)} className="w-5 h-5 min-h-0 p-0 accent-[#F6F4EE]" />
         First time here (adds them to the follow-up list)
       </label>
+      {teams.length > 0 && (
+        <div>
+          <label htmlFor="new-kid-team">Team</label>
+          <select id="new-kid-team" value={team} onChange={(e) => setTeam(e.target.value)}>
+            <option value="random">🎲 Random (evens out the teams)</option>
+            {teams.map((t) => <option key={t.id} value={t.id}>{t.icon ? `${t.icon} ` : ""}{t.name}</option>)}
+            <option value="none">No team yet</option>
+          </select>
+        </div>
+      )}
       <button type="submit" className="btn btn-primary w-full" disabled={!name.trim() || saving}>
         {saving ? "Adding…" : "Add and check in"}
       </button>
     </form>
+  );
+}
+
+// The kid's team at the end of their row: the mascot in a small circle, or a
+// dashed empty circle when they're not on a team yet.
+function TeamDot({ team, on }: { team: Team | undefined; on: boolean }) {
+  if (!team) return (
+    <span role="img" aria-label="No team" title="No team"
+      className={"shrink-0 w-7 h-7 rounded-full border-2 border-dashed " + (on ? "border-ink/40" : "border-line3")} />
+  );
+  return (
+    <span role="img" aria-label={`Team ${team.name}`} title={team.name}
+      className={"shrink-0 flex items-center justify-center w-7 h-7 rounded-full text-sm leading-none " + (on ? "bg-ink/10" : "bg-raised2 border border-line3")}>
+      {team.icon || team.name.slice(0, 1).toUpperCase()}
+    </span>
   );
 }
 
