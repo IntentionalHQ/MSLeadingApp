@@ -12,6 +12,7 @@ import TodayCalendar from "@/components/calendar/TodayCalendar";
 import TodayKids from "@/components/leader/TodayKids";
 import { useLeading } from "@/components/nav/LeadingStrip";
 import { PRACTICE_START } from "@/lib/practice";
+import WelcomeCard from "@/components/nav/WelcomeCard";
 
 const STATUS_WORD: Record<string, string> = { draft: "Work in progress", ready: "Ready to go" };
 
@@ -97,6 +98,8 @@ export default function Home() {
   return (
     <div className="space-y-5">
       {/* Next up: a compact cream card with one obvious button */}
+      <WelcomeCard />
+
       <section className="rounded-[24px] bg-cream text-ink px-4 py-3.5">
         {loading ? (
           <div role="status" aria-label="Loading" className="space-y-2 py-1"><SkeletonBlock className="h-3.5 w-28 !bg-ink/10" /><SkeletonBlock className="h-6 w-2/3 !bg-ink/10" /><SkeletonBlock className="h-4 w-1/2 !bg-ink/10" /></div>
