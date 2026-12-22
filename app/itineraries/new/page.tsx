@@ -71,6 +71,9 @@ function NewSundayInner() {
       setPreview((data ?? []) as Section[]);
     })();
     const src = [...templates, ...past].find((x) => x.id === sourceId);
+    // A template's words are the point of it: always copy them. Last week's
+    // only when asked (the box below, shown for previous Sundays only).
+    setCopyWords(!!src?.is_template);
     if (src) {
       if (!startTouched && src.start_time) setStartTime(src.start_time);
       if (!slotTouched && src.slot_minutes != null) setSlot(String(src.slot_minutes));
@@ -111,6 +114,7 @@ function NewSundayInner() {
     if (!titleTouched && v) setTitle(defaultTitle(v));
   };
 
+  const sourceIsTemplate = templates.some((t) => t.id === sourceId);
   const create = async () => {
     const st = startTime.trim();
     if (st && parseClock(st) === null) { setStartErr(true); return; }
@@ -134,8 +138,8 @@ function NewSundayInner() {
           itinerary_id: newIt.id, position: s.position, title: s.title, section_type: s.section_type,
           duration_minutes: s.duration_minutes, instructions: s.instructions, chosen_game: s.chosen_game,
           // The week's own words only when "Also copy last week's words" is ticked.
-          script: copyWords ? s.script : null, discussion_questions: copyWords ? s.discussion_questions : null,
-          notes: copyWords ? s.notes : null, cue_deck_id: copyWords ? s.cue_deck_id : null,
+          script: copyWords || sourceIsTemplate ? s.script : null, discussion_questions: copyWords || sourceIsTemplate ? s.discussion_questions : null,
+          notes: copyWords || sourceIsTemplate ? s.notes : null, cue_deck_id: copyWords || sourceIsTemplate ? s.cue_deck_id : null,
           completed: false, completed_at: null,
         }))));
       }
@@ -200,13 +204,13 @@ function NewSundayInner() {
               ))}
             </ul>
             <div className="text-xs text-muted font-mono tabular-nums pt-1 border-t border-line2">Total {totalMinutes(preview)} min</div>
-            <label className="flex items-start gap-3 text-sm text-cream mb-0 pt-2 min-h-[44px]">
+            {!sourceIsTemplate && <label className="flex items-start gap-3 text-sm text-cream mb-0 pt-2 min-h-[44px]">
               <input type="checkbox" checked={copyWords} onChange={(e) => setCopyWords(e.target.checked)} className="w-5 h-5 min-h-0 p-0 mt-0.5 shrink-0 accent-[#F6F4EE]" />
               <span>
                 Also copy last week&apos;s words
                 <span className="block text-xs text-muted">Notes, script, discussion questions and the cue deck. Sections, times and the game always copy.</span>
               </span>
-            </label>
+            </label>}
           </div>
         )}
 

@@ -28,7 +28,8 @@ function missingFor(it: Itinerary, secs: Section[] | undefined): Missing[] {
   if (!secs) return [];
   if (secs.length === 0) return [{ text: "No sections yet", section: null }];
   const out: Missing[] = [];
-  const game = secs.find((s) => s.section_type === "group_game" && (!s.chosen_game || s.chosen_game === "pick_at_time"));
+  // "Let the leader pick during group" (pick_at_time) is a choice, not a gap.
+  const game = secs.find((s) => s.section_type === "group_game" && !s.chosen_game);
   if (game) out.push({ text: "No game picked", section: game.id });
   const cards = secs.find((s) => s.section_type === "cue_cards" && !s.cue_deck_id);
   if (cards) out.push({ text: "No deck linked", section: cards.id });

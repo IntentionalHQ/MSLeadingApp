@@ -9,6 +9,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
 
 const KEY = "msl-leading";
 const EVENT = "msl-leading-changed";
@@ -19,6 +20,7 @@ export type Leading = {
   title: string;          // its title
   section: string;        // the section on screen
   endsAt: number | null;  // when that section's planned time runs out (ms), if it has one
+  ledAt?: number | null;  // when the group started (ms): the strip lapses 6 hours after it
   at: number;             // when this was written (ms)
 };
 
@@ -27,9 +29,17 @@ export function readLeading(): Leading | null {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? "null") as Leading | null;
     if (!v || typeof v.id !== "string") return null;
-    if (Date.now() - v.at > MAX_AGE) { localStorage.removeItem(KEY); return null; }
+    // 6 hours after the group started (not after the last write, which kept
+    // an old Sunday alive), or after the last write for older saved entries.
+    if (Date.now() - (v.ledAt ?? v.at) > MAX_AGE) { localStorage.removeItem(KEY); return null; }
     return v;
   } catch { return null; }
+}
+
+// A shared church phone: the next leader to sign in mustn't get the last one's
+// strip. Listened for once, here, so it works whatever screen is showing.
+if (typeof window !== "undefined") {
+  supabase.auth.onAuthStateChange((event) => { if (event === "SIGNED_OUT") setLeading(null); });
 }
 
 /** The Lead page reports what's being led; null when the Sunday is finished. */

@@ -31,7 +31,8 @@ export async function loadRecap(id: string): Promise<{ recap: Recap } | { fail: 
     supabase.from("memory_verse_recites").select("student_id").eq("itinerary_id", id),
     supabase.from("score_events").select("team_id, points").eq("itinerary_id", id),
     supabase.from("students").select("id, team_id"),
-    supabase.from("summaries").select("id, leader_notes").eq("itinerary_id", id).limit(1),
+    // Newest first: Sundays saved twice by the old bug have duplicates, and History shows the newest.
+    supabase.from("summaries").select("id, leader_notes").eq("itinerary_id", id).order("created_at", { ascending: false }).limit(1),
   ]);
   const fail = loadFail(error, it);
   if (fail) return { fail };
@@ -64,8 +65,13 @@ export async function loadRecap(id: string): Promise<{ recap: Recap } | { fail: 
 /**
  * Saves the recap: one row per Sunday, updated if it's already there (a second
  * save never adds a duplicate to History). Returns the row's id.
+ *
+ * Updating a row that's already saved keeps its stored team points (the totals
+ * and verse counts as they were that Sunday) unless refreshScores is set,
+ * which is only for finishing the Sunday again on Lead. Saving later used to
+ * overwrite them with today's totals (all 0 after End Season).
  */
-export async function saveRecap(r: Recap, notes: string = r.notes): Promise<{ id: string | null; error: unknown }> {
+export async function saveRecap(r: Recap, notes: string = r.notes, opts: { refreshScores?: boolean } = {}): Promise<{ id: string | null; error: unknown }> {
   const team_points: Record<string, unknown> = {};
   for (const t of r.teams) {
     team_points[t.id] = {
@@ -87,12 +93,15 @@ export async function saveRecap(r: Recap, notes: string = r.notes): Promise<{ id
   let id = r.summaryId;
   if (!id) {
     // Another phone (or an earlier visit) may have saved it since we looked.
-    const { data, error } = await supabase.from("summaries").select("id").eq("itinerary_id", r.it.id).limit(1);
+    const { data, error } = await supabase.from("summaries").select("id").eq("itinerary_id", r.it.id)
+      .order("created_at", { ascending: false }).limit(1);
     if (error) return { id: null, error };
     id = (data ?? [])[0]?.id ?? null;
   }
   if (id) {
-    const { error } = await supabase.from("summaries").update(row).eq("id", id);
+    const update: Partial<typeof row> = { ...row };
+    if (!opts.refreshScores) delete update.team_points;
+    const { error } = await supabase.from("summaries").update(update).eq("id", id);
     return { id, error };
   }
   const { data, error } = await supabase.from("summaries").insert(row).select("id").single();

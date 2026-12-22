@@ -106,29 +106,39 @@ export default function LeaderModePage() {
   // The strip that brings you back here from any screen (LeadingStrip): what
   // is being led and when this section's time is up. Cleared once finished.
   const ledMsNow = it?.led_at ? Date.parse(it.led_at) : null;
-  const runningNow = !!it && !done && !!current && (doneSecs > 0 || (ledMsNow != null && Date.now() - ledMsNow <= SIX_HOURS));
+  // Running = started in the last 6 hours. An old Sunday left unfinished (the
+  // last Next is often never tapped) isn't "being led" when opened later, so
+  // it no longer brings the strip back as "10,082:15 over".
+  const runningNow = !!it && !done && !!current && ledMsNow != null && Date.now() - ledMsNow <= SIX_HOURS;
   const prevDoneAtNow = currentIdx > 0 ? sections[currentIdx - 1]?.completed_at : null;
   useEffect(() => {
     if (!it || practice) return; // a practice run never shows the Resume strip
     if (runningNow && current) {
       const start = Math.max(ledMsNow ?? Date.now(), prevDoneAtNow ? Date.parse(prevDoneAtNow) : 0);
       const mins = current.duration_minutes ?? 0;
-      setLeading({ id, title: it.title, section: current.title, endsAt: mins ? start + mins * 60000 : null });
+      setLeading({ id, title: it.title, section: current.title, endsAt: mins ? start + mins * 60000 : null, ledAt: ledMsNow });
     } else if (readLeading()?.id === id) {
       setLeading(null);
     }
   }, [it, id, runningNow, current?.id, current?.title, current?.duration_minutes, ledMsNow, prevDoneAtNow]);
 
-  // The recap saves itself when the last section is done (no separate step).
-  // Opening a finished Sunday saves it only if it was never saved; finishing
-  // again (after reopening a section) saves it again with the latest points.
+  // The recap saves itself when the last section is done on this screen (no
+  // separate step); finishing again after reopening a section saves it again
+  // with the latest points. Opening an already finished Sunday later never
+  // saves one: its points would be today's, not that Sunday's.
   const [recap, setRecap] = useState<Recap | null>(null);
-  const [recapState, setRecapState] = useState<"" | "saving" | "saved" | "error">("");
+  const [recapState, setRecapState] = useState<"" | "saving" | "saved" | "error" | "none">("");
   const [recapNotes, setRecapNotes] = useState("");
   const justFinished = useRef(false);
+  // One full save at a time: the notes timer and the box losing focus could
+  // both start one before the first had an id, and insert the recap twice.
+  const recapSaving = useRef(false);
   const saveFullRecap = async (r: Recap, notes?: string) => {
+    if (recapSaving.current) return;
+    recapSaving.current = true;
     setRecapState("saving");
-    const res = await saveRecap(r, notes ?? r.notes);
+    const res = await saveRecap(r, notes ?? r.notes, { refreshScores: true });
+    recapSaving.current = false;
     if (res.error) { setRecap(r); setRecapState("error"); return; }
     setRecap({ ...r, summaryId: res.id, notes: notes ?? r.notes });
     setRecapState("saved");
@@ -140,9 +150,14 @@ export default function LeaderModePage() {
       setRecapState("saving");
       const out = await loadRecap(id);
       if (!live) return;
-      if ("fail" in out) { setRecapState("error"); return; }
+      // Only a Sunday just finished here offers Try again (anything else would save today's numbers).
+      if ("fail" in out) { setRecapState(justFinished.current ? "error" : ""); return; }
       setRecapNotes(out.recap.notes);
-      if (out.recap.summaryId && !justFinished.current) { setRecap(out.recap); setRecapState("saved"); return; }
+      if (!justFinished.current) {
+        if (out.recap.summaryId) { setRecap(out.recap); setRecapState("saved"); }
+        else setRecapState("none"); // finished before, never saved: Summary can add one
+        return;
+      }
       justFinished.current = false;
       await saveFullRecap(out.recap);
     })();
@@ -320,7 +335,8 @@ export default function LeaderModePage() {
               <p className="text-sm text-muted mt-1" role="status">
                 {recapState === "saving" ? "Saving the recap…"
                   : recapState === "saved" ? "Recap saved to History ✓"
-                  : recapState === "error" ? "Couldn't save the recap yet." : ""}
+                  : recapState === "error" ? "Couldn't save the recap yet."
+                  : recapState === "none" ? "No recap was saved for this Sunday. Add one from Open summary." : ""}
               </p>
               {recapState === "error" && (
                 <button type="button" className="btn btn-primary mt-2"

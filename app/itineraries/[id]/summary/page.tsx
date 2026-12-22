@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import PageHeader from "@/components/PageHeader";
 import LoadFailed, { type LoadFail } from "@/components/LoadFailed";
-import { gamePlayedText, loadRecap, saveRecap, type Recap } from "@/lib/recap";
+import { gamePlayedText, loadRecap, saveRecap, saveRecapNotes, type Recap } from "@/lib/recap";
 
 // A Sunday's recap. Lead saves it on its own when the last section is done;
 // here it can be read, and saved again (with fresh points and notes). There's
@@ -28,7 +28,11 @@ export default function SummaryPage() {
   const save = async () => {
     if (!recap || busy) return;
     setBusy(true);
-    const { id: summaryId, error } = await saveRecap(recap, notes);
+    // A saved recap only gets its notes changed: re-saving it all used to
+    // rewrite that Sunday's History with today's totals (all 0 after End Season).
+    const { id: summaryId, error } = recap.summaryId
+      ? { id: recap.summaryId, ...(await saveRecapNotes(recap.summaryId, notes)) }
+      : await saveRecap(recap, notes);
     setBusy(false);
     if (error) { alert("Couldn't save the summary. Check your connection and try again."); return; }
     setRecap({ ...recap, summaryId, notes });
@@ -42,7 +46,8 @@ export default function SummaryPage() {
   return (
     <div className="space-y-4">
       <PageHeader title="Summary" backHref={`/itineraries/${id}/lead`} backLabel="Leader" />
-      {recap.summaryId && !saved && <p className="text-sm text-muted">Saved in History. Change the notes and save again to update it.</p>}
+      {recap.summaryId && !saved && <p className="text-sm text-muted">Saved in History. Change the notes and save again to update them.</p>}
+      {!recap.summaryId && <p className="text-sm text-muted">Not saved yet. Saving uses the team totals as they are now.</p>}
       <div className="card p-4 space-y-1">
         <div><span className="text-muted text-sm">Date:</span> {it.scheduled_date ?? "—"}</div>
         <div><span className="text-muted text-sm">Lesson:</span> {it.lesson_title ?? "—"}</div>
