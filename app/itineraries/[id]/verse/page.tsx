@@ -8,6 +8,7 @@ import { todayLocal } from "@/lib/dates";
 import type { Itinerary, Team, Student } from "@/lib/types";
 import PageHeader from "@/components/PageHeader";
 import { showToast } from "@/components/Toast";
+import { PRACTICE_SUNDAY, isPracticeId } from "@/lib/practice";
 
 const REASON = "Memory verse recites";
 
@@ -41,7 +42,23 @@ export default function VerseCheckPage() {
 
   const say = (msg: string) => { setFlash(msg); setTimeout(() => setFlash(""), 4000); };
 
+  const practice = isPracticeId(id);
+
   const load = async () => {
+    // Practice Sunday (lib/practice.ts): the pretend Sunday isn't in the
+    // database. Show the real teams and roster, read-only; ticks stay on
+    // screen, and the score helpers do nothing on practice pages.
+    if (practice) {
+      const [{ data: t, error: tErr }, { data: s, error: sErr }] = await Promise.all([
+        supabase.from("teams").select("*").order("name"),
+        supabase.from("students").select("*").order("name"),
+      ]);
+      if (tErr || sErr) { setFailed("error"); return; }
+      setFailed("");
+      setIt(PRACTICE_SUNDAY); setTeams((t ?? []) as Team[]); setStudents((s ?? []) as Student[]);
+      setPresent(null);
+      return;
+    }
     const [{ data: it, error: itErr }, { data: t, error: tErr }, { data: s, error: sErr }, { data: r, error: rErr }, { data: events, error: eErr }] = await Promise.all([
       supabase.from("itineraries").select("*").eq("id", id).maybeSingle(),
       supabase.from("teams").select("*").order("name"),
@@ -104,7 +121,7 @@ export default function VerseCheckPage() {
         return next;
       });
       flip(!wasDone);
-      const { error } = wasDone
+      const { error } = practice ? { error: null } : wasDone
         ? await supabase.from("memory_verse_recites").delete().eq("itinerary_id", id).eq("student_id", s.id)
         : await supabase.from("memory_verse_recites").upsert({ itinerary_id: id, student_id: s.id, success: true });
       if (error) { flip(wasDone); say("Couldn't save that tap. Try again."); return; }
