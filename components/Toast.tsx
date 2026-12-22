@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
+import { chromeFor } from "@/components/nav/routes";
 
 // A small message at the bottom of the screen with an Undo button, for about
 // five seconds: "Bears +5 · Undo", "Maya checked in · Undo".
@@ -15,7 +16,7 @@ import { createRoot } from "react-dom/client";
 // layout has to include it, and it sits above every bar and sheet (z-[80]).
 
 type Undo = () => unknown | Promise<unknown>;
-type Toast = { id: number; message: string; undo?: Undo; ms: number };
+type Toast = { id: number; message: string; undo?: Undo; ms: number; lift: boolean };
 
 const SHOW_MS = 5000;
 let current: Toast | null = null;
@@ -26,7 +27,11 @@ const emit = () => listeners.forEach((l) => l());
 export function showToast(message: string, opts: { undo?: Undo; ms?: number } = {}) {
   if (typeof window === "undefined") return;
   mount();
-  current = { id: nextId++, message, undo: opts.undo, ms: opts.ms ?? SHOW_MS };
+  // Lead, Verse Check and the games have no tabs but their own bar along the
+  // bottom (Prev / Play / Next): sit above it, not on it. (This host is its
+  // own React root, outside the router, so it reads the address directly.)
+  const lift = chromeFor(window.location.pathname) === "focus";
+  current = { id: nextId++, message, undo: opts.undo, ms: opts.ms ?? SHOW_MS, lift };
   emit();
 }
 
@@ -66,9 +71,12 @@ function ToastHost() {
   };
 
   return (
-    // Above the bottom tabs when they show (--tabbar-h), else above the home bar.
+    // Above the bottom tabs when they show (--tabbar-h), above a focus screen's
+    // own bottom bar, else above the home bar.
     <div className="fixed inset-x-0 z-[80] px-3 pointer-events-none"
-      style={{ bottom: "max(calc(var(--tabbar-h, 0px) + 0.75rem), calc(env(safe-area-inset-bottom, 0px) + 0.75rem))" }}>
+      style={{ bottom: toast.lift
+        ? "calc(6.5rem + env(safe-area-inset-bottom, 0px))"
+        : "max(calc(var(--tabbar-h, 0px) + 0.75rem), calc(env(safe-area-inset-bottom, 0px) + 0.75rem))" }}>
       <div role="status" aria-live="polite"
         className="max-w-md mx-auto flex items-center gap-3 rounded-2xl border border-line3 bg-raised2 pl-4 pr-1.5 py-1.5 shadow-2xl pointer-events-auto">
         <span className="flex-1 min-w-0 text-sm text-cream break-words py-2">{toast.message}</span>

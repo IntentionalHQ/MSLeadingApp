@@ -40,6 +40,7 @@ export default function TeamsPage() {
   const [undoneHere, setUndone] = useState<Set<string>>(new Set()); // taken back on this screen, before the reload shows it
   const undone = useMemo(() => { const u = undoneEvents(history); undoneHere.forEach((id) => u.add(id)); return u; }, [history, undoneHere]);
   const [ending, setEnding] = useState(false); // End season confirmation showing
+  const [archiving, setArchiving] = useState(false);
   const [showNewContest, setShowNewContest] = useState(false);
   const [spinning, setSpinning] = useState<{ studentId: string; teamName: string } | null>(null);
   const [tab, setTab] = useState<"scores" | "roster">("scores");
@@ -118,18 +119,37 @@ export default function TeamsPage() {
   };
 
   const archive = async () => {
-    if (!contest) return;
-    const snapshot = {
-      teams: teams.map((t) => ({ id: t.id, name: t.name, total_score: t.total_score })),
-      students: students.map((s) => ({ id: s.id, name: s.name, team_id: s.team_id })),
-    };
-    const { error } = await supabase.from("contests").update({ status: "archived", archived_at: new Date().toISOString(), snapshot }).eq("id", contest.id);
-    if (error) { alert("Couldn't end the season. Check your connection and try again."); return; }
-    // Reset scores + unassign kids for next contest
-    for (const t of teams) await supabase.from("teams").update({ total_score: 0, contest_id: null }).eq("id", t.id);
-    await supabase.from("students").update({ team_id: null }).not("id", "is", null);
-    setEnding(false);
-    load(); notifyTeamsChanged();
+    if (!contest || archiving) return;
+    setArchiving(true);
+    try {
+      // Fresh scores and roster, not what this screen loaded: points from
+      // another phone or a game since then belong in the final scores.
+      const [{ data: t, error: tErr }, { data: st, error: sErr }] = await Promise.all([
+        supabase.from("teams").select("*").order("name"),
+        supabase.from("students").select("*").order("name"),
+      ]);
+      if (tErr || sErr || !t) { alert("Couldn't read the latest scores, so the season wasn't ended. Check your connection and try again."); return; }
+      const fresh = t as Team[];
+      const snapshot = {
+        teams: fresh.map((x) => ({ id: x.id, name: x.name, total_score: x.total_score })),
+        students: ((st ?? []) as Student[]).map((x) => ({ id: x.id, name: x.name, team_id: x.team_id })),
+      };
+      const { error } = await supabase.from("contests").update({ status: "archived", archived_at: new Date().toISOString(), snapshot }).eq("id", contest.id);
+      if (error) { alert("Couldn't end the season. Check your connection and try again."); return; }
+      // Reset scores + unassign kids for the next season. The season is saved
+      // by now; if a reset fails, starting a new season resets them anyway.
+      const partly = "The final scores are saved in Past Seasons, but not every team was reset. Check your connection, then start the new season: that resets the scores and the roster.";
+      for (const x of fresh) {
+        const { error: rErr } = await supabase.from("teams").update({ total_score: 0, contest_id: null }).eq("id", x.id);
+        if (rErr) { alert(partly); return; }
+      }
+      const { error: uErr } = await supabase.from("students").update({ team_id: null }).not("id", "is", null);
+      if (uErr) { alert(partly); return; }
+      setEnding(false);
+    } finally {
+      setArchiving(false);
+      load(); notifyTeamsChanged();
+    }
   };
 
   const unassigned = students.filter((s) => !s.team_id);
@@ -195,7 +215,7 @@ export default function TeamsPage() {
               </p>
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" onClick={() => setEnding(false)} className="btn btn-ghost">Keep playing</button>
-                <button type="button" onClick={archive} className="btn btn-danger">End season</button>
+                <button type="button" onClick={archive} disabled={archiving} className="btn btn-danger">{archiving ? "Ending…" : "End season"}</button>
               </div>
             </div>
           )}
@@ -301,7 +321,7 @@ function undoneEvents(events: ScoreEvent[]): Set<string> {
     if (!(e.reason ?? "").startsWith("Undo")) { open.push(e); continue; }
     for (let i = open.length - 1; i >= 0; i--) {
       const o = open[i];
-      if (o.team_id === e.team_id && o.points === -e.points && undoReason(o) === e.reason) {
+      if (o.team_id === e.team_id && o.points === -e.points && (o.itinerary_id ?? null) === (e.itinerary_id ?? null) && undoReason(o) === e.reason) {
         done.add(o.id); open.splice(i, 1); break;
       }
     }
