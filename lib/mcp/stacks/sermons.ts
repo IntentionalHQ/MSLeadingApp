@@ -1,6 +1,5 @@
 import { parseFields, shapeRow, schemaProps, type Spec } from "../fieldKit";
 import { validUuid } from "../planInput";
-import { GUARD } from "./guards";
 import { asObj, fail, ok, type StackModule, type ToolResult } from "./types";
 
 // Sermon series planning (tables sermon_series + sermon_weeks). Staff-only in
@@ -33,8 +32,8 @@ async function readSeries(ctx: Parameters<StackModule["call"]>[2], id: string) {
   const row = s as Record<string, unknown>;
   return {
     id: row.id,
-    ...shapeRow(row, SERIES, GUARD),
-    weeks: ((w ?? []) as Record<string, unknown>[]).map((r) => ({ id: r.id, ...shapeRow(r, WEEK, GUARD) })),
+    ...shapeRow(row, SERIES),
+    weeks: ((w ?? []) as Record<string, unknown>[]).map((r) => ({ id: r.id, ...shapeRow(r, WEEK) })),
   };
 }
 
@@ -43,7 +42,7 @@ export const SERMONS_MODULE: StackModule = {
   tables: ["sermon_series", "sermon_weeks"],
   guide: [
     "SERMON SERIES. A series (title, summary) has weeks: a date, title, passage (a REFERENCE like \"Romans 8:1-17\"), big idea, speaker and notes. Use it to plan months ahead.",
-    "Passages are references only. Never write Scripture wording into any sermon field. You cannot delete series or weeks; fix them by editing.",
+    "Passage fields are references. Never write Bible text from memory. You cannot delete series or weeks; fix them by editing.",
     "To plan a series: create_sermon_series with its weeks in one call, then read it back with get_sermon_series.",
   ].join("\n"),
   tools: [
@@ -74,7 +73,7 @@ export const SERMONS_MODULE: StackModule = {
           s.n += 1; if (x.week_date < s.first) s.first = x.week_date; if (x.week_date > s.last) s.last = x.week_date;
         }
       }
-      return ok({ series: rows.map((r) => ({ id: r.id, ...shapeRow(r, SERIES, GUARD), weeks: stats[r.id as string]?.n ?? 0, first_week: stats[r.id as string]?.first ?? null, last_week: stats[r.id as string]?.last ?? null })) });
+      return ok({ series: rows.map((r) => ({ id: r.id, ...shapeRow(r, SERIES), weeks: stats[r.id as string]?.n ?? 0, first_week: stats[r.id as string]?.first ?? null, last_week: stats[r.id as string]?.last ?? null })) });
     }
 
     if (name === "get_sermon_series") {
@@ -84,13 +83,13 @@ export const SERMONS_MODULE: StackModule = {
     }
 
     if (name === "create_sermon_series") {
-      const f = parseFields(args, SERIES, GUARD, { creating: true, ignore: ["weeks"] });
+      const f = parseFields(args, SERIES, { creating: true, ignore: ["weeks"] });
       if (!f.ok) return fail(f.error);
       let weeks: Record<string, unknown>[] = [];
       if (args.weeks !== undefined) {
         if (!Array.isArray(args.weeks) || args.weeks.length > 60) return fail("weeks must be a list of at most 60.");
         for (let i = 0; i < args.weeks.length; i++) {
-          const w = parseFields(args.weeks[i], WEEK, GUARD, { creating: true });
+          const w = parseFields(args.weeks[i], WEEK, { creating: true });
           if (!w.ok) return fail(`Week ${i + 1}: ${w.error}`);
           weeks.push(w.value);
         }
@@ -109,7 +108,7 @@ export const SERMONS_MODULE: StackModule = {
 
     if (name === "update_sermon_series") {
       if (!validUuid(args.series_id)) return fail("series_id must be an id from list_sermon_series.");
-      const f = parseFields(args, SERIES, GUARD, { creating: false, ignore: ["series_id"] });
+      const f = parseFields(args, SERIES, { creating: false, ignore: ["series_id"] });
       if (!f.ok) return fail(f.error);
       if (!Object.keys(f.value).length) return fail("Nothing to change: send at least one field.");
       const { data, error } = await ctx.db.from("sermon_series").update(blank(f.value)).eq("id", args.series_id).select("id");
@@ -120,7 +119,7 @@ export const SERMONS_MODULE: StackModule = {
 
     if (name === "add_sermon_week") {
       if (!validUuid(args.series_id)) return fail("series_id must be an id from list_sermon_series.");
-      const f = parseFields(args, WEEK, GUARD, { creating: true, ignore: ["series_id"] });
+      const f = parseFields(args, WEEK, { creating: true, ignore: ["series_id"] });
       if (!f.ok) return fail(f.error);
       const { data: s } = await ctx.db.from("sermon_series").select("id").eq("id", args.series_id).maybeSingle();
       if (!s) return fail("No series with that id.");
@@ -133,7 +132,7 @@ export const SERMONS_MODULE: StackModule = {
 
     if (name === "update_sermon_week") {
       if (!validUuid(args.week_id)) return fail("week_id must be an id from get_sermon_series.");
-      const f = parseFields(args, WEEK, GUARD, { creating: false, ignore: ["week_id"] });
+      const f = parseFields(args, WEEK, { creating: false, ignore: ["week_id"] });
       if (!f.ok) return fail(f.error);
       if (!Object.keys(f.value).length) return fail("Nothing to change: send at least one field.");
       const { data, error } = await ctx.db.from("sermon_weeks").update(blank(f.value)).eq("id", args.week_id).select("series_id");

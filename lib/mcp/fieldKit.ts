@@ -1,6 +1,5 @@
 // Declarative field checks for the sermon, card and question tools. PURE (no
-// imports): the Bible wall's checks are passed in as `guard`, so every text
-// field of every table goes through them without each tool remembering to.
+// imports).
 
 export type FieldSpec = {
   kind: "text" | "ref" | "enum" | "int" | "num" | "bool" | "date" | "strlist";
@@ -16,13 +15,6 @@ export type FieldSpec = {
 };
 export type Spec = Record<string, FieldSpec>;
 
-export type Guard = {
-  refuseText: (field: string, v: string | null | undefined) => string | null;
-  refuseRef: (field: string, v: string | null | undefined) => string | null;
-  mask: (v: string | null | undefined) => string | null;
-  maskRef: (v: string | null | undefined) => string | null;
-};
-
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 const fail = (error: string): { ok: false; error: string } => ({ ok: false, error });
 
@@ -35,7 +27,6 @@ function validDate(s: string): boolean {
 export function parseFields(
   raw: unknown,
   spec: Spec,
-  guard: Guard,
   opts: { creating: boolean; ignore?: readonly string[] }
 ): Parsed<Record<string, unknown>> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fail("Expected an object.");
@@ -64,8 +55,7 @@ export function parseFields(
         const t = v.trim();
         const max = f.max ?? 500;
         if (t.length > max) return fail(`${name} is too long (max ${max} characters).`);
-        const why = f.kind === "ref" ? guard.refuseRef(name, t) : guard.refuseText(name, t);
-        if (why) return fail(why);
+        if (f.kind === "ref" && /[\r\n]/.test(t)) return fail(`${name} is a reference like "John 3:16", on one line.`);
         out[name] = t;
         break;
       }
@@ -99,8 +89,6 @@ export function parseFields(
           if (typeof item !== "string" || !item.trim()) return fail(`${name} items must be non-empty text.`);
           const t = item.trim();
           if (t.length > (f.max ?? 200)) return fail(`${name} items are too long (max ${f.max ?? 200} characters).`);
-          const why = guard.refuseText(name, t);
-          if (why) return fail(why);
           items.push(t);
         }
         out[name] = items;
@@ -111,16 +99,11 @@ export function parseFields(
   return { ok: true, value: out };
 }
 
-/** A row as the assistant may see it: every text field through the Bible wall. */
-export function shapeRow(row: Record<string, unknown>, spec: Spec, guard: Guard): Record<string, unknown> {
+/** A row as the assistant sees it: only the fields in the spec. */
+export function shapeRow(row: Record<string, unknown>, spec: Spec): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const [name, f] of Object.entries(spec)) {
-    const v = row[name];
-    if (v === undefined) continue;
-    if (f.kind === "text") out[name] = guard.mask(v as string | null);
-    else if (f.kind === "ref") out[name] = guard.maskRef(v as string | null);
-    else if (f.kind === "strlist") out[name] = Array.isArray(v) ? v.map((s) => guard.mask(String(s))) : v;
-    else out[name] = v;
+  for (const name of Object.keys(spec)) {
+    if (row[name] !== undefined) out[name] = row[name];
   }
   return out;
 }
@@ -136,7 +119,7 @@ export function schemaProps(spec: Spec): Record<string, unknown> {
     else if (f.kind === "bool") props[name] = { type: "boolean", description: d };
     else if (f.kind === "strlist") props[name] = { type: "array", maxItems: f.maxItems ?? 20, items: { type: "string" }, description: d };
     else if (f.kind === "date") props[name] = { type: "string", description: `${d} (YYYY-MM-DD)` };
-    else if (f.kind === "ref") props[name] = { type: "string", description: `${d}. A reference only, like "John 3:16"; never the verse words.` };
+    else if (f.kind === "ref") props[name] = { type: "string", description: `${d}. A reference only, like "John 3:16".` };
     else props[name] = { type: "string", description: d };
   }
   return props;

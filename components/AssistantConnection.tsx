@@ -38,7 +38,7 @@ export default function AssistantConnection() {
         <h2>ChatGPT connection</h2>
         <p className="text-xs text-muted mt-1">
           Lets ChatGPT read and edit lesson plans (and soon sermon series, cards and game questions) in your account.
-          It can't delete anything and never sees Bible verse text. Only admins can connect it.
+          It can't delete anything. Only admins can connect it.
         </p>
       </div>
       <div className="text-xs">

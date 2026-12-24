@@ -87,7 +87,7 @@ export default function OAuthConsentPage() {
           <h1 className="text-lg font-semibold">Connect {view.clientName} to CHC Lead?</h1>
           <p className="text-sm text-muted">
             It will be able to read and edit lesson plans, sermon series, cue cards and game questions in the account {view.email}.
-            It cannot delete anything, and it never sees Bible verse text.
+            It cannot delete anything.
           </p>
           <p className="text-sm text-muted">You can disconnect it any time in Settings.</p>
           <button type="button" className="btn btn-primary w-full" onClick={() => decide(true)}>Approve</button>

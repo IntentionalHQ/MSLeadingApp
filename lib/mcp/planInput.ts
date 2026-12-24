@@ -28,6 +28,8 @@ const fail = (error: string): { ok: false; error: string } => ({ ok: false, erro
 
 const MAX_TITLE = 120;
 const MAX_TEXT = 4000;
+const MAX_SCRIPT = 20000; // room for a whole chapter in a Bible Reading script
+const MAX_REFERENCE = 80;
 const MAX_SECTIONS = 30;
 
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -73,11 +75,8 @@ export type PlanFields = {
   slot_minutes?: number | null;
 };
 
-// `refuseRef` is the Bible wall's reference check, passed in so this file
-// stays import-free.
 export function parsePlanFields(
   raw: unknown,
-  refuseRef: (field: "bible_passage" | "memory_verse", v: string | null | undefined) => string | null,
   opts: { titleRequired: boolean }
 ): Parsed<PlanFields> {
   if (!isObj(raw)) return fail("Expected an object.");
@@ -93,9 +92,8 @@ export function parsePlanFields(
     const t = text(raw, key, key === "lesson_title" ? MAX_TITLE : 200);
     if (!t.ok) return t;
     if (t.value === undefined) continue;
-    if (key !== "lesson_title") {
-      const why = refuseRef(key, t.value);
-      if (why) return fail(why);
+    if (key !== "lesson_title" && t.value && (t.value.length > MAX_REFERENCE || /[\r\n]/.test(t.value))) {
+      return fail(`${key} must be a short reference like "John 3:16-18" on one line. The words go in a section's script.`);
     }
     out[key] = t.value;
   }
@@ -133,11 +131,8 @@ export type SectionFields = {
 
 const TEXT_FIELDS = ["instructions", "script", "discussion_questions", "notes"] as const;
 
-// `refuseText` is the Bible wall's text check (see bibleGuard.refuseSectionWrite).
-// `effectiveType` lets update_section apply the check to the section's real type.
 export function parseSectionFields(
   raw: unknown,
-  refuseText: (type: string, field: (typeof TEXT_FIELDS)[number], v: string | null | undefined) => string | null,
   opts: { creating: boolean; existingType?: McpSectionType }
 ): Parsed<SectionFields> {
   if (!isObj(raw)) return fail("Expected an object for the section.");
@@ -164,25 +159,22 @@ export function parseSectionFields(
   } else if (opts.creating) out.duration_minutes = SECTION_DEFAULTS[type].duration;
 
   for (const key of TEXT_FIELDS) {
-    const t = text(raw, key, MAX_TEXT);
+    const t = text(raw, key, key === "script" ? MAX_SCRIPT : MAX_TEXT);
     if (!t.ok) return t;
     if (t.value === undefined) continue;
-    const why = refuseText(type, key, t.value);
-    if (why) return fail(why);
     out[key] = t.value;
   }
   return { ok: true, value: out };
 }
 
 export function parseSectionList(
-  raw: unknown,
-  refuseText: Parameters<typeof parseSectionFields>[1]
+  raw: unknown
 ): Parsed<SectionFields[]> {
   if (!Array.isArray(raw)) return fail("sections must be a list.");
   if (raw.length > MAX_SECTIONS) return fail(`A plan can have at most ${MAX_SECTIONS} sections.`);
   const list: SectionFields[] = [];
   for (let i = 0; i < raw.length; i++) {
-    const r = parseSectionFields(raw[i], refuseText, { creating: true });
+    const r = parseSectionFields(raw[i], { creating: true });
     if (!r.ok) return fail(`Section ${i + 1}: ${r.error}`);
     list.push(r.value);
   }

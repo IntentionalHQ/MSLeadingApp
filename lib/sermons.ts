@@ -1,11 +1,7 @@
 // Sermon series planning: the book list, tidying typed references, splitting
 // a book across weeks, and the week-by-week dates.
 //
-// Only REFERENCES live here ("Romans 8:1-17"), never Bible text. A reference
-// isn't copyrighted, so planning a whole year of passages is fine under the
-// ESV and NLT terms. Showing the words is a separate job (BIBLE_RULES.md).
-//
-// The book names and chapter counts match lib/bible.ts on the Bible branch.
+// Only REFERENCES live here ("Romans 8:1-17"), never Bible text.
 
 export type SermonSeries = {
   id: string;

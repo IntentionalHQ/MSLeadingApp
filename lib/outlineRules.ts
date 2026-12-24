@@ -2,10 +2,6 @@
 //   - the "READ ME FIRST" page of the Excel plan template (lib/planXlsx.ts)
 //   - the ChatGPT connector's get_outline_rules tool (lib/mcp/stacks/plans.ts)
 // Change a rule here and both follow. Keep this file free of imports.
-//
-// No Bible wording here, and the connector's version must never ask for passage
-// text (see BIBLE_RULES.md). The template's "Script = full passage" rule lives
-// only in planXlsx.ts for that reason.
 
 export const PURPOSE = [
   "One Sunday morning middle-school Bible lesson. The leader normally works through a Bible book in order. The goal is not a polished curriculum or a heavily scripted classroom lesson. The goal is to help the leader disciple middle-school students through Scripture in a simple, conversational way.",
@@ -46,6 +42,7 @@ export function leaderIsTeacher(home: string, shortHome: string): string[] {
 
 export const BIBLE_READING_TITLE = "  • Section title: the passage, e.g. 'Mark 4:21-34'.";
 export const BIBLE_READING_INSTRUCTIONS = "  • Instructions: students read the passage aloud. Choose readers in whatever division makes sense for the passage. Have each student come up front to read so the room can hear them and the others stay engaged. After a student finishes, thank them for boldly reading Scripture in front of the group. Then transition directly into the Devotional.";
+export const BIBLE_READING_SCRIPT = "  • Script: the FULL passage text, with the reference in capitals first (e.g. 'MARK 4:21-34') and verse numbers kept. Use the translation the leader supplies; NLT has normally been used. The app shows this large on the leading screen while a student reads.";
 export const BIBLE_READING_NO_COMMENTARY = "  • Do not add teaching commentary to the Bible Reading section.";
 
 export const DEVOTIONAL = [
@@ -91,12 +88,13 @@ export function assistantOutlineRules(): string[] {
     "BIBLE READING SECTION",
     BIBLE_READING_TITLE,
     BIBLE_READING_INSTRUCTIONS,
-    "  • Script: leave it empty. Never write Bible text; the leader adds the passage in the app.",
+    BIBLE_READING_SCRIPT,
+    "  • Copy the passage exactly from what the leader pasted into the chat. Never write Bible text from memory; if you don't have it, leave the script empty and ask for it.",
     BIBLE_READING_NO_COMMENTARY,
     "",
     "DEVOTIONAL SECTION (two layers of the same devotional)",
     ...DEVOTIONAL,
-    "  • Where a passage is read aloud inside a script, do not write the verses; put the marker [READ: Luke 2:1-7] on its own line.",
+    "  • Where a passage is read aloud inside a script, paste the text if the leader gave it; otherwise put the marker [READ: Luke 2:1-7] on its own line.",
     "",
     "DISCUSSION SECTION",
     ...DISCUSSION,

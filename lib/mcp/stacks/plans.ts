@@ -3,10 +3,6 @@ import {
   type PlanFields, type SectionFields,
 } from "../planInput";
 import { assistantOutlineRules } from "../../outlineRules";
-import {
-  refuseReferenceWrite, refuseSectionWrite, referenceForAssistant, sectionTextForAssistant, textForAssistant,
-  VERSE_TEXT_SECTION_TYPES,
-} from "../bibleGuard";
 import { asObj, fail, ok, type StackModule, type ToolCtx, type ToolResult } from "./types";
 
 // Lesson plans = "Sundays" in the app (tables itineraries + itinerary_sections).
@@ -15,7 +11,7 @@ import { asObj, fail, ok, type StackModule, type ToolCtx, type ToolResult } from
 //   - Nothing is ever deleted. The database refuses a delete from a connector token too.
 //   - A plan the assistant creates is always a DRAFT. It never marks one "ready":
 //     only a leader does that after reading it. Changing a "ready" plan puts it back to draft.
-//   - Scripture wording never passes through here (lib/mcp/bibleGuard.ts).
+//   - Scripture wording comes only from what the leader pasted into the chat, never from memory.
 //   - Cue card decks are not made here; a Cue Cards section is just a timed slot until
 //     the cards module links a deck.
 
@@ -44,14 +40,14 @@ function shapeSections(plan: PlanRow, sections: SectionRow[]) {
     return {
       id: s.id,
       position: s.position,
-      title: textForAssistant(s.title) ?? "",
+      title: s.title,
       section_type: s.section_type,
       starts_at: start === null ? null : formatClockMin(start),
       duration_minutes: s.duration_minutes,
-      instructions: sectionTextForAssistant(s.section_type, "instructions", s.instructions),
-      script: sectionTextForAssistant(s.section_type, "script", s.script),
-      discussion_questions: sectionTextForAssistant(s.section_type, "discussion_questions", s.discussion_questions),
-      notes: sectionTextForAssistant(s.section_type, "notes", s.notes),
+      instructions: s.instructions,
+      script: s.script,
+      discussion_questions: s.discussion_questions,
+      notes: s.notes,
       card_deck_id: s.cue_deck_id,
       game: s.chosen_game,
     };
@@ -62,10 +58,10 @@ function shapePlan(plan: PlanRow, sections: SectionRow[]) {
   const total = sections.reduce((n, s) => n + (s.duration_minutes ?? 0), 0);
   return {
     id: plan.id,
-    title: textForAssistant(plan.title) ?? "",
-    lesson_title: textForAssistant(plan.lesson_title),
-    bible_passage: referenceForAssistant(plan.bible_passage),
-    memory_verse: referenceForAssistant(plan.memory_verse),
+    title: plan.title,
+    lesson_title: plan.lesson_title,
+    bible_passage: plan.bible_passage,
+    memory_verse: plan.memory_verse,
     scheduled_date: plan.scheduled_date,
     start_time: plan.start_time,
     slot_minutes: plan.slot_minutes,
@@ -123,9 +119,6 @@ async function renumber(ctx: ToolCtx, ordered: { id: string; position: number }[
   return results.every((r) => !r.error && !!r.data && r.data.length === 1);
 }
 
-const refuseRef = refuseReferenceWrite;
-const refuseText = refuseSectionWrite;
-
 // ChatGPT tends to skip the general instructions, so the rules that matter most
 // are repeated on the tools and fields that write an outline.
 const FOLLOW_RULES =
@@ -135,16 +128,16 @@ const SECTION_PROPS = {
   title: { type: "string", description: "Section title (defaults to the type's usual name)." },
   section_type: { type: "string", enum: [...SECTION_TYPES], description: "What kind of part of the morning this is." },
   duration_minutes: { type: "integer", minimum: 1, maximum: 240, description: "Minutes. Defaults by type." },
-  instructions: { type: "string", description: "What the leader does. Short, plain sentences; never quote Scripture. On a discussion section, begin with 'What stood out to you in that?'" },
-  script: { type: "string", description: "Words the leader says. A devotional script is flowing paragraphs in the leader's own voice, built only from what they said or approved, with verse markers like (V21-23); no headings, bullets or speaker labels. NOT allowed on memory_verse, memory_verse_check or bible_reading sections. Never write 'Read Luke 2:1-7' as a sentence: where a passage is read aloud, put the marker [READ: Luke 2:1-7] on its own line." },
+  instructions: { type: "string", description: "What the leader does. Short, plain sentences. On a discussion section, begin with 'What stood out to you in that?'" },
+  script: { type: "string", description: "Words the leader says. A devotional script is flowing paragraphs in the leader's own voice, built only from what they said or approved, with verse markers like (V21-23); no headings, bullets or speaker labels. On a bible_reading section it is the FULL passage exactly as the leader pasted it (reference in capitals first, verse numbers kept); on a memory verse section, the verse's words. Never write Bible text from memory. In a devotional, never write 'Read Luke 2:1-7' as a sentence: paste the passage there if the leader gave it, otherwise put the marker [READ: Luke 2:1-7] on its own line." },
   discussion_questions: { type: "string", description: "Backup questions, one per line, grouped SAY / MEAN / DO by passage section, each with a short expected answer in [brackets]. Only from the passage or points the leader approved." },
   notes: { type: "string", description: "Leader's glance notes. On a devotional: short bullets by passage section with verse markers, only summarizing the approved script." },
 };
 const PLAN_PROPS = {
   title: { type: "string", description: 'Plan title, like "Sunday Dec 28".' },
   lesson_title: { type: "string" },
-  bible_passage: { type: "string", description: 'A reference only, like "Luke 15:11-32". Never the verse words.' },
-  memory_verse: { type: "string", description: 'A reference only, like "John 3:16". Never the verse words.' },
+  bible_passage: { type: "string", description: 'A reference only, like "Luke 15:11-32". The words go in the Bible Reading section\'s script.' },
+  memory_verse: { type: "string", description: 'A reference only, like "John 3:16". The words go in the Memory Verse section\'s script.' },
   scheduled_date: { type: "string", description: "YYYY-MM-DD." },
   start_time: { type: "string", description: 'Like "10:30 AM".' },
   slot_minutes: { type: "integer", minimum: 1, maximum: 300, description: "Length of the whole group slot." },
@@ -154,12 +147,12 @@ export const PLANS_MODULE: StackModule = {
   stack: "plans",
   tables: ["itineraries", "itinerary_sections"],
   guide: [
-    "LESSON PLANS (the app calls them Sundays or Plans). A plan is a title, date, lesson, a Bible passage and memory verse (references only), and an ordered list of timed sections.",
+    "LESSON PLANS (the app calls them Sundays or Plans). A plan is a title, date, lesson, a Bible passage and memory verse (references), and an ordered list of timed sections.",
     `Section types: ${SECTION_TYPES.join(", ")}. A typical morning: free_hangout, rules, bible_reading, devotional, discussion, prayer, group_game.`,
     "MAKING AN OUTLINE: before writing or changing outline content, call get_outline_rules and follow it. The leader is the teacher; you only organize what they give you.",
     "Plans you create are always DRAFTS; a leader marks them ready. Editing a ready plan puts it back to draft. You cannot delete plans or sections: if one is wrong, fix it with update_section, or tell the user to remove it in the app.",
-    "BIBLE RULE (hard): never write or quote Scripture wording anywhere. Name passages by reference (\"John 3:16\") and describe them in your own words. memory_verse, memory_verse_check and bible_reading sections cannot take a script, and their scripts are hidden from you.",
-    "WRITING A DEVOTIONAL: put the words the leader says in the section's `script`, and short glance notes in `notes`. Wherever Scripture should be READ ALOUD, do NOT write the verses; write a marker on its own line like [READ: Luke 2:1-7] so the leader can paste in their own translation when they proofread. Do not supply your own meaning or application; ask the leader for it.",
+    "SCRIPTURE: when the leader pastes Bible text into the chat, save it exactly as given, in the script of the Bible Reading (or memory verse) section. Never write, complete or correct Bible text from memory; if you don't have it, leave the script empty and ask for it.",
+    "WRITING A DEVOTIONAL: put the words the leader says in the section's `script`, and short glance notes in `notes`. Wherever Scripture should be READ ALOUD, paste the passage if the leader gave you the text; otherwise write a marker on its own line like [READ: Luke 2:1-7]. Do not supply your own meaning or application; ask the leader for it.",
     "The audience is middle school students (6th-8th grade), led by volunteer leaders. Keep language simple, give each section a sensible duration, and make the total fit the plan's slot.",
     "Before changing a plan, call get_plan so you work from what is really saved. Prefer create_plan with all sections at once; use update_plan, add_section, update_section and reorder_sections for edits.",
   ].join("\n"),
@@ -184,7 +177,7 @@ export const PLANS_MODULE: StackModule = {
     },
     {
       name: "get_plan",
-      description: "Read one lesson plan with all its sections, start times and totals. Scripture wording is always hidden.",
+      description: "Read one lesson plan with all its sections, start times and totals. Includes any Bible text saved in the scripts.",
       readOnly: true,
       inputSchema: { type: "object", properties: { plan_id: { type: "string" } }, required: ["plan_id"] },
     },
@@ -267,8 +260,8 @@ export const PLANS_MODULE: StackModule = {
       return ok({
         today: ctx.today,
         plans: plans.map((p) => ({
-          id: p.id, title: textForAssistant(p.title) ?? "", lesson_title: textForAssistant(p.lesson_title),
-          bible_passage: referenceForAssistant(p.bible_passage),
+          id: p.id, title: p.title, lesson_title: p.lesson_title,
+          bible_passage: p.bible_passage,
           scheduled_date: p.scheduled_date, status: p.status ?? "none", is_template: p.is_template,
           sections: mins[p.id]?.n ?? 0, total_minutes: mins[p.id]?.total ?? 0,
         })),
@@ -282,11 +275,11 @@ export const PLANS_MODULE: StackModule = {
     }
 
     if (name === "create_plan") {
-      const f = parsePlanFields(args, refuseRef, { titleRequired: true });
+      const f = parsePlanFields(args, { titleRequired: true });
       if (!f.ok) return fail(f.error);
       let sections: SectionFields[] = [];
       if ("sections" in args && args.sections !== undefined) {
-        const s = parseSectionList(args.sections, refuseText);
+        const s = parseSectionList(args.sections);
         if (!s.ok) return fail(s.error);
         sections = s.value;
       }
@@ -347,7 +340,7 @@ export const PLANS_MODULE: StackModule = {
     if (name === "update_plan") {
       const loaded = await loadPlan(ctx, String(args.plan_id ?? ""), { forEdit: true });
       if (isResult(loaded)) return loaded;
-      const f = parsePlanFields(args, refuseRef, { titleRequired: false });
+      const f = parsePlanFields(args, { titleRequired: false });
       if (!f.ok) return fail(f.error);
       const patch: PlanFields = f.value;
       if (Object.keys(patch).length === 0) return fail("Nothing to change: send at least one field.");
@@ -363,7 +356,7 @@ export const PLANS_MODULE: StackModule = {
     if (name === "add_section") {
       const loaded = await loadPlan(ctx, String(args.plan_id ?? ""), { forEdit: true });
       if (isResult(loaded)) return loaded;
-      const f = parseSectionFields(args, refuseText, { creating: true });
+      const f = parseSectionFields(args, { creating: true });
       if (!f.ok) return fail(f.error);
       if (loaded.sections.length >= 30) return fail("A plan can have at most 30 sections.");
       const at = typeof args.position === "number" && Number.isInteger(args.position) && args.position >= 0
@@ -389,15 +382,9 @@ export const PLANS_MODULE: StackModule = {
       const section = cur as SectionRow;
       const loaded = await loadPlan(ctx, section.itinerary_id, { forEdit: true });
       if (isResult(loaded)) return loaded; // the plan is in the trash, or unreadable
-      const f = parseSectionFields(args, refuseText, { creating: false, existingType: section.section_type as (typeof SECTION_TYPES)[number] });
+      const f = parseSectionFields(args, { creating: false, existingType: section.section_type as (typeof SECTION_TYPES)[number] });
       if (!f.ok) return fail(f.error);
       const patch: Record<string, unknown> = { ...f.value };
-      // The script of a verse-type section is hidden because of its TYPE. Changing the type away would
-      // unhide whatever verse wording a leader stored there, so that change is refused while a script exists.
-      if (patch.section_type && !VERSE_TEXT_SECTION_TYPES.includes(patch.section_type as string)
-          && VERSE_TEXT_SECTION_TYPES.includes(section.section_type) && section.script?.trim()) {
-        return fail("This section holds a script the assistant can't see. Its type can only be changed in the app.");
-      }
       if (patch.section_type === "group_game" && !section.chosen_game) patch.chosen_game = "pick_at_time";
       if (Object.keys(patch).length === 0) return fail("Nothing to change: send at least one field.");
       const { error } = await ctx.db.from("itinerary_sections").update(patch).eq("id", section.id);

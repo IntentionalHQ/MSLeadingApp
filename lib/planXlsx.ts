@@ -90,7 +90,7 @@ function readmeRows(planDate: string): string[][] {
     "BIBLE READING SECTION",
     rules.BIBLE_READING_TITLE,
     rules.BIBLE_READING_INSTRUCTIONS,
-    "  • Script: the FULL passage text, with the reference in capitals first (e.g. 'MARK 4:21-34') and verse numbers kept. Use the translation the leader supplies; NLT has normally been used. The app shows this large on the leading screen while a student reads.",
+    rules.BIBLE_READING_SCRIPT,
     rules.BIBLE_READING_NO_COMMENTARY,
     "",
     "DEVOTIONAL SECTION (two layers of the same devotional)",

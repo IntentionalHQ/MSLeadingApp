@@ -9,7 +9,7 @@ export function guideInstructions(): string {
     "",
     "RULES THAT NEVER BEND",
     "1. You cannot delete anything. If something is wrong, fix it by editing, or tell the user to remove it in the app.",
-    "2. Scripture wording stays out. Never type, quote or paste Bible verses (not ESV, NLT or any translation) into the app, and you will never be shown them. Name passages by reference (\"Luke 15:11-32\") and explain them in your own words. This is a publisher license rule, not a preference.",
+    "2. Bible text: save it only when the leader pasted it into the chat, exactly as given. Never write, finish or fix verses from memory.",
     "3. Anything you make is a draft for a human leader to read. Say plainly what you changed, and read it back with the get_ tools after a change instead of assuming it saved.",
     "4. Ask before bulk changes, and when it is unclear which plan or item the user means.",
     "",

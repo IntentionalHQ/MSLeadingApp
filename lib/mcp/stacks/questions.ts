@@ -1,6 +1,5 @@
 import { parseFields, shapeRow, schemaProps, type Spec } from "../fieldKit";
 import { validUuid } from "../planInput";
-import { GUARD } from "./guards";
 import { asObj, fail, ok, type StackModule, type ToolResult } from "./types";
 
 // The game question banks. One generic set of tools over six banks, each
@@ -67,7 +66,7 @@ const BANKS: Record<string, Bank> = {
     spec: {
       text: { kind: "text", required: true, max: 300, label: "The prompt (must be unique)" },
       difficulty: { kind: "enum", values: DIFF, notNull: true },
-      hint: { kind: "text", max: 300, label: "Hint for the judge. A reference, not verse words" },
+      hint: { kind: "text", max: 300, label: "Hint for the judge, like a reference" },
       books: { kind: "text", max: 200, label: "Recommended books to start in" },
       active: { kind: "bool", notNull: true },
     },
@@ -122,7 +121,7 @@ export const QUESTIONS_MODULE: StackModule = {
     `GAME QUESTION BANKS. Banks: ${BANK_IDS.map((b) => `${b} (${BANKS[b].label})`).join("; ")}. The games draw from these.`,
     "Use list_question_banks to see counts and the fields each bank takes, list_questions to search and read, add_question and update_question to write. You cannot delete: retire a question with update_question active=false.",
     "Write for 6th-8th graders. Keep answers unambiguous, and always check what already exists (list_questions with search) before adding, so you don't create near-duplicates.",
-    "BIBLE RULE: questions may name passages by reference, but never quote Scripture wording in any field. Describe what happened in your own words (\"Jonah spent three days inside the fish\").",
+    "SCRIPTURE: quote a verse only from text the leader gave you, never from memory. Otherwise describe what happened in your own words (\"Jonah spent three days inside the fish\").",
   ].join("\n"),
   tools: [
     { name: "list_question_banks", readOnly: true, description: "List the six question banks with how many active and inactive questions each holds, and the fields each takes.", inputSchema: { type: "object", properties: {} } },
@@ -175,13 +174,13 @@ export const QUESTIONS_MODULE: StackModule = {
       const { data, error, count } = await q.order(b.order, { ascending: false }).order("id").range(offset, offset + limit - 1);
       if (error) return fail("Could not read that bank.");
       const rows = (data ?? []) as unknown as Record<string, unknown>[];
-      return ok({ bank: args.bank, total_matching: count ?? null, offset, returned: rows.length, questions: rows.map((r) => ({ id: r.id, ...shapeRow(r, b.spec, GUARD) })) });
+      return ok({ bank: args.bank, total_matching: count ?? null, offset, returned: rows.length, questions: rows.map((r) => ({ id: r.id, ...shapeRow(r, b.spec) })) });
     }
 
     if (name === "add_question") {
       const b = bankOf(args);
       if (typeof b === "string") return fail(b);
-      const f = parseFields(args.fields, b.spec, GUARD, { creating: true });
+      const f = parseFields(args.fields, b.spec, { creating: true });
       if (!f.ok) return fail(f.error);
       if (args.bank === "baseball") {
         const withDefault = { format: "multiple_choice", ...f.value };
@@ -200,14 +199,14 @@ export const QUESTIONS_MODULE: StackModule = {
       const { data, error } = await ctx.db.from(b.table).insert(f.value).select(["id", ...Object.keys(b.spec)].join(",")).single();
       if (error) return fail(error.code === "23505" ? "That one already exists. Search for it with list_questions." : "Could not add the question.");
       const row = data as unknown as Record<string, unknown>;
-      return ok({ added: true, question: { id: row.id, ...shapeRow(row, b.spec, GUARD) } });
+      return ok({ added: true, question: { id: row.id, ...shapeRow(row, b.spec) } });
     }
 
     if (name === "update_question") {
       const b = bankOf(args);
       if (typeof b === "string") return fail(b);
       if (!validUuid(args.question_id)) return fail("question_id must be an id from list_questions.");
-      const f = parseFields(args.fields, b.spec, GUARD, { creating: false });
+      const f = parseFields(args.fields, b.spec, { creating: false });
       if (!f.ok) return fail(f.error);
       if (!Object.keys(f.value).length) return fail("Nothing to change: put at least one field in `fields`.");
       // A required column can't be cleared; parseFields already refuses null for those.
@@ -222,7 +221,7 @@ export const QUESTIONS_MODULE: StackModule = {
       if (error) return fail(error.code === "23505" ? "Another question already has that value." : "Could not save that change.");
       if (!data || !data.length) return fail("No question with that id in that bank.");
       const row = data[0] as unknown as Record<string, unknown>;
-      return ok({ saved: true, question: { id: row.id, ...shapeRow(row, b.spec, GUARD) } });
+      return ok({ saved: true, question: { id: row.id, ...shapeRow(row, b.spec) } });
     }
     return null;
   },

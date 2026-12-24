@@ -20,18 +20,8 @@ questions** from a normal chat. **Admin only.** Modeled on the Task OS connector
   and the Settings card is shown to admins only.
 - **Nothing is deleted.** No delete tools, and `supabase/v29_mcp_guard.sql` makes
   the database refuse a delete (or a trash) from a connector token.
-- **Bible wall** (see `BIBLE_RULES.md`: ESV text may never reach any AI):
-  - nothing under `lib/mcp`, `app/api/mcp`, `app/oauth`, `app/.well-known` may import
-    Bible code or name a Bible key (`npm run test:mcp` scans for it);
-  - the database guard blocks the token from every table except the open list, so a
-    Bible cache table added later is closed to it (re-run v29 after adding tables);
-  - tools take and return **references** ("John 3:16") only. Verse-wording fields
-    (script of memory verse / memory verse check / bible reading sections) are hidden
-    and refused; any text that looks like pasted Scripture (verse numbers like `[1]`,
-    a publisher notice) is hidden on the way out and refused on the way in;
-  - **Limit, stated plainly:** the filter catches text pasted from the Bible tab. It
-    cannot tell that a leader *hand-typed* a verse into a note. If you do that, the
-    assistant can read that note. Keep verse wording out of the free-text fields.
+- **Bible text** is copied only from what the leader pastes into the chat, never written
+  from memory. The app no longer uses any publisher API.
 - Plans the assistant makes are **drafts**; it never marks one "ready", and editing a
   ready plan puts it back to draft. It does not edit templates or trashed items.
 
@@ -63,15 +53,12 @@ are both built from it, so edit rules there. After changing a tool, press
 New file `lib/mcp/stacks/<name>.ts` exporting a `StackModule` (with its `tables`),
 register it in `lib/mcp/stacks/index.ts`, add its tables to `open_tables` in
 `supabase/v29_mcp_guard.sql` with a no-delete policy, and run `npm run test:mcp`
-(it fails if the module's tables and the SQL disagree). Route every text field
-through `lib/mcp/fieldKit.ts` so the Bible wall applies automatically.
+(it fails if the module's tables and the SQL disagree). Check fields with
+`lib/mcp/fieldKit.ts`.
 
 ## Known gaps
 - v29 re-creates four app functions (push subscription save/remove, chat unread/mark read)
   with a connector-token check. If a later migration redefines them, keep that check.
-- The Bible filter is a heuristic (see the limit above). Titles, notes, bullets and questions
-  are all masked on the way out when they look like pasted Scripture, and long quotations are
-  refused on the way in, but hand-typed verse text can't be recognised.
 - Adding a section or card has no retry guard (a plan may legitimately have two Prayers).
 - The per-hour call brake is per server instance, not a true rate limit.
 - No undo; ChatGPT's write tools may run without an approval prompt.

@@ -1,11 +1,10 @@
 import { parseFields, shapeRow, schemaProps, type Spec } from "../fieldKit";
 import { validUuid } from "../planInput";
-import { GUARD } from "./guards";
 import { asObj, fail, ok, type StackModule, type ToolCtx, type ToolResult } from "./types";
 
 // Cue card decks (tables cue_decks + cue_cards): stage-ready speaking cards.
 // A deck may be linked to a "Cue Cards" section of a lesson plan.
-// Nothing here deletes or trashes. Every text field goes through the Bible wall.
+// Nothing here deletes or trashes. 
 
 const SYMBOLS = ["star", "arrow", "search", "hammer", "bang", "question", "quote"] as const;
 const COLORS = ["yellow", "green", "blue", "pink", "purple", "orange"] as const;
@@ -41,8 +40,6 @@ function parseBullets(raw: unknown): { ok: true; value: Bullet[] } | { ok: false
     if (!b || typeof b !== "object" || typeof b.text !== "string" || !b.text.trim()) return { ok: false, error: `Bullet ${i + 1} needs text.` };
     const text = b.text.trim();
     if (text.length > 300) return { ok: false, error: `Bullet ${i + 1} is too long (max 300 characters).` };
-    const why = GUARD.refuseText("bullet text", text);
-    if (why) return { ok: false, error: `Bullet ${i + 1}: ${why}` };
     const symbols = b.symbols === undefined ? [] : b.symbols;
     if (!Array.isArray(symbols) || symbols.some((s) => !(SYMBOLS as readonly string[]).includes(s as string))) return { ok: false, error: `Bullet ${i + 1}: symbols must be from ${SYMBOLS.join(", ")}.` };
     const color = b.color === undefined || b.color === null ? "" : b.color;
@@ -55,13 +52,13 @@ function parseBullets(raw: unknown): { ok: true; value: Bullet[] } | { ok: false
 function shapeBullets(raw: unknown) {
   if (!Array.isArray(raw)) return [];
   return raw.map((b: Record<string, unknown>) => ({
-    text: GUARD.mask(typeof b?.text === "string" ? b.text : ""),
+    text: typeof b?.text === "string" ? b.text : "",
     symbols: Array.isArray(b?.symbols) ? b.symbols : [],
     color: typeof b?.color === "string" ? b.color : "",
   }));
 }
 const shapeCard = (c: Record<string, unknown>) => ({
-  id: c.id, position: c.position, ...shapeRow(c, CARD, GUARD), bullets: shapeBullets(c.bullets), notes_out_of_date: !!c.notes_stale,
+  id: c.id, position: c.position, ...shapeRow(c, CARD), bullets: shapeBullets(c.bullets), notes_out_of_date: !!c.notes_stale,
 });
 
 async function readDeck(ctx: ToolCtx, id: string) {
@@ -69,13 +66,13 @@ async function readDeck(ctx: ToolCtx, id: string) {
   if (!d) return null;
   const { data: cards } = await ctx.db.from("cue_cards").select(CARD_COLS).eq("deck_id", id).order("position");
   const row = d as Record<string, unknown>;
-  return { id: row.id, ...shapeRow(row, DECK, GUARD), updated_at: row.updated_at, cards: ((cards ?? []) as Record<string, unknown>[]).map(shapeCard) };
+  return { id: row.id, ...shapeRow(row, DECK), updated_at: row.updated_at, cards: ((cards ?? []) as Record<string, unknown>[]).map(shapeCard) };
 }
 const touch = (ctx: ToolCtx, id: string) => ctx.db.from("cue_decks").update({ updated_at: new Date().toISOString() }).eq("id", id);
 
 type CardInput = { fields: Record<string, unknown>; bullets?: Bullet[] };
 function parseCard(raw: unknown): { ok: true; value: CardInput } | { ok: false; error: string } {
-  const f = parseFields(raw, CARD, GUARD, { creating: false, ignore: ["bullets", "deck_id", "card_id", "position"] });
+  const f = parseFields(raw, CARD, { creating: false, ignore: ["bullets", "deck_id", "card_id", "position"] });
   if (!f.ok) return f;
   const r = raw as Record<string, unknown>;
   let bullets: Bullet[] | undefined;
@@ -97,7 +94,7 @@ export const CARDS_MODULE: StackModule = {
   guide: [
     "CUE CARDS. A deck is a set of stage-ready speaking cards for a message. Each card has a title, a reference, short bullets (each can carry symbols such as star = main idea, arrow = action item, quote = hard line, and a highlight colour), a key line, a transition to the next card, and private notes. A \"Cue Cards\" section of a lesson plan can be linked to a deck with link_deck_to_section.",
     "Write bullets as short speaking prompts, not paragraphs: the speaker glances at them on stage. Group a message into sections with the card `color`.",
-    "You cannot delete decks or cards. Never put Scripture wording on a card: use the reference field and explain the passage in your own words.",
+    "You cannot delete decks or cards. Only put Bible wording on a card if the leader gave you the text; never write it from memory.",
     "Editing a card's spoken parts marks its notes as out of date (notes_out_of_date), the same as in the app.",
   ].join("\n"),
   tools: [
@@ -128,7 +125,7 @@ export const CARDS_MODULE: StackModule = {
         const { data: c } = await ctx.db.from("cue_cards").select("deck_id").in("deck_id", decks.map((d) => d.id as string));
         for (const x of (c ?? []) as { deck_id: string }[]) counts[x.deck_id] = (counts[x.deck_id] ?? 0) + 1;
       }
-      return ok({ decks: decks.map((d) => ({ id: d.id, title: GUARD.mask(d.title as string), passage: GUARD.maskRef(d.passage as string), subtitle: GUARD.mask(d.subtitle as string), cards: counts[d.id as string] ?? 0, updated_at: d.updated_at })) });
+      return ok({ decks: decks.map((d) => ({ id: d.id, title: d.title, passage: d.passage, subtitle: d.subtitle, cards: counts[d.id as string] ?? 0, updated_at: d.updated_at })) });
     }
 
     if (name === "get_card_deck") {
@@ -138,7 +135,7 @@ export const CARDS_MODULE: StackModule = {
     }
 
     if (name === "create_card_deck") {
-      const f = parseFields(args, DECK, GUARD, { creating: true, ignore: ["cards"] });
+      const f = parseFields(args, DECK, { creating: true, ignore: ["cards"] });
       if (!f.ok) return fail(f.error);
       const cards: CardInput[] = [];
       if (args.cards !== undefined) {
@@ -163,7 +160,7 @@ export const CARDS_MODULE: StackModule = {
 
     if (name === "update_card_deck") {
       if (!validUuid(args.deck_id)) return fail("deck_id must be an id from list_card_decks.");
-      const f = parseFields(args, DECK, GUARD, { creating: false, ignore: ["deck_id"] });
+      const f = parseFields(args, DECK, { creating: false, ignore: ["deck_id"] });
       if (!f.ok) return fail(f.error);
       if (!Object.keys(f.value).length) return fail("Nothing to change: send at least one field.");
       const { data, error } = await ctx.db.from("cue_decks").update({ ...f.value, updated_at: new Date().toISOString() }).eq("id", args.deck_id).is("deleted_at", null).select("id");
