@@ -2,6 +2,7 @@ import {
   SECTION_TYPES, parsePlanFields, parseSectionFields, parseSectionList, parseClockMin, formatClockMin, validUuid,
   type PlanFields, type SectionFields,
 } from "../planInput";
+import { assistantOutlineRules } from "../../outlineRules";
 import {
   refuseReferenceWrite, refuseSectionWrite, referenceForAssistant, sectionTextForAssistant, textForAssistant,
   VERSE_TEXT_SECTION_TYPES,
@@ -125,14 +126,19 @@ async function renumber(ctx: ToolCtx, ordered: { id: string; position: number }[
 const refuseRef = refuseReferenceWrite;
 const refuseText = refuseSectionWrite;
 
+// ChatGPT tends to skip the general instructions, so the rules that matter most
+// are repeated on the tools and fields that write an outline.
+const FOLLOW_RULES =
+  "Call get_outline_rules first and follow it. The leader is the teacher: never add teaching points, applications, analogies or illustrations they did not give or approve, and save teaching content only after they say yes.";
+
 const SECTION_PROPS = {
   title: { type: "string", description: "Section title (defaults to the type's usual name)." },
   section_type: { type: "string", enum: [...SECTION_TYPES], description: "What kind of part of the morning this is." },
   duration_minutes: { type: "integer", minimum: 1, maximum: 240, description: "Minutes. Defaults by type." },
-  instructions: { type: "string", description: "What the leader does. Plain words; never quote Scripture." },
-  script: { type: "string", description: "Words the leader says. NOT allowed on memory_verse, memory_verse_check or bible_reading sections. Never write 'Read Luke 2:1-7' as a sentence: where a passage is read aloud, put the marker [READ: Luke 2:1-7] on its own line." },
-  discussion_questions: { type: "string", description: "Questions, one per line." },
-  notes: { type: "string", description: "Leader notes." },
+  instructions: { type: "string", description: "What the leader does. Short, plain sentences; never quote Scripture. On a discussion section, begin with 'What stood out to you in that?'" },
+  script: { type: "string", description: "Words the leader says. A devotional script is flowing paragraphs in the leader's own voice, built only from what they said or approved, with verse markers like (V21-23); no headings, bullets or speaker labels. NOT allowed on memory_verse, memory_verse_check or bible_reading sections. Never write 'Read Luke 2:1-7' as a sentence: where a passage is read aloud, put the marker [READ: Luke 2:1-7] on its own line." },
+  discussion_questions: { type: "string", description: "Backup questions, one per line, grouped SAY / MEAN / DO by passage section, each with a short expected answer in [brackets]. Only from the passage or points the leader approved." },
+  notes: { type: "string", description: "Leader's glance notes. On a devotional: short bullets by passage section with verse markers, only summarizing the approved script." },
 };
 const PLAN_PROPS = {
   title: { type: "string", description: 'Plan title, like "Sunday Dec 28".' },
@@ -149,14 +155,21 @@ export const PLANS_MODULE: StackModule = {
   tables: ["itineraries", "itinerary_sections"],
   guide: [
     "LESSON PLANS (the app calls them Sundays or Plans). A plan is a title, date, lesson, a Bible passage and memory verse (references only), and an ordered list of timed sections.",
-    `Section types: ${SECTION_TYPES.join(", ")}. A typical morning: free_hangout, rules, memory_verse_check, bible_reading, devotional or discussion, group_game, prayer, score_recording.`,
+    `Section types: ${SECTION_TYPES.join(", ")}. A typical morning: free_hangout, rules, bible_reading, devotional, discussion, prayer, group_game.`,
+    "MAKING AN OUTLINE: before writing or changing outline content, call get_outline_rules and follow it. The leader is the teacher; you only organize what they give you.",
     "Plans you create are always DRAFTS; a leader marks them ready. Editing a ready plan puts it back to draft. You cannot delete plans or sections: if one is wrong, fix it with update_section, or tell the user to remove it in the app.",
     "BIBLE RULE (hard): never write or quote Scripture wording anywhere. Name passages by reference (\"John 3:16\") and describe them in your own words. memory_verse, memory_verse_check and bible_reading sections cannot take a script, and their scripts are hidden from you.",
-    "WRITING A DEVOTIONAL: put the words the leader says in the section's `script`, and private leader notes in `notes`. Wherever Scripture should be READ ALOUD, do NOT write the verses; write a marker on its own line like [READ: Luke 2:1-7] so the leader can paste in their own translation when they proofread. Explain and discuss passages in your own words. End with a short application and 2-3 discussion_questions.",
+    "WRITING A DEVOTIONAL: put the words the leader says in the section's `script`, and short glance notes in `notes`. Wherever Scripture should be READ ALOUD, do NOT write the verses; write a marker on its own line like [READ: Luke 2:1-7] so the leader can paste in their own translation when they proofread. Do not supply your own meaning or application; ask the leader for it.",
     "The audience is middle school students (6th-8th grade), led by volunteer leaders. Keep language simple, give each section a sensible duration, and make the total fit the plan's slot.",
     "Before changing a plan, call get_plan so you work from what is really saved. Prefer create_plan with all sections at once; use update_plan, add_section, update_section and reorder_sections for edits.",
   ].join("\n"),
   tools: [
+    {
+      name: "get_outline_rules",
+      description: "The leader's rules for making a Sunday outline (same as the Excel template's READ ME FIRST page). Call this BEFORE planning, writing or changing any outline content.",
+      readOnly: true,
+      inputSchema: { type: "object", properties: {} },
+    },
     {
       name: "list_plans",
       description: "List lesson plans (Sundays). which: upcoming (default), past, templates or all. Returns ids, titles, dates, status and total minutes.",
@@ -178,7 +191,7 @@ export const PLANS_MODULE: StackModule = {
     {
       name: "create_plan",
       description:
-        "Create a new lesson plan as a DRAFT, with its sections in order. Give `sections`, or `copy_from_plan_id` to start from an earlier plan or template (sections are copied, uncompleted). A plan with the same title and date will not be created twice.",
+        "Create a new lesson plan as a DRAFT, with its sections in order. Give `sections`, or `copy_from_plan_id` to start from an earlier plan or template (sections are copied, uncompleted). A plan with the same title and date will not be created twice. " + FOLLOW_RULES,
       readOnly: false,
       inputSchema: {
         type: "object",
@@ -198,7 +211,7 @@ export const PLANS_MODULE: StackModule = {
     },
     {
       name: "add_section",
-      description: "Add a section to a plan. position is 0-based; omit it to add at the end.",
+      description: "Add a section to a plan. position is 0-based; omit it to add at the end. " + FOLLOW_RULES,
       readOnly: false,
       inputSchema: {
         type: "object",
@@ -208,7 +221,7 @@ export const PLANS_MODULE: StackModule = {
     },
     {
       name: "update_section",
-      description: "Change one section. Send only what changes; null clears a text field.",
+      description: "Change one section. Send only what changes; null clears a text field. " + FOLLOW_RULES,
       readOnly: false,
       inputSchema: { type: "object", properties: { section_id: { type: "string" }, ...SECTION_PROPS }, required: ["section_id"] },
     },
@@ -226,6 +239,8 @@ export const PLANS_MODULE: StackModule = {
 
   async call(name, rawArgs, ctx): Promise<ToolResult | null> {
     const args = asObj(rawArgs);
+
+    if (name === "get_outline_rules") return ok({ rules: assistantOutlineRules() });
 
     if (name === "list_plans") {
       const which = typeof args.which === "string" ? args.which : "upcoming";

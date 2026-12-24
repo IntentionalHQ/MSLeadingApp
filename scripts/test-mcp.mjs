@@ -12,6 +12,7 @@ const pi = await import("../lib/mcp/planInput.ts");
 const consent = await import("../lib/mcp/oauth-consent.ts");
 const oauth = await import("../lib/mcp/oauth.ts");
 const types = await import("../lib/types.ts");
+const rules = await import("../lib/outlineRules.ts");
 
 const NO_REF = () => null;
 const NO_TEXT = () => null;
@@ -56,6 +57,15 @@ test("publisher tags and long quotations are caught", () => {
   assert.ok(bg.refuseScriptureLooking("title", quote));
   assert.equal(bg.hasLongQuote("Say \"hello\" to the group"), false);
   assert.equal(bg.refuseSectionWrite("discussion", "notes", "Ask why the son came home"), null);
+});
+
+test("outline rules reach the connector and never ask it for Bible text", () => {
+  const text = rules.assistantOutlineRules().join("\n");
+  assert.match(text, /THE LEADER IS THE TEACHER/);
+  assert.match(text, /What stood out to you in that\?/);
+  assert.match(text, /Script: leave it empty/);
+  assert.doesNotMatch(text, /FULL passage|NLT|ESV|workbook|spreadsheet|Plan sheet/);
+  assert.equal(bg.looksLikeScriptureText(text), false);
 });
 
 // ── Nothing under the connector may reach Bible code or keys ─────────────

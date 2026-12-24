@@ -35,6 +35,12 @@ questions** from a normal chat. **Admin only.** Modeled on the Task OS connector
 - Plans the assistant makes are **drafts**; it never marks one "ready", and editing a
   ready plan puts it back to draft. It does not edit templates or trashed items.
 
+## Outline rules
+`lib/outlineRules.ts` is the one copy of how a Sunday outline gets written. The
+Excel template's READ ME FIRST page and the connector's `get_outline_rules` tool
+are both built from it, so edit rules there. After changing a tool, press
+**Refresh tools** in ChatGPT.
+
 ## Setup, in order (Kennen)
 1. **Supabase → Authentication → OAuth Server:** turn it on, set Authorization Path to
    `/oauth/consent`. Leave dynamic client registration **OFF** (it lets anyone register a look-alike app) and
