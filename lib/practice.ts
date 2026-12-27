@@ -58,7 +58,7 @@ const section = (i: number, s: Partial<Section> & Pick<Section, "title" | "secti
 
 export const PRACTICE_SECTIONS: Section[] = [
   section(0, { title: "Welcome and hangout", section_type: "free_hangout", duration_minutes: 5,
-    instructions: "Say hi to every kid by name. Tap Next when everyone's sitting down." }),
+    instructions: "Say hi to every kid by name. Swipe up to look ahead. Tap Complete section when everyone's sitting down." }),
   section(1, { title: "Memory verse", section_type: "memory_verse", duration_minutes: 4,
     script: "Let's say this week's verse together, twice. Then try it with your eyes closed." }),
   section(2, { title: "Bible reading", section_type: "bible_reading", duration_minutes: 8,

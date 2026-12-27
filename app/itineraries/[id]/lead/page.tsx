@@ -8,6 +8,7 @@ import { SECTION_LABEL } from "@/lib/types";
 import { gameLabel, gameRoutePath } from "@/lib/games";
 import { buildTimeline, totalMinutes } from "@/lib/schedule";
 import { formatClock, parseClock } from "@/lib/dates";
+import VerticalPager from "@/components/VerticalPager";
 import PageHeader from "@/components/PageHeader";
 import LoadFailed, { loadFail, type LoadFail } from "@/components/LoadFailed";
 import AutoTextarea from "@/components/AutoTextarea";
@@ -31,13 +32,15 @@ const SIX_HOURS = 6 * 60 * 60 * 1000;
 // The main thing to tap in a section (play the game, present the cards, open
 // verse check). It sits right under the timer and in the bottom bar, so it's
 // never below the fold mid-lesson.
-type Action = { href: string; label: string; short: string; primary: boolean };
+type Action = { href: string; label: string; primary: boolean };
 
 export default function LeaderModePage() {
   const { id } = useParams<{ id: string }>();
   const { state: saveState, track } = useSaveState();
   const [it, setIt] = useState<Itinerary | null>(null);
   const [sections, setSections] = useState<Section[]>([]);
+  const outline = useRef<HTMLDialogElement>(null);
+  const [preview, setPreview] = useState<number | null>(null);
   const [gateDismissed, setGateDismissed] = useState(false);
   const [editingField, setEditingField] = useState<"script" | "discussion_questions" | null>(null);
   const [noteOpenFor, setNoteOpenFor] = useState<string | null>(null); // section whose empty note box was opened
@@ -213,6 +216,7 @@ export default function LeaderModePage() {
     // for the leader who just tapped Next (it used to pop up after section 1).
     setGateDismissed(true);
     const iso = new Date().toISOString();
+    setPreview(null);
     setEditingField(null);
     setSections((prev) => prev.map((s) => (s.id === current.id ? { ...s, completed: true, completed_at: iso } : s)));
     await persist("itinerary_sections", { completed: true, completed_at: iso }, { id: current.id });
@@ -221,6 +225,7 @@ export default function LeaderModePage() {
   const previous = async () => {
     const lastDone = [...sections].reverse().find((s) => s.completed);
     if (!lastDone) return;
+    setPreview(null);
     setEditingField(null);
     setSections((prev) => prev.map((s) => (s.id === lastDone.id ? { ...s, completed: false, completed_at: null } : s)));
     await persist("itinerary_sections", { completed: false, completed_at: null }, { id: lastDone.id });
@@ -276,34 +281,213 @@ export default function LeaderModePage() {
     return { groupElapsed, sectionElapsed, remaining, timerClass, runningLate };
   };
 
+  // Browsing never changes completion timestamps or the running clock.
+  const index = preview ?? currentIdx;
+  const view = sections[index];
+  const row = timeline[index];
+  const browse = (page: number) => {
+    setEditingField(null);
+    setPreview(page === currentIdx ? null : page);
+  };
+
   // This section's main button, plus any smaller ones that go with it.
+  const since = index === currentIdx ? sinceParam : "";
   const back = encodeURIComponent(`/itineraries/${id}/lead`);
   let action: Action | null = null;
   const extras: { href: string; label: string }[] = [];
-  if (current?.section_type === "memory_verse_check") {
-    action = { href: `/itineraries/${id}/verse`, label: "✅ Open verse check", short: "Verse check", primary: true };
-  } else if (current?.section_type === "cue_cards") {
-    if (current.cue_deck_id) {
-      const deck = `/cards/${current.cue_deck_id}/present?back=${back}${sinceParam}&plan=${current.duration_minutes ?? 0}`;
-      action = { href: deck, label: "🃏 Present cards", short: "Present cards", primary: true };
-      extras.push({ href: `/cards/${current.cue_deck_id}/present?view=outline&back=${back}${sinceParam}&plan=${current.duration_minutes ?? 0}`, label: "📄 Review outline" });
+  if (view?.section_type === "memory_verse_check") {
+    action = { href: `/itineraries/${id}/verse`, label: "✅ Open verse check", primary: true };
+  } else if (view?.section_type === "cue_cards") {
+    if (view.cue_deck_id) {
+      const deck = `/cards/${view.cue_deck_id}/present?back=${back}${since}&plan=${view.duration_minutes ?? 0}`;
+      action = { href: deck, label: "🃏 Present cards", primary: true };
+      extras.push({ href: `/cards/${view.cue_deck_id}/present?view=outline&back=${back}${since}&plan=${view.duration_minutes ?? 0}`, label: "📄 Review outline" });
     } else {
-      action = { href: `/itineraries/${id}/edit`, label: "🃏 No deck linked · pick one in the outline", short: "", primary: false };
+      action = { href: `/itineraries/${id}/edit`, label: "🃏 No deck linked · pick one in the outline", primary: false };
     }
-  } else if (current?.section_type === "group_game") {
-    if (current.chosen_game && current.chosen_game !== "pick_at_time") {
-      action = { href: gameRoutePath(id, current.chosen_game), label: `🎮 Play ${gameLabel(current.chosen_game)}`, short: `Play ${gameLabel(current.chosen_game)}`, primary: true };
+  } else if (view?.section_type === "group_game") {
+    if (view.chosen_game && view.chosen_game !== "pick_at_time") {
+      action = { href: gameRoutePath(id, view.chosen_game), label: `🎮 Play ${gameLabel(view.chosen_game)}`, primary: true };
       if (!practice) extras.push({ href: `/itineraries/${id}/games`, label: "Change game" });
     } else {
-      action = { href: `/itineraries/${id}/games`, label: "🎮 Choose a game", short: "Choose a game", primary: true };
+      action = { href: `/itineraries/${id}/games`, label: "🎮 Choose a game", primary: true };
     }
-  } else if (current?.section_type === "score_recording") {
-    action = { href: `/itineraries/${id}/summary`, label: "📝 Record summary", short: "Summary", primary: false };
+  } else if (view?.section_type === "score_recording") {
+    action = { href: `/itineraries/${id}/summary`, label: "📝 Record summary", primary: false };
   }
 
   const total = totalMinutes(sections);
   const plannedStart = parseClock(it.start_time);
-  const noteOpen = !!current && (!!current.notes || noteOpenFor === current.id);
+  const noteOpen = view && (!!view.notes || noteOpenFor === view.id);
+
+  if (current && !showGate && !notStarted) {
+    return (
+      <div data-live-lesson className="flex min-h-0 flex-1 flex-col gap-2">
+        <header className="shrink-0">
+          <div className="flex items-center gap-3 text-sm text-muted min-h-[44px]">
+            <Link className="py-3 text-cream" href={practice ? "/" : `/itineraries/${id}/edit`}>
+              {practice ? "← Home" : "← Edit plan"}
+            </Link>
+            <span className="flex-1 truncate">{it.title}</span>
+            <SaveIndicator state={saveState} />
+            <Tick>{now => <span className="tabular-nums">Group {fmt(clock(now).groupElapsed)}</span>}</Tick>
+          </div>
+          <div className="h-1 rounded-full bg-line2 overflow-hidden">
+            <div className="h-full bg-cream" style={{ width: `${100 * (index + 1) / totalSecs}%` }} />
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-2">
+            <div className="min-w-0" aria-live="polite">
+              <div className="text-xs text-muted">
+                {index + 1} / {totalSecs} · {row.startMin != null && formatClock(row.startMin) + " · "}
+                {view.duration_minutes ?? 0} min
+              </div>
+              <h1 className="line-clamp-2 leading-tight">{view.title || SECTION_LABEL[view.section_type]}</h1>
+            </div>
+            <Tick>{now => {
+              const { sectionElapsed, remaining, timerClass, runningLate } = clock(now);
+              return (
+                <div className="text-right shrink-0 max-w-[45%]">
+                  <div className="text-xs text-muted truncate">{index === currentIdx ?
+                    (runningLate ? "Running late" : !targetSecs ? "Elapsed" : remaining < 0 ? "Over" : "Left") :
+                    "Live · " + current.title}</div>
+                  <div className={`font-mono text-2xl font-bold ${timerClass}`}>
+                    {targetSecs === 0 ? fmt(sectionElapsed) : `${remaining < 0 ? "-" : ""}${fmt(Math.abs(remaining))}`}
+                  </div>
+                </div>
+              );
+            }}</Tick>
+          </div>
+        </header>
+
+        <VerticalPager index={index} count={totalSecs} label={view.title || SECTION_LABEL[view.section_type]} onChange={browse}>
+          <div className="text-xs uppercase text-muted mb-2">{SECTION_LABEL[view.section_type]} · {view.completed ? "Complete" : index === currentIdx ? "Leading" : "Preview"}</div>
+
+          {action && (
+            <div className="flex flex-col gap-2">
+              <Link href={action.href} className={`btn btn-lg ${action.primary ? "btn-primary" : "btn-ghost"}`}>{action.label}</Link>
+              {extras.map((x) => <Link key={x.href} href={x.href} className="btn btn-ghost">{x.label}</Link>)}
+            </div>
+          )}
+
+          {view.section_type === "memory_verse" && it.memory_verse && (
+            <div className="mt-3 p-3 rounded bg-ink border border-yellow-600">
+              <div className="text-xs text-yellow-500">This week's verse</div>
+              <div className="italic text-lg mt-1 whitespace-pre-line">{it.memory_verse}</div>
+            </div>
+          )}
+          {view.section_type === "bible_reading" && it.bible_passage && (
+            <div className="mt-3 p-3 rounded bg-ink border border-cream">
+              <div className="text-xs text-cream">Read together</div>
+              <div className="text-lg font-semibold mt-1">{it.bible_passage}</div>
+              {it.lesson_title && <div className="text-sm text-muted mt-1">Lesson: {it.lesson_title}</div>}
+              {bigIdea && <div className="text-sm mt-2"><span className="text-muted">Big idea:</span> {bigIdea}</div>}
+            </div>
+          )}
+
+          {view.instructions && <div className="mt-3"><div className="text-xs text-muted">Instructions</div><div className="whitespace-pre-line">{view.instructions}</div></div>}
+
+          {/* Devotional: the glance-down notes are the main thing on screen */}
+          {view.section_type === "devotional" && view.notes && (
+            <div className="mt-3 p-3 rounded bg-ink border border-amber-600">
+              <div className="text-xs text-amber-400">Glance notes</div>
+              <div className="whitespace-pre-line mt-1 text-lg leading-relaxed">{view.notes}</div>
+            </div>
+          )}
+
+          {/* Script: only when there's something to say (add one in the outline) */}
+          {(view.script || editingField === "script") && (
+            <div className="mt-3 p-3 rounded bg-ink border border-line2">
+              <div className="flex items-center justify-between">
+                <div className="text-xs text-muted">Say</div>
+                {editingField === "script"
+                  ? <SaveIndicator state={saveState} />
+                  : <button className="text-xs text-muted underline" onClick={() => setEditingField("script")}>Edit</button>}
+              </div>
+              {editingField === "script" ? (
+                <div className="mt-1 space-y-2">
+                  <AutoTextarea key={view.id} saveOnLeave rows={4} defaultValue={view.script ?? ""}
+                    onBlur={(e) => patchSection(view.id, { script: e.target.value || null })} />
+                  <button className="btn btn-ghost" onClick={() => setEditingField(null)}>Done</button>
+                </div>
+              ) : (
+                <div className="italic whitespace-pre-line mt-1">{view.script}</div>
+              )}
+            </div>
+          )}
+
+          {/* Discussion: only when there are questions */}
+          {(view.discussion_questions || editingField === "discussion_questions") && (
+            <div className="mt-3">
+              <div className="flex items-center justify-between">
+                <div className="text-xs text-muted">Discussion</div>
+                {editingField === "discussion_questions"
+                  ? <SaveIndicator state={saveState} />
+                  : <button className="text-xs text-muted underline" onClick={() => setEditingField("discussion_questions")}>Edit</button>}
+              </div>
+              {editingField === "discussion_questions" ? (
+                <div className="mt-1 space-y-2">
+                  <AutoTextarea key={view.id} saveOnLeave rows={4} defaultValue={view.discussion_questions ?? ""}
+                    onBlur={(e) => patchSection(view.id, { discussion_questions: e.target.value || null })} />
+                  <button className="btn btn-ghost" onClick={() => setEditingField(null)}>Done</button>
+                </div>
+              ) : (
+                <div className="whitespace-pre-line mt-1">{view.discussion_questions}</div>
+              )}
+            </div>
+          )}
+
+          {/* Notes: closed until asked for, so a stray tap can't pop the keyboard up mid-lesson */}
+          <div className="mt-3">
+            {noteOpen ? (
+              <>
+                <div className="text-xs text-muted">Notes (visible here while leading)</div>
+                <AutoTextarea
+                  key={view.id}
+                  saveOnLeave
+                  rows={2}
+                  autoFocus={!view.notes}
+                  defaultValue={view.notes ?? ""}
+                  placeholder="Anything to remember for this section this week…"
+                  onBlur={(e) => patchSection(view.id, { notes: e.target.value || null })}
+                />
+              </>
+            ) : (
+              <button type="button" className="text-sm text-muted underline min-h-[44px]" onClick={() => setNoteOpenFor(view.id)}>
+                + Add a note
+              </button>
+            )}
+          </div>
+        </VerticalPager>
+
+        <footer className="flex gap-2">
+          <button className="btn btn-ghost" aria-haspopup="dialog" onClick={() => outline.current?.showModal()}>☰ Outline</button>
+          {index === currentIdx ? (
+            <button className="btn btn-primary flex-1" onClick={advance}>
+              {index === totalSecs - 1 ? "Finish group" : "Complete section"}
+            </button>
+          ) : (
+            <button className="btn btn-primary flex-1" onClick={() => browse(currentIdx)}>Back to live</button>
+          )}
+        </footer>
+        <dialog ref={outline} aria-label="Lesson outline" className="m-auto w-11/12 max-w-lg max-h-[80dvh] overflow-y-auto overscroll-contain rounded-[20px] bg-ink text-cream p-4 backdrop:bg-black/70">
+          <div className="flex justify-between items-center">
+            <h2>Outline · {doneSecs}/{totalSecs} done</h2>
+            <button className="btn btn-ghost" onClick={() => outline.current?.close()}>Close</button>
+          </div>
+          {timeline.map(({ section, startMin }, i) => (
+            <button key={section.id} aria-current={index === i ? "page" : undefined}
+              className={`w-full text-left flex items-center gap-3 py-4 border-b border-line2 ${index === i ? "font-bold" : "text-muted"}`}
+              onClick={() => { outline.current?.close(); browse(i); }}>
+              <span>{section.completed ? "✓" : i + 1}</span>
+              <span className="flex-1">{section.title || SECTION_LABEL[section.section_type]}{i === currentIdx && " · Live"}</span>
+              {startMin != null && <span className="text-sm">{formatClock(startMin)}</span>}
+            </button>
+          ))}
+          {doneSecs > 0 && <button className="btn btn-ghost mt-3" onClick={() => { outline.current?.close(); previous(); }}>Reopen last section</button>}
+        </dialog>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3 pb-24">
@@ -404,136 +588,13 @@ export default function LeaderModePage() {
             <button onClick={restart} className="btn btn-ghost btn-lg">Start from the top</button>
           </div>
         </div>
-      ) : current && (
+      ) : null}
+
+      {notStarted && (
         <div className="card p-4">
-          <div className="text-xs uppercase text-muted">{SECTION_LABEL[current.section_type]}</div>
-          <div className="text-3xl font-bold mt-1">{current.title}</div>
-          <Tick>{(now) => {
-            const { sectionElapsed, remaining, timerClass, runningLate } = clock(now);
-            return (
-              <>
-                <div className="mt-2 flex items-baseline gap-3">
-                  <div className={`text-4xl font-mono font-bold tabular-nums ${timerClass}`}>
-                    {targetSecs === 0 ? fmt(sectionElapsed) : `${remaining < 0 ? "-" : ""}${fmt(Math.abs(remaining))}`}
-                  </div>
-                  <div className="text-xs text-muted">
-                    {targetSecs === 0 ? "no target" : remaining < 0 ? "over" : "left"} · plan {current.duration_minutes ?? 0} min
-                  </div>
-                </div>
-                {curRow && curRow.startMin != null && (
-                  <div className="text-xs text-muted mt-1">
-                    Planned {formatClock(curRow.startMin)} – {formatClock(curRow.endMin!)}
-                    {runningLate && <span className="text-amber-400"> · running late</span>}
-                  </div>
-                )}
-              </>
-            );
-          }}</Tick>
-
-          {/* The button this section is for, straight under the timer */}
-          {action && (
-            <div className="mt-3 flex flex-col gap-2">
-              <Link href={action.href} className={`btn btn-lg ${action.primary ? "btn-primary" : "btn-ghost"}`}>{action.label}</Link>
-              {extras.map((x) => <Link key={x.href} href={x.href} className="btn btn-ghost">{x.label}</Link>)}
-            </div>
-          )}
-
-          {current.section_type === "memory_verse" && it.memory_verse && (
-            <div className="mt-3 p-3 rounded bg-ink border border-yellow-600">
-              <div className="text-xs text-yellow-500">This week's verse</div>
-              <div className="italic text-lg mt-1 whitespace-pre-line">{it.memory_verse}</div>
-            </div>
-          )}
-          {current.section_type === "bible_reading" && it.bible_passage && (
-            <div className="mt-3 p-3 rounded bg-ink border border-cream">
-              <div className="text-xs text-cream">Read together</div>
-              <div className="text-lg font-semibold mt-1">{it.bible_passage}</div>
-              {it.lesson_title && <div className="text-sm text-muted mt-1">Lesson: {it.lesson_title}</div>}
-              {bigIdea && <div className="text-sm mt-2"><span className="text-muted">Big idea:</span> {bigIdea}</div>}
-            </div>
-          )}
-
-          {current.instructions && <div className="mt-3"><div className="text-xs text-muted">Instructions</div><div className="whitespace-pre-line">{current.instructions}</div></div>}
-
-          {/* Devotional: the glance-down notes are the main thing on screen */}
-          {current.section_type === "devotional" && current.notes && (
-            <div className="mt-3 p-3 rounded bg-ink border border-amber-600">
-              <div className="text-xs text-amber-400">Glance notes</div>
-              <div className="whitespace-pre-line mt-1 text-lg leading-relaxed">{current.notes}</div>
-            </div>
-          )}
-
-          {/* Script: only when there's something to say (add one in the outline) */}
-          {(current.script || editingField === "script") && (
-            <div className="mt-3 p-3 rounded bg-ink border border-line2">
-              <div className="flex items-center justify-between">
-                <div className="text-xs text-muted">Say</div>
-                {editingField === "script"
-                  ? <SaveIndicator state={saveState} />
-                  : <button className="text-xs text-muted underline" onClick={() => setEditingField("script")}>Edit</button>}
-              </div>
-              {editingField === "script" ? (
-                <div className="mt-1 space-y-2">
-                  <AutoTextarea key={current.id} saveOnLeave rows={4} defaultValue={current.script ?? ""}
-                    onBlur={(e) => patchSection(current.id, { script: e.target.value || null })} />
-                  <button className="btn btn-ghost" onClick={() => setEditingField(null)}>Done</button>
-                </div>
-              ) : (
-                <div className="italic whitespace-pre-line mt-1">{current.script}</div>
-              )}
-            </div>
-          )}
-
-          {/* Discussion: only when there are questions */}
-          {(current.discussion_questions || editingField === "discussion_questions") && (
-            <div className="mt-3">
-              <div className="flex items-center justify-between">
-                <div className="text-xs text-muted">Discussion</div>
-                {editingField === "discussion_questions"
-                  ? <SaveIndicator state={saveState} />
-                  : <button className="text-xs text-muted underline" onClick={() => setEditingField("discussion_questions")}>Edit</button>}
-              </div>
-              {editingField === "discussion_questions" ? (
-                <div className="mt-1 space-y-2">
-                  <AutoTextarea key={current.id} saveOnLeave rows={4} defaultValue={current.discussion_questions ?? ""}
-                    onBlur={(e) => patchSection(current.id, { discussion_questions: e.target.value || null })} />
-                  <button className="btn btn-ghost" onClick={() => setEditingField(null)}>Done</button>
-                </div>
-              ) : (
-                <div className="whitespace-pre-line mt-1">{current.discussion_questions}</div>
-              )}
-            </div>
-          )}
-
-          {/* Notes: closed until asked for, so a stray tap can't pop the keyboard up mid-lesson */}
-          <div className="mt-3">
-            {noteOpen ? (
-              <>
-                <div className="text-xs text-muted">Notes (visible here while leading)</div>
-                <AutoTextarea
-                  key={current.id}
-                  saveOnLeave
-                  rows={2}
-                  autoFocus={!current.notes}
-                  defaultValue={current.notes ?? ""}
-                  placeholder="Anything to remember for this section this week…"
-                  onBlur={(e) => patchSection(current.id, { notes: e.target.value || null })}
-                />
-              </>
-            ) : (
-              <button type="button" className="text-sm text-muted underline min-h-[44px]" onClick={() => setNoteOpenFor(current.id)}>
-                + Add a note
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {!done && !showGate && currentIdx >= 0 && timeline.slice(notStarted ? 0 : currentIdx + 1).length > 0 && (
-        <div className="card p-4">
-          <h2>{notStarted ? "The plan" : "Upcoming"}</h2>
+          <h2>The plan</h2>
           <ol className="mt-2 space-y-1 text-sm">
-            {timeline.slice(notStarted ? 0 : currentIdx + 1).map(({ section, startMin }) => (
+            {timeline.map(({ section, startMin }) => (
               <li key={section.id} className="flex justify-between gap-2">
                 <span className="truncate">{section.title}</span>
                 <span className="text-muted font-mono tabular-nums shrink-0">
@@ -545,24 +606,6 @@ export default function LeaderModePage() {
         </div>
       )}
 
-      {!done && !showGate && !notStarted && current && (
-        <div className="fixed bottom-0 inset-x-0 z-40 p-3 bg-ink/95 backdrop-blur border-t border-line2"
-          style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
-          {action?.primary ? (
-            // Game, cards or verse check: [←] [Play Bible Taboo] [Next →]
-            <div className="max-w-3xl mx-auto flex gap-2">
-              <button onClick={previous} disabled={doneSecs === 0} aria-label="Previous section" className="btn btn-ghost btn-lg shrink-0 px-4">←</button>
-              <Link href={action.href} className="btn btn-primary btn-lg flex-1 min-w-0 truncate">{action.short}</Link>
-              <button onClick={advance} className="btn btn-ghost btn-lg flex-1">Next →</button>
-            </div>
-          ) : (
-            <div className="max-w-3xl mx-auto grid grid-cols-3 gap-2">
-              <button onClick={previous} disabled={doneSecs === 0} className="btn btn-ghost btn-lg">← Prev</button>
-              <button onClick={advance} className="btn btn-primary btn-lg col-span-2">Next Section →</button>
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 }
