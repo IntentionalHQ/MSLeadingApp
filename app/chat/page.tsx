@@ -268,9 +268,9 @@ function Chat() {
   });
 
   return (
-    <div ref={box} className="fixed inset-x-0 top-0 z-50 flex flex-col bg-ink" style={{ height: "calc(100dvh - var(--tabbar-h, 0px))" }}>
+    <div ref={box} className="fixed inset-x-0 top-0 z-50 flex flex-col bg-ink pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]" style={{ height: "calc(100dvh - var(--tabbar-h, 0px))" }}>
       <header className="shrink-0 border-b border-line2 bg-ink/95 backdrop-blur">
-        <div className="max-w-3xl mx-auto flex items-center gap-3 px-3 py-2" style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}>
+        <div className="max-w-3xl mx-auto flex items-center gap-3 px-3 py-2" style={{ paddingTop: "calc(0.5rem + env(safe-area-inset-top))" }}>
           <Link href="/" aria-label="CHC Lead home" className="inline-flex items-center justify-center w-11 h-11 -ml-1 text-cream">
             <HouseMark size={30} />
           </Link>

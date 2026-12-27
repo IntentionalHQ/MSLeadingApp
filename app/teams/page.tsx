@@ -445,8 +445,8 @@ function NewSeasonModal({ teams, onClose, onCreated }: { teams: Team[]; onClose:
   const chosenNames = new Set(picks.map((p) => p.name));
 
   return (
-    <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
-      <div className="card p-4 w-full max-w-md space-y-3 max-h-[90vh] overflow-y-auto">
+    <div className="safe-overlay fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
+      <div className="card p-4 w-full max-w-md space-y-3 max-h-full overflow-y-auto">
         <h2>New Season</h2>
         <div><label>Name</label><input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Fall 2026" /></div>
         <div className="grid grid-cols-2 gap-2">

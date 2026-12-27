@@ -456,7 +456,7 @@ export default function EditItineraryPage() {
       />
 
       {leaveTo && (
-        <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
+        <div className="safe-overlay fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
           <div className="card p-4 w-full max-w-md space-y-3 max-h-full overflow-y-auto">
             <h2>Mark this outline before you go?</h2>
             <p className="text-sm text-muted">Your edits are already saved. Pick a status so the home screen shows whether this Sunday is still in progress or ready to lead.</p>

@@ -104,7 +104,7 @@ function QEditor({ initial, onCancel, onSave }: { initial: Question | null; onCa
   const [active, setActive] = useState(initial?.active ?? true);
 
   return (
-    <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+    <div className="safe-overlay fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
       <div className="card p-4 w-full max-w-lg space-y-3 max-h-full overflow-auto">
         <h2>{initial ? "Edit" : "New"} Question</h2>
         <div><label>Question</label><textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} /></div>

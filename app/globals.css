@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-html, body { height: 100%; overflow-x: clip; } /* phones only scroll up and down; a too-wide row must wrap, never pan */
+html, body { min-height: 100%; overflow-x: clip; } /* phones only scroll up and down; a too-wide row must wrap, never pan */
 /* No rubber-band bounce or pull-to-refresh at the top/bottom of a page: on a
    phone that bounce drags the whole screen, bottom tabs included, so the tab
    row looked like it slid up and down when you changed tabs. */
@@ -29,16 +29,41 @@ label { font-size: 13px; color:#A8A59C; display:block; margin-bottom:4px; }
 h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.2px; }
 h2 { font-size: 18px; font-weight: 600; }
 
+html {
+  scroll-padding-top: calc(var(--nav-height, 0px) + 8px);
+  scroll-padding-bottom: var(--tabbar-h, 0px);
+}
+.app-shell {
+  padding-inline: max(1rem, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+
 /* Keep the existing score controls, practice and offline banners in the
    viewport. The lesson gets the remaining height, even if scores wrap. */
-body > div:has(> [data-live-lesson]) {
+.app-shell:has(> [data-live-lesson]) {
   position: fixed;
   inset: 0;
   height: 100vh;
-  height: 100dvh;
+  height: var(--lesson-height, 100dvh);
+  top: var(--lesson-top, 0px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   padding-bottom: max(8px, env(safe-area-inset-bottom));
-  padding-inline: max(1rem, env(safe-area-inset-left), env(safe-area-inset-right));
 }
-body > div:has(> [data-live-lesson]) > .sticky { margin-bottom: 0.5rem; }
+.app-shell:has(> [data-live-lesson]) > .sticky {
+  position: static;
+  flex-shrink: 0;
+  margin-bottom: 0.5rem;
+}
+[data-live-lesson] > [role="region"] { min-height: 6rem; }
+[data-live-lesson] > footer { flex-shrink: 0; }
+
+/* A centered sheet taller than the visible screen loses its top edge.
+   Constrain the scrollable child to the safe space inside the overlay. */
+.safe-overlay {
+  height: 100dvh;
+  padding-top: max(1rem, env(safe-area-inset-top));
+  padding-inline: max(1rem, env(safe-area-inset-left), env(safe-area-inset-right));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}

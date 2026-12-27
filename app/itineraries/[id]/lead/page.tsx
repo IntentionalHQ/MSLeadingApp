@@ -88,6 +88,28 @@ export default function LeaderModePage() {
   // The clocks tick in <Tick> below, so only they re-render each second
   // (this whole page, notes and editors included, used to).
 
+  // Safari can pan the visual viewport when a note opens the keyboard.
+  // Follow that viewport, leaving pinch zoom under the browser's control.
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const root = document.documentElement;
+    const fit = () => {
+      if (viewport.scale !== 1) return;
+      root.style.setProperty("--lesson-height", viewport.height + "px");
+      root.style.setProperty("--lesson-top", viewport.offsetTop + "px");
+    };
+    fit();
+    viewport.addEventListener("resize", fit);
+    viewport.addEventListener("scroll", fit);
+    return () => {
+      viewport.removeEventListener("resize", fit);
+      viewport.removeEventListener("scroll", fit);
+      root.style.removeProperty("--lesson-height");
+      root.style.removeProperty("--lesson-top");
+    };
+  }, []);
+
   // Screen wake lock while leading.
   useEffect(() => {
     // alive: a lock granted after we left must be let go at once, or the
@@ -201,10 +223,19 @@ export default function LeaderModePage() {
   // used to start the clock and leave every timer red by the real start.
 
   const restart = async () => {
+    const scope = practice ? "this practice run" : "this Sunday for all leaders";
+    if (!window.confirm(`Restart Sunday? This resets section progress and the clock for ${scope}. Lesson edits, notes and scores stay unchanged.`)) return;
+    setPreview(null);
+    setEditingField(null);
+    setNoteOpenFor(null);
+    justFinished.current = false;
+    document.querySelector(".app-shell")?.scrollTo(0, 0);
+    window.scrollTo(0, 0);
     const iso = new Date().toISOString();
     setSections((prev) => prev.map((s) => ({ ...s, completed: false, completed_at: null })));
     setIt((p) => (p ? { ...p, led_at: iso } : p));
     setGateDismissed(true);
+    if (practice) return; // sessionStorage effect owns the practice run
     await persist("itinerary_sections", { completed: false, completed_at: null }, { itinerary_id: id });
     await persist("itineraries", { led_at: iso }, { id });
   };
@@ -270,7 +301,7 @@ export default function LeaderModePage() {
     const ledMs = ledAtMs ?? now;
     const groupElapsed = Math.floor((now - ledMs) / 1000);
     const sectionStartMs = Math.max(ledMs, prevDoneAt ? Date.parse(prevDoneAt) : ledMs);
-    const sectionElapsed = Math.floor((now - sectionStartMs) / 1000);
+    const sectionElapsed = Math.max(0, Math.floor((now - sectionStartMs) / 1000));
     const remaining = targetSecs - sectionElapsed;
     const timerClass =
       targetSecs === 0 ? "text-muted" :
@@ -322,13 +353,14 @@ export default function LeaderModePage() {
 
   if (current && !showGate && !notStarted) {
     return (
-      <div data-live-lesson className="flex min-h-0 flex-1 flex-col gap-2">
+      <div data-live-lesson className="flex min-h-[13rem] flex-1 flex-col gap-2">
         <header className="shrink-0">
-          <div className="flex items-center gap-3 text-sm text-muted min-h-[44px]">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-muted min-h-[44px]">
             <Link className="py-3 text-cream" href={practice ? "/" : `/itineraries/${id}/edit`}>
               {practice ? "← Home" : "← Edit plan"}
             </Link>
-            <span className="flex-1 truncate">{it.title}</span>
+            <span className="min-w-0 flex-1 truncate">{it.title}</span>
+            <button type="button" onClick={restart} className="min-h-[44px] underline underline-offset-4">Restart Sunday</button>
             <SaveIndicator state={saveState} />
             <Tick>{now => <span className="tabular-nums">Group {fmt(clock(now).groupElapsed)}</span>}</Tick>
           </div>
@@ -341,7 +373,7 @@ export default function LeaderModePage() {
                 {index + 1} / {totalSecs} · {row.startMin != null && formatClock(row.startMin) + " · "}
                 {view.duration_minutes ?? 0} min
               </div>
-              <h1 className="line-clamp-2 leading-tight">{view.title || SECTION_LABEL[view.section_type]}</h1>
+              <h1 className="leading-tight break-words">{view.title || SECTION_LABEL[view.section_type]}</h1>
             </div>
             <Tick>{now => {
               const { sectionElapsed, remaining, timerClass, runningLate } = clock(now);
@@ -359,7 +391,7 @@ export default function LeaderModePage() {
           </div>
         </header>
 
-        <VerticalPager index={index} count={totalSecs} label={view.title || SECTION_LABEL[view.section_type]} onChange={browse}>
+        <VerticalPager key={it.led_at} index={index} count={totalSecs} label={view.title || SECTION_LABEL[view.section_type]} onChange={browse}>
           <div className="text-xs uppercase text-muted mb-2">{SECTION_LABEL[view.section_type]} · {view.completed ? "Complete" : index === currentIdx ? "Leading" : "Preview"}</div>
 
           {action && (
@@ -556,7 +588,7 @@ export default function LeaderModePage() {
           </div>
           <div className="flex flex-wrap gap-2 justify-center">
             <button onClick={previous} className="btn btn-ghost">← Reopen last section</button>
-            <button onClick={restart} className="btn btn-ghost">Start over</button>
+            <button onClick={restart} className="btn btn-ghost">Restart Sunday</button>
             {!practice && <Link href={`/itineraries/${id}/summary`} className="btn btn-ghost">Open summary</Link>}
             <Link href="/" className="btn btn-primary">Done</Link>
           </div>
@@ -585,7 +617,7 @@ export default function LeaderModePage() {
           <div className="text-lg">You're partway through this Sunday ({doneSecs} of {totalSecs} done).</div>
           <div className="flex flex-wrap gap-2">
             <button onClick={() => { if (ledAtMs == null || Date.now() - ledAtMs > SIX_HOURS) setLedNow(); setGateDismissed(true); }} className="btn btn-primary btn-lg">Resume</button>
-            <button onClick={restart} className="btn btn-ghost btn-lg">Start from the top</button>
+            <button onClick={restart} className="btn btn-ghost btn-lg">Restart Sunday</button>
           </div>
         </div>
       ) : null}

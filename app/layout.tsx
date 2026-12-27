@@ -13,7 +13,7 @@ export const metadata = {
   title: "CHC Lead",
   description: "Middle school group leader tool",
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, statusBarStyle: "black-translucent" as const, title: "CHC Lead" },
+  appleWebApp: { capable: true, statusBarStyle: "default" as const, title: "CHC Lead" },
   icons: {
     icon: [
       { url: "/favicon-32.png", type: "image/png", sizes: "32x32" },
@@ -33,7 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={outfit.variable}>
       <body>
         <AuthGate>
-          <div className="max-w-3xl mx-auto px-4 pb-[calc(7rem+env(safe-area-inset-bottom))]">
+          <div className="app-shell max-w-3xl mx-auto px-4 pb-[calc(7rem+env(safe-area-inset-bottom))]">
             {/* The banner goes under the header: above it, it sat under the
                 iPhone status bar in the Home Screen app. */}
             <TopNav />

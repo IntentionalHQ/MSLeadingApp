@@ -88,8 +88,8 @@ export default function DeckFileMenu({ deck, cards, onApply }: { deck: CueDeck; 
       {err && <div className="text-sm text-red-400 mt-2">{err}</div>}
 
       {preview && (
-        <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
-          <div className="card p-4 w-full max-w-lg space-y-3 max-h-[90vh] overflow-y-auto">
+        <div className="safe-overlay fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
+          <div className="card p-4 w-full max-w-lg space-y-3 max-h-full overflow-y-auto">
             <div>
               <h2>Import cue cards</h2>
               <div className="text-xs text-muted truncate">{fileName}</div>

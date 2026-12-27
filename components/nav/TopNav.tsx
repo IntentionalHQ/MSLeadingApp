@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ScoreBar from "@/components/ScoreBar";
 import PracticeBanner from "@/components/nav/PracticeBanner";
 import HouseMark from "@/components/nav/HouseMark";
@@ -49,11 +49,26 @@ function Brand({ href }: { href: string }) {
 }
 
 const bar = "sticky top-0 z-40 -mx-4 px-4 mb-4 bg-ink/95 backdrop-blur";
-const safeTop = { paddingTop: "max(0.75rem, env(safe-area-inset-top))" };
+const safeTop = { paddingTop: "calc(0.75rem + env(safe-area-inset-top))" };
 
 export default function TopNav() {
   const pathname = usePathname() || "/";
   const pending = usePendingCount();
+  const header = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = header.current;
+    if (!el) return;
+    // Focus, anchors and route scrolls must clear wrapped scores and banners.
+    const root = document.documentElement;
+    const measure = () => root.style.setProperty("--nav-height", el.offsetHeight + "px");
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--nav-height");
+    };
+  }, [pathname]);
   const { profile } = useMe();
 
   // The service worker (offline support) used to be registered by the score
@@ -73,7 +88,7 @@ export default function TopNav() {
   // Requested, not yet approved: Plans only, plus a way out.
   if (profile.status === "pending") {
     return (
-      <div className={bar + " pb-3 space-y-2"} style={safeTop}>
+      <div ref={header} className={bar + " pb-3 space-y-2"} style={safeTop}>
         <div className="flex items-center justify-between gap-2">
           <Brand href="/plans" />
           <button type="button" onClick={() => supabase.auth.signOut()} className="btn btn-ghost text-sm">
@@ -94,10 +109,10 @@ export default function TopNav() {
   // live scores (with + and −), nothing else.
   if (chrome === "focus") {
     return (
-      <div className={bar + " pb-2 border-b border-line"} style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}>
+      <div ref={header} className={bar + " pb-2 border-b border-line"} style={{ paddingTop: "calc(0.5rem + env(safe-area-inset-top))" }}>
         {/* flex-wrap: on phones under ~385 px wide the scores drop to their own row */}
         <div className="flex flex-wrap items-center justify-between gap-x-2">
-          <Link href="/" aria-label="CHC Lead home" className="flex items-center justify-center w-11 h-11 -ml-1 text-cream">
+          <Link href="/" aria-label="CHC Lead home" className="flex items-center justify-center w-11 h-11 text-cream">
             <HouseMark size={28} />
           </Link>
           <ScoreBar />
@@ -110,7 +125,7 @@ export default function TopNav() {
   const name = displayName(profile);
   const onSettings = pathname.startsWith("/settings") || pathname.startsWith("/admin");
   return (
-    <div className={bar + " pb-2"} style={safeTop}>
+    <div ref={header} className={bar + " pb-2"} style={safeTop}>
       <div className="flex items-center justify-between gap-2">
         <Brand href="/" />
         <Link href="/settings" aria-label={`Settings and account for ${name}` + (pending > 0 ? `, ${pending} account requests waiting` : "")}
