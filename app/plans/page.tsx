@@ -35,7 +35,7 @@ export default function PlansPage() {
       <Link href={`/plans/${it.id}`} className="card p-3 flex items-center justify-between gap-3 active:scale-[.99] transition-transform">
         <div className="min-w-0">
           <div className="font-semibold flex items-center gap-2"><span className="min-w-0 line-clamp-2 break-words">{it.title}</span><StatusTag status={it.status} className="shrink-0 whitespace-nowrap" /></div>
-          <div className="text-xs text-muted truncate">
+          <div className="text-xs text-muted break-words">
             {it.lesson_title ?? "—"} · {it.scheduled_date ?? "No date"}
             {parseClock(it.start_time) !== null && <span className="text-cream"> · {formatClock(parseClock(it.start_time)!)}</span>}
           </div>

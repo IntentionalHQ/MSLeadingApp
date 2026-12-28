@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import ScoreBar from "@/components/ScoreBar";
 import PracticeBanner from "@/components/nav/PracticeBanner";
 import HouseMark from "@/components/nav/HouseMark";
@@ -39,6 +39,28 @@ function usePendingCount(): number {
 const PENDING_RECHECK_MS = 60_000;
 const pendingSeen = { n: 0, at: 0 }; // last count, kept across page changes
 
+// Open every page at its top. Next only scrolls up when the new page's first
+// row is off the screen, and it doesn't know about the sticky header: leave a
+// page scrolled down by less than the header's height and the next page opened
+// with its tabs or title tucked under the header. Going back or forward keeps
+// the browser's own remembered place, and #links keep their target.
+function useOpenAtTop(pathname: string) {
+  const shown = useRef(pathname);
+  const popped = useRef<string | null>(null); // where a back/forward is heading
+  useEffect(() => {
+    const onPop = () => { popped.current = window.location.pathname; };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  useLayoutEffect(() => {
+    if (shown.current === pathname) return; // first load: a refresh keeps its place
+    shown.current = pathname;
+    const back = popped.current === pathname;
+    popped.current = null;
+    if (!back && !window.location.hash) window.scrollTo(0, 0);
+  }, [pathname]);
+}
+
 function Brand({ href }: { href: string }) {
   return (
     <Link href={href} className="flex items-center gap-2.5 min-h-[44px] text-cream" aria-label="CHC Lead home">
@@ -53,6 +75,7 @@ const safeTop = { paddingTop: "calc(0.75rem + env(safe-area-inset-top))" };
 
 export default function TopNav() {
   const pathname = usePathname() || "/";
+  useOpenAtTop(pathname);
   const pending = usePendingCount();
   const header = useRef<HTMLDivElement>(null);
   useEffect(() => {

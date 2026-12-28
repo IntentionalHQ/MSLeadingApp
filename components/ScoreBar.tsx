@@ -196,7 +196,7 @@ export function ScorePanel({ team, onClose, onChanged, defaultReason = null, con
   const signed = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
 
   return createPortal(
-    <div className="safe-overlay fixed inset-0 z-[70] flex items-end sm:items-center sm:justify-center bg-black/60" onClick={onClose}>
+    <div className="safe-overlay safe-sheet fixed inset-0 z-[70] flex items-end sm:items-center sm:justify-center bg-black/60" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={`Change ${team.name}'s score`}
         className="max-h-full overflow-y-auto w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl border border-line2 bg-raised p-4 space-y-3 shadow-2xl"
         style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
