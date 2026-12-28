@@ -12,6 +12,7 @@ import PageHeader from "@/components/PageHeader";
 import LoadFailed, { loadFail, type LoadFail } from "@/components/LoadFailed";
 import AutoTextarea from "@/components/AutoTextarea";
 import SaveIndicator from "@/components/outline/SaveIndicator";
+import { showToast } from "@/components/Toast";
 import { useSaveState, useSerialWrites } from "@/components/outline/useBlurSave";
 import OutlineSheet from "@/components/lead/OutlineSheet";
 import SectionPage from "@/components/lead/SectionPage";
@@ -268,11 +269,22 @@ export default function LeaderModePage() {
   // A box still being typed in saves before the page moves on.
   const leaveField = () => (document.activeElement as HTMLElement | null)?.blur?.();
 
+  // Starting over from the last step without tapping Finish: that group is
+  // done too, so its recap saves all the same.
+  const onLast = !!current && index === totalSecs - 1;
+  const saveRunBefore = async (finishedAt: string) => {
+    const out = await loadRecap(id, { ledAt: ledAtNow });
+    const res = "fail" in out ? { error: out.fail } : await saveRecap(out.recap, out.recap.notes, { refreshScores: true, finishedAt });
+    if (res.error) showToast("The last group's recap couldn't be saved.");
+  };
+
   /** Start from the top: section 1, a fresh clock. Plan edits, notes, scores and saved recaps stay. */
   const restart = () => {
     leaveField();
     stays.current = {};
-    const iso = new Date().toISOString();
+    const now = Date.now();
+    if (onLast && !practice) saveRunBefore(new Date(now).toISOString());
+    const iso = new Date(now + 1).toISOString(); // just after that run's recap, so the two never mix
     setSections((prev) => prev.map((s) => ({ ...s, completed: false, completed_at: null })));
     setIt((p) => (p ? { ...p, led_at: iso } : p));
     setGateDismissed(true);
@@ -363,7 +375,8 @@ export default function LeaderModePage() {
               {practice ? "← Home" : "← Edit plan"}
             </Link>
             {saveState === "error" && <SaveIndicator state={saveState} />}
-            <StartOver practice={practice} onConfirm={restart} className="btn btn-ghost !px-4 !py-2 text-sm" />
+            <StartOver practice={practice} onConfirm={restart} className="btn btn-ghost !px-4 !py-2 text-sm"
+              note={onLast && !practice ? "This group's recap saves first." : undefined} />
           </div>
           <div className="flex items-end justify-between gap-2 pt-1">
             <div className="min-w-0 text-sm text-muted">
@@ -448,7 +461,7 @@ export default function LeaderModePage() {
                 {recapState === "saving" ? "Saving the recap…"
                   : recapState === "saved" ? "Recap saved to History ✓"
                   : recapState === "error" ? "Couldn't save the recap yet."
-                  : recapState === "kept" ? "The first recap for this Sunday is safe in History. This run's couldn't be saved as well."
+                  : recapState === "kept" ? "This Sunday's earlier recap is safe in History. This run's couldn't be saved as well."
                   : recapState === "none" ? "No recap was saved for this Sunday. Add one from Open summary." : ""}
               </p>
               {recapState === "error" && (

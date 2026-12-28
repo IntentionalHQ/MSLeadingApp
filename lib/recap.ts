@@ -27,12 +27,22 @@ export type Recap = {
 
 export const gamePlayedText = (r: Pick<Recap, "gameNames">) => (r.gameNames.length ? r.gameNames.join(", ") : null);
 
-type SavedRow = { id: string; leader_notes: string | null; created_at: string };
+export type SavedRow = { id: string; leader_notes: string | null; created_at: string };
 const inRun = (at: string, ledAt: string | null) => !ledAt || Date.parse(at) >= Date.parse(ledAt);
 
 /** A Sunday's saved recaps, newest first (the old double-save bug left some with copies). */
-const savedRecaps = (id: string) =>
+export const savedRecaps = (id: string) =>
   supabase.from("summaries").select("id, leader_notes, created_at").eq("itinerary_id", id).order("created_at", { ascending: false });
+
+/**
+ * Which scores, games and verse ticks belong to the run on now. All of them,
+ * until an earlier run has saved its recap; from then on, only those since
+ * this run started. However many runs there have been, only the last counts.
+ */
+export function thisRun(saved: SavedRow[], ledAt: string | null): (at: string) => boolean {
+  const ranBefore = saved.some((r) => !inRun(r.created_at, ledAt));
+  return (at) => !ranBefore || inRun(at, ledAt);
+}
 
 /**
  * Everything the recap shows, worked out from this Sunday's games, scores and
@@ -60,8 +70,7 @@ export async function loadRecap(id: string, opts: { ledAt?: string | null } = {}
   const ledAt = opts.ledAt ?? (it as Itinerary).led_at;
   const saved = (existing.data ?? []) as SavedRow[];
   const mine = saved.find((r) => inRun(r.created_at, ledAt));
-  const ranBefore = saved.some((r) => !inRun(r.created_at, ledAt));
-  const counts = (at: string) => !ranBefore || inRun(at, ledAt);
+  const counts = thisRun(saved, ledAt);
 
   const teamOf = new Map(((students.data ?? []) as { id: string; team_id: string | null }[]).map((s) => [s.id, s.team_id]));
   const verseCounts: Record<string, number> = {};

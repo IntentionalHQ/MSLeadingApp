@@ -3,11 +3,12 @@
 // same Sunday again. Asks once, saying what it clears and what it keeps.
 import { useId, useRef } from "react";
 
-export default function StartOver({ onConfirm, className = "btn btn-ghost", practice = false, warning }: {
+export default function StartOver({ onConfirm, className = "btn btn-ghost", practice = false, warning, note }: {
   onConfirm: () => void;
   className?: string;
   practice?: boolean;
   warning?: string; // something they'd lose by going ahead
+  note?: string;    // something else it does
 }) {
   const sheet = useRef<HTMLDialogElement>(null);
   const title = useId();
@@ -30,6 +31,7 @@ export default function StartOver({ onConfirm, className = "btn btn-ghost", prac
             Goes back to section 1 and restarts the clock{practice ? "" : " for everyone leading this Sunday"}.
           </p>
           <p className="text-sm text-muted">Your plan, notes and scores stay as they are.{practice ? "" : " Recaps already saved stay in History."}</p>
+          {note && <p className="text-sm text-muted">{note}</p>}
           {warning && <p role="alert" className="text-sm text-amber-400">{warning}</p>}
           <div className="flex flex-col gap-2 pt-1">
             <button type="button" className="btn btn-danger btn-lg" onClick={() => { close(); onConfirm(); }}>Yes, start over</button>

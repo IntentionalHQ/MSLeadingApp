@@ -9,6 +9,7 @@ import type { Itinerary, Team, Student } from "@/lib/types";
 import PageHeader from "@/components/PageHeader";
 import { showToast } from "@/components/Toast";
 import { PRACTICE_SUNDAY, isPracticeId } from "@/lib/practice";
+import { savedRecaps, thisRun, type SavedRow } from "@/lib/recap";
 
 const REASON = "Memory verse recites";
 
@@ -59,12 +60,13 @@ export default function VerseCheckPage() {
       setPresent(null);
       return;
     }
-    const [{ data: it, error: itErr }, { data: t, error: tErr }, { data: s, error: sErr }, { data: r, error: rErr }, { data: events, error: eErr }] = await Promise.all([
+    const [{ data: it, error: itErr }, { data: t, error: tErr }, { data: s, error: sErr }, { data: r, error: rErr }, { data: events, error: eErr }, { data: recaps }] = await Promise.all([
       supabase.from("itineraries").select("*").eq("id", id).maybeSingle(),
       supabase.from("teams").select("*").order("name"),
       supabase.from("students").select("*").order("name"),
-      supabase.from("memory_verse_recites").select("student_id").eq("itinerary_id", id),
-      supabase.from("score_events").select("team_id,points").eq("itinerary_id", id).eq("reason", REASON),
+      supabase.from("memory_verse_recites").select("student_id,created_at").eq("itinerary_id", id),
+      supabase.from("score_events").select("team_id,points,created_at").eq("itinerary_id", id).eq("reason", REASON),
+      savedRecaps(id),
     ]);
     // A failed read used to leave "Loading…" up for good, or (for the other
     // lists) wipe the check marks and the applied counts off the screen.
@@ -72,9 +74,12 @@ export default function VerseCheckPage() {
     if (!it) { setFailed("missing"); return; }
     setFailed("");
     setIt(it as Itinerary); setTeams((t ?? []) as Team[]); setStudents((s ?? []) as Student[]);
-    setDone(() => new Set((r ?? []).map((x: { student_id: string }) => x.student_id)));
+    // Led again after a finished group: a fresh list, with that group's ticks
+    // and points left to its own recap (lib/recap).
+    const counts = thisRun((recaps ?? []) as SavedRow[], (it as Itinerary).led_at);
+    setDone(() => new Set(((r ?? []) as { student_id: string; created_at: string }[]).filter((x) => counts(x.created_at)).map((x) => x.student_id)));
     const a: Record<string, number> = {};
-    for (const e of (events ?? []) as { team_id: string; points: number }[]) a[e.team_id] = (a[e.team_id] || 0) + e.points;
+    for (const e of ((events ?? []) as { team_id: string; points: number; created_at: string }[]).filter((x) => counts(x.created_at))) a[e.team_id] = (a[e.team_id] || 0) + e.points;
     setApplied(a);
 
     // Who's here: this Sunday's check-ins (its date, or today if it has none).
@@ -123,7 +128,9 @@ export default function VerseCheckPage() {
       flip(!wasDone);
       const { error } = practice ? { error: null } : wasDone
         ? await supabase.from("memory_verse_recites").delete().eq("itinerary_id", id).eq("student_id", s.id)
-        : await supabase.from("memory_verse_recites").upsert({ itinerary_id: id, student_id: s.id, success: true });
+        : await supabase.from("memory_verse_recites").upsert(
+          // One row per kid per Sunday: a kid who said it in an earlier run too gets it re-dated to this one.
+          { itinerary_id: id, student_id: s.id, success: true, created_at: new Date().toISOString() }, { onConflict: "itinerary_id,student_id" });
       if (error) { flip(wasDone); say("Couldn't save that tap. Try again."); return; }
       const team = s.team_id ? teamsRef.current.find((t) => t.id === s.team_id) : undefined;
       // Unticking only takes back a point the team actually got: Sundays
