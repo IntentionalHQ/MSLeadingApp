@@ -33,8 +33,12 @@ html {
   scroll-padding-top: calc(var(--nav-height, 0px) + 8px);
   scroll-padding-bottom: var(--tabbar-h, 0px);
 }
+/* The side padding clears a sideways phone's notch. The max width grows with it
+   so the page keeps its full 46rem of content instead of losing it twice. */
 .app-shell {
-  padding-inline: max(1rem, env(safe-area-inset-left), env(safe-area-inset-right));
+  --side: max(1rem, env(safe-area-inset-left), env(safe-area-inset-right));
+  padding-inline: var(--side);
+  max-width: calc(46rem + 2 * var(--side));
 }
 
 /* Keep the existing score controls, practice and offline banners in the
@@ -60,10 +64,20 @@ html {
 [data-live-lesson] > footer { flex-shrink: 0; }
 
 /* A centered sheet taller than the visible screen loses its top edge.
-   Constrain the scrollable child to the safe space inside the overlay. */
+   Constrain the scrollable child to the safe space inside the overlay.
+   z-index: above the bottom tabs (50), which hid a tall popup's buttons.
+   margin: a popup that is the last child of a space-y-* page was pushed down
+   by that spacing. */
 .safe-overlay {
+  z-index: 65;
+  margin: 0 !important;
   height: 100dvh;
   padding-top: max(1rem, env(safe-area-inset-top));
   padding-inline: max(1rem, env(safe-area-inset-left), env(safe-area-inset-right));
   padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+/* A sheet that rises from the bottom of a phone touches the edges; the sheet
+   itself pads for the home bar. From 640px up it is a centered popup. */
+@media (max-width: 639.98px) {
+  .safe-overlay.safe-sheet { padding-inline: 0; padding-bottom: 0; }
 }
