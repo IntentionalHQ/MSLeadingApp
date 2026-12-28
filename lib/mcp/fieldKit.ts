@@ -108,9 +108,9 @@ export function shapeRow(row: Record<string, unknown>, spec: Spec): Record<strin
   return out;
 }
 
-/** JSON-schema properties for the tool's input, built from the spec. */
-export function schemaProps(spec: Spec): Record<string, unknown> {
-  const props: Record<string, unknown> = {};
+/** JSON-schema properties for the tool's input, built from the spec. `clearable` (edit tools) adds null to every field that may be cleared, so the assistant is allowed to send it. */
+export function schemaProps(spec: Spec, opts: { clearable?: boolean } = {}): Record<string, unknown> {
+  const props: Record<string, Record<string, unknown>> = {};
   for (const [name, f] of Object.entries(spec)) {
     const d = f.label ?? name;
     if (f.kind === "enum") props[name] = { type: "string", enum: [...f.values!], description: d };
@@ -121,6 +121,12 @@ export function schemaProps(spec: Spec): Record<string, unknown> {
     else if (f.kind === "date") props[name] = { type: "string", description: `${d} (YYYY-MM-DD)` };
     else if (f.kind === "ref") props[name] = { type: "string", description: `${d}. A reference only, like "John 3:16".` };
     else props[name] = { type: "string", description: d };
+    if (opts.clearable && !f.required && !f.notNull) {
+      const p = props[name];
+      p.type = [p.type, "null"];
+      if (p.enum) p.enum = [...(p.enum as string[]), null];
+      p.description = `${p.description} Send null to clear it.`;
+    }
   }
   return props;
 }

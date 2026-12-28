@@ -4,13 +4,22 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { registerHooks } from "node:module";
 
 const root = path.resolve(import.meta.dirname, "..");
+// The app's imports leave off ".ts"; Next adds it, plain Node needs telling.
+registerHooks({
+  resolve(spec, ctx, next) {
+    if (/^\.\.?\//.test(spec) && !/\.\w+$/.test(spec) && ctx.parentURL && fs.existsSync(new URL(spec + ".ts", ctx.parentURL))) return next(spec + ".ts", ctx);
+    return next(spec, ctx);
+  },
+});
 const pi = await import("../lib/mcp/planInput.ts");
 const consent = await import("../lib/mcp/oauth-consent.ts");
 const oauth = await import("../lib/mcp/oauth.ts");
 const types = await import("../lib/types.ts");
 const rules = await import("../lib/outlineRules.ts");
+const { CARDS_MODULE } = await import("../lib/mcp/stacks/cards.ts");
 
 // ── Scripture ────────────────────────────────────────────────────────────
 test("a pasted passage saves in a Bible Reading script, long chapters included", () => {
@@ -107,4 +116,83 @@ test("no tool takes an owner or account argument", () => {
     const src = fs.readFileSync(path.join(stacks, f), "utf8");
     assert.equal(/\b(user_id|owner|account_id|created_by)\s*:\s*\{\s*type/.test(src), false, f);
   }
+});
+
+// ── Cue card tools, run against a small in-memory database ───────────────
+const DECK_ID = "33333333-3333-4333-8333-333333333333";
+const CARD_ID = "44444444-4444-4444-8444-444444444444";
+const PASSAGE = "Jesus Heals\n" + "21 word ".repeat(500) + " ";
+function cardDb() {
+  const tables = {
+    cue_decks: [{ id: DECK_ID, title: "Mark 5", passage: "Mark 5", subtitle: null, notes: null, goal_minutes: 20, section_names: { green: "INTRO", blue: "JAIRUS" }, deleted_at: null }],
+    cue_cards: [{
+      id: CARD_ID, deck_id: DECK_ID, position: 0, title: "Reading", scripture_ref: null, key_line: "Old", transition: null, notes: "My notes", notes_stale: true, color: "blue",
+      bullets: [{ id: "b1", text: PASSAGE, symbols: ["quote"], color: "yellow" }, { id: "b2", text: "Second", symbols: [], color: "" }],
+    }],
+  };
+  const from = (t) => {
+    let rows = tables[t], patch = null, one = false;
+    const q = {
+      select: () => q, order: () => q, limit: (n) => { rows = rows.slice(0, n); return q; },
+      eq: (k, v) => { rows = rows.filter((r) => r[k] === v); return q; },
+      is: (k, v) => { rows = rows.filter((r) => (r[k] ?? null) === v); return q; },
+      in: (k, v) => { rows = rows.filter((r) => v.includes(r[k])); return q; },
+      update: (p) => { patch = p; return q; },
+      insert: (v) => { rows = [v].flat().map((r) => ({ id: crypto.randomUUID(), deleted_at: null, ...r })); tables[t].push(...rows); return q; },
+      maybeSingle: () => { one = true; return q; }, single: () => { one = true; return q; },
+      then: (res) => { if (patch) rows.forEach((r) => Object.assign(r, patch)); return Promise.resolve({ data: structuredClone(one ? rows[0] ?? null : rows), error: null }).then(res); },
+    };
+    return q;
+  };
+  return { tables, deck: tables.cue_decks[0], card: tables.cue_cards[0], call: (name, args) => CARDS_MODULE.call(name, args, { db: { from }, userId: "u", today: "2026-12-28" }) };
+}
+const cardTool = (n) => CARDS_MODULE.tools.find((t) => t.name === n).inputSchema.properties;
+
+test("cards: section names can be read, changed one at a time, and removed", async () => {
+  const d = cardDb();
+  assert.deepEqual((await d.call("get_card_deck", { deck_id: DECK_ID })).payload.section_names, { green: "INTRO", blue: "JAIRUS" });
+  const r = await d.call("update_card_deck", { deck_id: DECK_ID, section_names: { green: "Opening", blue: null, pink: "The Woman" } });
+  assert.equal(r.ok, true);
+  assert.deepEqual(d.deck.section_names, { green: "Opening", pink: "The Woman" });
+  assert.equal((await d.call("update_card_deck", { deck_id: DECK_ID, section_names: { teal: "x" } })).ok, false);
+  const made = await d.call("create_card_deck", { title: "New", section_names: { yellow: "Start" }, cards: [{ title: "One", color: "yellow" }] });
+  assert.deepEqual(made.payload.deck.section_names, { yellow: "Start" });
+});
+test("cards: a long passage survives edits to the bullets around it, untouched", async () => {
+  const d = cardDb();
+  const r = await d.call("update_card", { card_id: CARD_ID, bullets: [{ text: "Stand up to read" }, { id: "b1" }, { id: "b2", text: "Changed", color: "pink" }] });
+  assert.equal(r.ok, true);
+  const [a, b, c] = d.card.bullets;
+  assert.equal(a.text, "Stand up to read");
+  assert.deepEqual(b, { id: "b1", text: PASSAGE, symbols: ["quote"], color: "yellow" });
+  assert.deepEqual(c, { id: "b2", text: "Changed", symbols: [], color: "pink" });
+  assert.equal((await d.call("update_card", { card_id: CARD_ID, bullets: [{ id: "b1", color: null }, { text: PASSAGE }] })).ok, true);
+  assert.equal(d.card.bullets[0].color, "");
+  for (const bad of [[{ id: "nope" }], [{ id: "b1" }, { id: "b1" }], [{}], [{ text: "x".repeat(20001) }]]) {
+    assert.equal((await d.call("update_card", { card_id: CARD_ID, bullets: bad })).ok, false);
+  }
+});
+test("cards: colour, Last point and goal time can be cleared, and the tools say so", async () => {
+  const d = cardDb();
+  await d.call("update_card", { card_id: CARD_ID, color: null, key_line: null });
+  assert.equal(d.card.color, null);
+  assert.equal(d.card.key_line, null);
+  await d.call("update_card_deck", { deck_id: DECK_ID, goal_minutes: null });
+  assert.equal(d.deck.goal_minutes, null);
+  assert.ok(cardTool("update_card").color.type.includes("null") && cardTool("update_card").color.enum.includes(null));
+  assert.ok(cardTool("update_card_deck").goal_minutes.type.includes("null"));
+  assert.equal(cardTool("update_card_deck").title.type, "string"); // a deck always has a title
+  assert.match(cardTool("update_card").key_line.description, /Last point/);
+});
+test("cards: 'notes are still good' clears the warning and leaves the notes alone", async () => {
+  const d = cardDb();
+  assert.equal((await d.call("update_card", { card_id: CARD_ID, notes_still_good: true })).ok, true);
+  assert.equal(d.card.notes_stale, false);
+  assert.equal(d.card.notes, "My notes");
+  await d.call("update_card", { card_id: CARD_ID, title: "New title" });
+  assert.equal(d.card.notes_stale, true); // changing the card still raises it
+  assert.equal((await d.call("update_card", { card_id: CARD_ID, notes_still_good: false })).ok, false);
+});
+test("cards: still no way to delete", () => {
+  assert.deepEqual(CARDS_MODULE.tools.filter((t) => /delete|remove|trash/.test(t.name)), []);
 });

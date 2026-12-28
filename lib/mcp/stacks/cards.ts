@@ -4,59 +4,87 @@ import { asObj, fail, ok, type StackModule, type ToolCtx, type ToolResult } from
 
 // Cue card decks (tables cue_decks + cue_cards): stage-ready speaking cards.
 // A deck may be linked to a "Cue Cards" section of a lesson plan.
-// Nothing here deletes or trashes. 
+// Nothing here deletes or trashes.
 
 const SYMBOLS = ["star", "arrow", "search", "hammer", "bang", "question", "quote"] as const;
 const COLORS = ["yellow", "green", "blue", "pink", "purple", "orange"] as const;
 
+// The app itself sets no lengths, so these are only runaway guards: anything a
+// leader could have typed in the app must fit, or it couldn't be edited here.
+const MAX_BULLETS = 50;
+const MAX_CARDS = 100;
+const MAX_BULLET_CHARS = 20000; // a whole pasted passage can sit in one bullet
+
 const DECK: Spec = {
-  title: { kind: "text", required: true, max: 120, label: "Deck title" },
-  passage: { kind: "ref", max: 80, label: 'Passage, like "Mark 5:21-43"' },
-  subtitle: { kind: "text", max: 160, label: 'Like "Youth Group Message · 15-20 min"' },
-  notes: { kind: "text", max: 4000, label: "Notes about the whole message" },
-  goal_minutes: { kind: "int", min: 1, maxN: 180, label: "Minutes the speaker counts down from" },
+  title: { kind: "text", required: true, max: 300, label: "Deck title" },
+  passage: { kind: "ref", max: 200, label: 'Passage, like "Mark 5:21-43"' },
+  subtitle: { kind: "text", max: 300, label: 'Like "Youth Group Message · 15-20 min"' },
+  notes: { kind: "text", max: 20000, label: "Notes about the whole message" },
+  goal_minutes: { kind: "int", min: 1, maxN: 600, label: "Goal time: minutes the speaker counts down from" },
 };
 const CARD: Spec = {
-  title: { kind: "text", max: 120, emptyAs: "" },
-  scripture_ref: { kind: "ref", max: 80, label: "Reference for this card" },
-  key_line: { kind: "text", max: 300, label: "The one line to remember" },
-  transition: { kind: "text", max: 300, label: "Bridge to the next card" },
-  notes: { kind: "text", max: 4000, label: "In-depth notes, never presented" },
+  title: { kind: "text", max: 300, emptyAs: "", label: "Card title: a headline readable at a glance" },
+  scripture_ref: { kind: "ref", max: 200, label: "Reference for this card" },
+  key_line: { kind: "text", max: 1000, label: 'The card\'s "Last point" (that is its name in the app): the last thing to say on this card' },
+  transition: { kind: "text", max: 1000, label: 'The "Transition" to the next card (the "Closing" on the last card)' },
+  notes: { kind: "text", max: 20000, label: "In-depth notes, never presented" },
   color: { kind: "enum", values: COLORS, label: "Section colour that groups cards" },
 };
 const PRESENTED = ["title", "scripture_ref", "bullets", "key_line", "transition"];
 
-const DECK_COLS = "id,title,passage,subtitle,notes,goal_minutes,created_at,updated_at,deleted_at";
+const DECK_COLS = "id,title,passage,subtitle,notes,goal_minutes,section_names,created_at,updated_at,deleted_at";
 const CARD_COLS = "id,deck_id,position,title,scripture_ref,bullets,key_line,transition,notes,notes_stale,color";
 
 type Bullet = { id: string; text: string; symbols: string[]; color: string };
 
-function parseBullets(raw: unknown): { ok: true; value: Bullet[] } | { ok: false; error: string } {
+// `existing` = the card's saved bullets. A bullet sent with one of their ids
+// keeps whatever it leaves out, so a long passage never has to be retyped.
+function parseBullets(raw: unknown, existing: Bullet[] = []): { ok: true; value: Bullet[] } | { ok: false; error: string } {
   if (!Array.isArray(raw)) return { ok: false, error: "bullets must be a list." };
-  if (raw.length > 20) return { ok: false, error: "A card can have at most 20 bullets." };
+  if (raw.length > MAX_BULLETS) return { ok: false, error: `A card can have at most ${MAX_BULLETS} bullets.` };
   const out: Bullet[] = [];
   for (let i = 0; i < raw.length; i++) {
     const b = raw[i] as Record<string, unknown>;
-    if (!b || typeof b !== "object" || typeof b.text !== "string" || !b.text.trim()) return { ok: false, error: `Bullet ${i + 1} needs text.` };
-    const text = b.text.trim();
-    if (text.length > 300) return { ok: false, error: `Bullet ${i + 1} is too long (max 300 characters).` };
-    const symbols = b.symbols === undefined ? [] : b.symbols;
+    if (!b || typeof b !== "object") return { ok: false, error: `Bullet ${i + 1} needs text.` };
+    const kept = b.id === undefined ? undefined : existing.find((x) => x.id === b.id);
+    if (b.id !== undefined && !kept) return { ok: false, error: `Bullet ${i + 1}: no bullet with that id on this card. Use ids from get_card_deck, or leave id out for a new bullet.` };
+    if (kept && out.some((x) => x.id === kept.id)) return { ok: false, error: `Bullet ${i + 1} repeats an id.` };
+    const rawText = b.text === undefined ? kept?.text : b.text;
+    if (typeof rawText !== "string" || !rawText.trim()) return { ok: false, error: `Bullet ${i + 1} needs text.` };
+    const text = b.text === undefined ? rawText : rawText.trim();
+    if (text.length > MAX_BULLET_CHARS) return { ok: false, error: `Bullet ${i + 1} is too long (max ${MAX_BULLET_CHARS} characters).` };
+    const symbols = b.symbols === undefined ? kept?.symbols ?? [] : b.symbols;
     if (!Array.isArray(symbols) || symbols.some((s) => !(SYMBOLS as readonly string[]).includes(s as string))) return { ok: false, error: `Bullet ${i + 1}: symbols must be from ${SYMBOLS.join(", ")}.` };
-    const color = b.color === undefined || b.color === null ? "" : b.color;
+    const color = b.color === undefined ? kept?.color ?? "" : b.color === null ? "" : b.color;
     if (color !== "" && !(COLORS as readonly string[]).includes(color as string)) return { ok: false, error: `Bullet ${i + 1}: color must be one of ${COLORS.join(", ")}.` };
-    out.push({ id: crypto.randomUUID(), text, symbols: symbols as string[], color: color as string });
+    out.push({ id: kept?.id ?? crypto.randomUUID(), text, symbols: symbols as string[], color: color as string });
   }
   return { ok: true, value: out };
 }
 
-function shapeBullets(raw: unknown) {
+function shapeBullets(raw: unknown): Bullet[] {
   if (!Array.isArray(raw)) return [];
   return raw.map((b: Record<string, unknown>) => ({
+    id: typeof b?.id === "string" ? b.id : "",
     text: typeof b?.text === "string" ? b.text : "",
     symbols: Array.isArray(b?.symbols) ? b.symbols : [],
     color: typeof b?.color === "string" ? b.color : "",
   }));
 }
+// Section names: one per colour ({ yellow: "Opening" }), shown while presenting.
+// Only the colours sent change; null or "" removes a name.
+function mergeSectionNames(raw: unknown, current: unknown): { ok: true; value: Record<string, string> } | { ok: false; error: string } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: 'section_names must be an object like {"yellow": "Opening"}.' };
+  const next: Record<string, string> = { ...(asObj(current) as Record<string, string>) };
+  for (const [color, v] of Object.entries(raw)) {
+    if (!(COLORS as readonly string[]).includes(color)) return { ok: false, error: `section_names: colors are ${COLORS.join(", ")}.` };
+    if (v === null || (typeof v === "string" && !v.trim())) { delete next[color]; continue; }
+    if (typeof v !== "string" || v.trim().length > 100) return { ok: false, error: `section_names: the name for ${color} must be text of at most 100 characters.` };
+    next[color] = v.trim();
+  }
+  return { ok: true, value: next };
+}
+
 const shapeCard = (c: Record<string, unknown>) => ({
   id: c.id, position: c.position, ...shapeRow(c, CARD), bullets: shapeBullets(c.bullets), notes_out_of_date: !!c.notes_stale,
 });
@@ -66,18 +94,18 @@ async function readDeck(ctx: ToolCtx, id: string) {
   if (!d) return null;
   const { data: cards } = await ctx.db.from("cue_cards").select(CARD_COLS).eq("deck_id", id).order("position");
   const row = d as Record<string, unknown>;
-  return { id: row.id, ...shapeRow(row, DECK), updated_at: row.updated_at, cards: ((cards ?? []) as Record<string, unknown>[]).map(shapeCard) };
+  return { id: row.id, ...shapeRow(row, DECK), section_names: asObj(row.section_names), updated_at: row.updated_at, cards: ((cards ?? []) as Record<string, unknown>[]).map(shapeCard) };
 }
 const touch = (ctx: ToolCtx, id: string) => ctx.db.from("cue_decks").update({ updated_at: new Date().toISOString() }).eq("id", id);
 
 type CardInput = { fields: Record<string, unknown>; bullets?: Bullet[] };
-function parseCard(raw: unknown): { ok: true; value: CardInput } | { ok: false; error: string } {
-  const f = parseFields(raw, CARD, { creating: false, ignore: ["bullets", "deck_id", "card_id", "position"] });
+function parseCard(raw: unknown, existing?: Bullet[]): { ok: true; value: CardInput } | { ok: false; error: string } {
+  const f = parseFields(raw, CARD, { creating: false, ignore: ["bullets", "deck_id", "card_id", "position", "notes_still_good"] });
   if (!f.ok) return f;
   const r = raw as Record<string, unknown>;
   let bullets: Bullet[] | undefined;
   if (r.bullets !== undefined) {
-    const b = parseBullets(r.bullets);
+    const b = parseBullets(r.bullets, existing);
     if (!b.ok) return b;
     bullets = b.value;
   }
@@ -86,16 +114,32 @@ function parseCard(raw: unknown): { ok: true; value: CardInput } | { ok: false; 
 const cardRow = (deckId: string, position: number, c: CardInput) => ({
   deck_id: deckId, position, title: "", bullets: c.bullets ?? [], ...c.fields, notes_stale: false,
 });
-const cardProps = { ...schemaProps(CARD), bullets: { type: "array", maxItems: 20, description: "Speaking bullets.", items: { type: "object", properties: { text: { type: "string" }, symbols: { type: "array", items: { type: "string", enum: [...SYMBOLS] } }, color: { type: "string", enum: [...COLORS] } }, required: ["text"] } } };
+const bulletProps = { text: { type: "string" }, symbols: { type: "array", items: { type: "string", enum: [...SYMBOLS] } }, color: { type: ["string", "null"], enum: [...COLORS, null], description: "Highlight colour; null for none." } };
+const cardProps = { ...schemaProps(CARD), bullets: { type: "array", maxItems: MAX_BULLETS, description: "Speaking bullets.", items: { type: "object", properties: bulletProps, required: ["text"] } } };
+const cardEditProps = {
+  ...schemaProps(CARD, { clearable: true }),
+  bullets: {
+    type: "array", maxItems: MAX_BULLETS,
+    description: "The card's full bullet list, in order; a bullet left out is removed. To keep a bullet, send its id from get_card_deck: anything you leave out (text, symbols, color) stays exactly as saved. Always keep Scripture bullets this way instead of retyping them. No id = a new bullet, which needs text.",
+    items: { type: "object", properties: { id: { type: "string", description: "An existing bullet of this card." }, ...bulletProps } },
+  },
+  notes_still_good: { type: "boolean", description: "true clears the \"Card changed. Are the notes still good?\" warning without touching the notes. Only when the leader says the notes are still right." },
+};
+const sectionNamesProp = {
+  type: "object", additionalProperties: false,
+  description: 'Section names: what each card colour stands for in this deck, like {"yellow": "Opening"}, shown while presenting. Only the colours you send change; null removes a name.',
+  properties: Object.fromEntries(COLORS.map((c) => [c, { type: ["string", "null"] }])),
+};
 
 export const CARDS_MODULE: StackModule = {
   stack: "cards",
   tables: ["cue_decks", "cue_cards"],
   guide: [
-    "CUE CARDS. A deck is a set of stage-ready speaking cards for a message. Each card has a title, a reference, short bullets (each can carry symbols such as star = main idea, arrow = action item, quote = hard line, and a highlight colour), a key line, a transition to the next card, and private notes. A \"Cue Cards\" section of a lesson plan can be linked to a deck with link_deck_to_section.",
-    "Write bullets as short speaking prompts, not paragraphs: the speaker glances at them on stage. Group a message into sections with the card `color`.",
+    "CUE CARDS. A deck is a set of stage-ready speaking cards for a message. Each card has a title, a reference, short bullets (each can carry symbols such as star = main idea, arrow = action item, quote = hard line, and a highlight colour), a \"Last point\" (field key_line), a transition to the next card, and private notes. A \"Cue Cards\" section of a lesson plan can be linked to a deck with link_deck_to_section.",
+    "Write bullets as short speaking prompts, not paragraphs: the speaker glances at them on stage. Group a message into sections with the card `color`, and name each section with the deck's `section_names`.",
     "You cannot delete decks or cards. Only put Bible wording on a card if the leader gave you the text; never write it from memory.",
-    "Editing a card's spoken parts marks its notes as out of date (notes_out_of_date), the same as in the app.",
+    "Editing a card's spoken parts marks its notes as out of date (notes_out_of_date), the same as in the app. If the leader says the notes are still right, send notes_still_good: true.",
+    "If the leader has the deck open in the app while you edit it, tell them to reload it before typing there.",
   ].join("\n"),
   tools: [
     { name: "list_card_decks", readOnly: true, description: "List cue card decks (newest first).", inputSchema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 50 } } } },
@@ -103,11 +147,11 @@ export const CARDS_MODULE: StackModule = {
     {
       name: "create_card_deck", readOnly: false,
       description: "Create a deck, optionally with its cards in order. The same title is not created twice.",
-      inputSchema: { type: "object", properties: { ...schemaProps(DECK), cards: { type: "array", maxItems: 40, items: { type: "object", properties: cardProps } } }, required: ["title"] },
+      inputSchema: { type: "object", properties: { ...schemaProps(DECK), section_names: sectionNamesProp, cards: { type: "array", maxItems: MAX_CARDS, items: { type: "object", properties: cardProps } } }, required: ["title"] },
     },
-    { name: "update_card_deck", readOnly: false, description: "Change a deck's own fields. Send only what changes; null clears.", inputSchema: { type: "object", properties: { deck_id: { type: "string" }, ...schemaProps(DECK) }, required: ["deck_id"] } },
+    { name: "update_card_deck", readOnly: false, description: "Change a deck's own fields, including its section names and goal time. Send only what changes; null clears.", inputSchema: { type: "object", properties: { deck_id: { type: "string" }, ...schemaProps(DECK, { clearable: true }), section_names: sectionNamesProp }, required: ["deck_id"] } },
     { name: "add_card", readOnly: false, description: "Add a card to a deck. position is 0-based; omit to add at the end.", inputSchema: { type: "object", properties: { deck_id: { type: "string" }, position: { type: "integer", minimum: 0 }, ...cardProps }, required: ["deck_id"] } },
-    { name: "update_card", readOnly: false, description: "Change one card. Send only what changes; `bullets` replaces all the card's bullets.", inputSchema: { type: "object", properties: { card_id: { type: "string" }, ...cardProps }, required: ["card_id"] } },
+    { name: "update_card", readOnly: false, description: "Change one card. Send only what changes; null clears a field. The \"Last point\" is key_line.", inputSchema: { type: "object", properties: { card_id: { type: "string" }, ...cardEditProps }, required: ["card_id"] } },
     { name: "reorder_cards", readOnly: false, description: "Set the card order. card_ids must list EVERY card of the deck exactly once.", inputSchema: { type: "object", properties: { deck_id: { type: "string" }, card_ids: { type: "array", items: { type: "string" } } }, required: ["deck_id", "card_ids"] } },
     { name: "link_deck_to_section", readOnly: false, description: "Link a deck to a lesson plan section of type cue_cards (or clear the link with deck_id null).", inputSchema: { type: "object", properties: { section_id: { type: "string" }, deck_id: { type: ["string", "null"] } }, required: ["section_id", "deck_id"] } },
   ],
@@ -135,11 +179,16 @@ export const CARDS_MODULE: StackModule = {
     }
 
     if (name === "create_card_deck") {
-      const f = parseFields(args, DECK, { creating: true, ignore: ["cards"] });
+      const f = parseFields(args, DECK, { creating: true, ignore: ["cards", "section_names"] });
       if (!f.ok) return fail(f.error);
+      if (args.section_names !== undefined) {
+        const names = mergeSectionNames(args.section_names, {});
+        if (!names.ok) return fail(names.error);
+        f.value.section_names = names.value;
+      }
       const cards: CardInput[] = [];
       if (args.cards !== undefined) {
-        if (!Array.isArray(args.cards) || args.cards.length > 40) return fail("cards must be a list of at most 40.");
+        if (!Array.isArray(args.cards) || args.cards.length > MAX_CARDS) return fail(`cards must be a list of at most ${MAX_CARDS}.`);
         for (let i = 0; i < args.cards.length; i++) {
           const c = parseCard(args.cards[i]);
           if (!c.ok) return fail(`Card ${i + 1}: ${c.error}`);
@@ -160,8 +209,16 @@ export const CARDS_MODULE: StackModule = {
 
     if (name === "update_card_deck") {
       if (!validUuid(args.deck_id)) return fail("deck_id must be an id from list_card_decks.");
-      const f = parseFields(args, DECK, { creating: false, ignore: ["deck_id"] });
+      const f = parseFields(args, DECK, { creating: false, ignore: ["deck_id", "section_names"] });
       if (!f.ok) return fail(f.error);
+      if (args.section_names !== undefined) {
+        const { data: cur, error: readErr } = await ctx.db.from("cue_decks").select("section_names").eq("id", args.deck_id).is("deleted_at", null).maybeSingle();
+        if (readErr) return fail("Could not read the deck's section names. Nothing was changed.");
+        if (!cur) return fail("No deck with that id (it may be in the trash).");
+        const names = mergeSectionNames(args.section_names, (cur as { section_names: unknown }).section_names);
+        if (!names.ok) return fail(names.error);
+        f.value.section_names = names.value;
+      }
       if (!Object.keys(f.value).length) return fail("Nothing to change: send at least one field.");
       const { data, error } = await ctx.db.from("cue_decks").update({ ...f.value, updated_at: new Date().toISOString() }).eq("id", args.deck_id).is("deleted_at", null).select("id");
       if (error) return fail("Could not save that change.");
@@ -175,7 +232,7 @@ export const CARDS_MODULE: StackModule = {
       if (!c.ok) return fail(c.error);
       const deck = await readDeck(ctx, args.deck_id);
       if (!deck) return fail("No deck with that id (it may be in the trash).");
-      if (deck.cards.length >= 40) return fail("A deck can have at most 40 cards.");
+      if (deck.cards.length >= MAX_CARDS) return fail(`A deck can have at most ${MAX_CARDS} cards.`);
       const { data: ins, error } = await ctx.db.from("cue_cards").insert(cardRow(args.deck_id, deck.cards.length, c.value)).select("id").single();
       if (error || !ins) return fail("Could not add the card.");
       const newId = (ins as { id: string }).id;
@@ -190,18 +247,19 @@ export const CARDS_MODULE: StackModule = {
 
     if (name === "update_card") {
       if (!validUuid(args.card_id)) return fail("card_id must be an id from get_card_deck.");
-      const c = parseCard(args);
-      if (!c.ok) return fail(c.error);
-      const { data: cur } = await ctx.db.from("cue_cards").select("id,deck_id,notes").eq("id", args.card_id).maybeSingle();
+      if (args.notes_still_good !== undefined && typeof args.notes_still_good !== "boolean") return fail("notes_still_good must be true or false.");
+      const { data: cur } = await ctx.db.from("cue_cards").select("id,deck_id,notes,bullets").eq("id", args.card_id).maybeSingle();
       if (!cur) return fail("No card with that id.");
-      const row = cur as { id: string; deck_id: string; notes: string | null };
+      const row = cur as { id: string; deck_id: string; notes: string | null; bullets: unknown };
+      const c = parseCard(args, shapeBullets(row.bullets));
+      if (!c.ok) return fail(c.error);
       const deck = await readDeck(ctx, row.deck_id);
       if (!deck) return fail("That card's deck is in the trash.");
       const patch: Record<string, unknown> = { ...c.value.fields };
       if (c.value.bullets) patch.bullets = c.value.bullets;
-      if (!Object.keys(patch).length) return fail("Nothing to change: send at least one field.");
+      if (!Object.keys(patch).length && args.notes_still_good !== true) return fail("Nothing to change: send at least one field.");
       // Same rule as the app: new notes are fresh; changing what's spoken makes old notes stale.
-      if ("notes" in patch) patch.notes_stale = false;
+      if ("notes" in patch || args.notes_still_good === true) patch.notes_stale = false;
       else if (row.notes?.trim() && PRESENTED.some((k) => k in patch)) patch.notes_stale = true;
       const { error } = await ctx.db.from("cue_cards").update(patch).eq("id", row.id);
       if (error) return fail("Could not save that change.");
