@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { saveGame } from "@/lib/gameSave";
+import { savedTeams, useKeepGame } from "@/lib/gameKeep";
 import type { Team, GamePrompt } from "@/lib/types";
 import { shuffle } from "@/lib/shuffle";
 
@@ -12,7 +13,7 @@ const WIN_TARGET = 5;
 type PickedPrompt = GamePrompt & { revealed: boolean };
 
 export default function PictionaryGame({ itineraryId, backHref, backLabel = "← All games" }: { itineraryId: string | null; backHref: string; backLabel?: string }) {
-  const [teams, setTeams] = useState<Team[]>([]);
+  const [teams, setTeams] = useState<Team[]>(savedTeams);
   // "Need two teams" only once we know: it used to show while loading, and for good when the read failed.
   const [teamsState, setTeamsState] = useState<"loading" | "ok" | "error">("loading");
   const [pool, setPool] = useState<GamePrompt[]>([]);
@@ -32,7 +33,7 @@ export default function PictionaryGame({ itineraryId, backHref, backLabel = "←
         supabase.from("teams").select("*").order("name"),
         supabase.from("game_prompts").select("*").eq("active", true).limit(500),
       ]);
-      setTeams((t ?? []) as Team[]); setTeamsState(tErr ? "error" : "ok");
+      if (t) setTeams(t as Team[]); setTeamsState(tErr ? "error" : "ok");
       setPool(shuffle((p ?? []) as GamePrompt[]));
     })();
   }, []);
@@ -52,6 +53,11 @@ export default function PictionaryGame({ itineraryId, backHref, backLabel = "←
   }, [running]);
 
   const teamA = teams[0]; const teamB = teams[1];
+
+  // The clock comes back paused.
+  useKeepGame("bible_pictionary", itineraryId, { used, scores, turn, current, seconds, gameOver }, used.length > 0 && !saved,
+    (g) => { setUsed(g.used); setScores(g.scores); setTurn(g.turn); setCurrent(g.current); setSeconds(g.seconds); setGameOver(g.gameOver); },
+    () => reset());
   const currentTeam = turn === 0 ? teamA : teamB;
 
   const drawPrompt = () => {

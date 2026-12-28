@@ -1,8 +1,9 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { saveGame } from "@/lib/gameSave";
+import { questionsFor, savedTeams, useKeepGame } from "@/lib/gameKeep";
 import type { Team, Question } from "@/lib/types";
 
 const STARTING_CASH = 500;
@@ -17,7 +18,7 @@ type Phase = "bid" | "question" | "answer";
 const fmt = (n: number) => "$" + n.toLocaleString();
 
 export default function AuctionGame({ itineraryId, backHref, backLabel = "← All games" }: { itineraryId: string | null; backHref: string; backLabel?: string }) {
-  const [teams, setTeams] = useState<Team[]>([]);
+  const [teams, setTeams] = useState<Team[]>(savedTeams);
   // "Need two teams" only once we know: it used to show while loading, and for good when the read failed.
   const [teamsState, setTeamsState] = useState<"loading" | "ok" | "error">("loading");
   const [cash, setCash] = useState<[number, number]>([STARTING_CASH, STARTING_CASH]);
@@ -36,23 +37,33 @@ export default function AuctionGame({ itineraryId, backHref, backLabel = "← Al
   useEffect(() => {
     (async () => {
       const { data: t, error: tErr } = await supabase.from("teams").select("*").order("name");
-      setTeams((t ?? []) as Team[]); setTeamsState(tErr ? "error" : "ok");
+      if (t) setTeams(t as Team[]); setTeamsState(tErr ? "error" : "ok");
     })();
+    DIFFS.forEach(questionsFor); // ready before the first bid
   }, []);
 
   const teamA = teams[0]; const teamB = teams[1];
+
+  useKeepGame("bible_auction", itineraryId, { cash, turn, phase, bid, difficulty, current, used, showAnswer, rounds, gameOver, history }, used.length > 0 && !saved,
+    (g) => {
+      setCash(g.cash); setTurn(g.turn); setPhase(g.phase); setBid(g.bid); setDifficulty(g.difficulty); setCurrent(g.current);
+      setUsed(g.used); setShowAnswer(g.showAnswer); setRounds(g.rounds); setGameOver(g.gameOver); setHistory(g.history);
+    },
+    () => reset());
   const currentTeam = turn === 0 ? teamA : teamB;
   const currentCash = cash[turn];
 
+  const drawing = useRef(false); // one question per tap, however quick
   const drawQuestion = async () => {
+    if (drawing.current) return;
     const parsedBid = Math.floor(Number(bid));
     if (!bid || Number.isNaN(parsedBid) || parsedBid <= 0) { alert("Enter a bid amount"); return; }
     if (parsedBid > currentCash) { alert(`Max bid is ${fmt(currentCash)}`); return; }
-    const { data } = await supabase
-      .from("questions").select("*")
-      .eq("difficulty", difficulty).eq("active", true)
-      .limit(200);
-    const pool = ((data ?? []) as Question[]).filter((q) => !used.includes(q.id));
+    drawing.current = true;
+    const all = await questionsFor(difficulty);
+    drawing.current = false;
+    if (!all) { alert("Couldn't load the questions. Check your connection and try again."); return; }
+    const pool = all.filter((q) => !used.includes(q.id));
     if (!pool.length) { alert("No more " + difficulty + " questions available. Pick another difficulty."); return; }
     const pick = pool[Math.floor(Math.random() * pool.length)];
     setCurrent(pick);

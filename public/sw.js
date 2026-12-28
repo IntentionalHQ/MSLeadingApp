@@ -7,7 +7,8 @@
 //    no longer matched the new build, and Next answered every tab tap with a
 //    full page reload.)
 //  - Icons, manifest and other public files → saved copy at once, refreshed behind.
-//  - Supabase REST (writes and reads) → network-first with cache fallback for reads.
+//  - Supabase reads → network-first; the saved copy when offline or after 4 s of
+//    a stuck network (not just after a save, when it would show the old data).
 //  - /api routes → never cached.
 //  - We NEVER cache POST/PATCH/DELETE responses.
 //
@@ -44,19 +45,22 @@ function trimSoon() {
 
 // Network first. If the network fails, or hangs past SLOW_NETWORK_MS while we
 // have a saved copy, use the saved copy (the network answer still refreshes it).
-function networkFirst(req, fallback) {
+function networkFirst(req, fallback, slowOk = () => true) {
   const network = fetch(req).then((r) => save(req, r));
   const saved = () => caches.match(req).then((m) => m || (fallback ? fallback() : undefined));
   return new Promise((resolve, reject) => {
     let settled = false;
     const done = (r) => { if (!settled && r) { settled = true; resolve(r); } };
-    const timer = setTimeout(() => caches.match(req).then(done), SLOW_NETWORK_MS);
+    const timer = setTimeout(() => { if (slowOk()) caches.match(req).then(done); }, SLOW_NETWORK_MS);
     network.then((r) => { clearTimeout(timer); done(r); }).catch(() => {
       clearTimeout(timer);
       saved().then((m) => { if (m) done(m); else if (!settled) reject(new TypeError("offline")); });
     });
   });
 }
+// When this phone last saved something. Marking a chat read doesn't count.
+const AFTER_SAVE_MS = 30000;
+let lastSave = 0;
 const APP_SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {
@@ -82,7 +86,10 @@ self.addEventListener("fetch", (event) => {
   const isSameOrigin = url.origin === self.location.origin;
   const isSupabase = url.hostname.endsWith(".supabase.co");
 
-  if (req.method !== "GET") return; // pass through — writes go through app queue
+  if (req.method !== "GET") { // pass through — writes go through app queue
+    if (isSupabase && req.method !== "HEAD" && url.pathname.startsWith("/rest/v1/") && !/\/rpc\/(chat_unread|mark_chat_read)$/.test(url.pathname)) lastSave = Date.now();
+    return;
+  }
 
   if (isSameOrigin) {
     if (url.pathname.startsWith("/api/")) return; // always live
@@ -120,11 +127,12 @@ self.addEventListener("fetch", (event) => {
     // saved: answer with an error, not an empty list. (v5 answered `[]`, which
     // looked like "no Sundays / no teams" and made screens wipe what they had
     // saved on the phone.)
+    trimSoon();
     event.respondWith(
-      fetch(req).then((r) => { trimSoon(); return save(req, r); }).catch(() => caches.match(req).then((m) => m || new Response(
+      networkFirst(req, undefined, () => Date.now() - lastSave > AFTER_SAVE_MS).catch(() => new Response(
         JSON.stringify({ message: "Offline and not saved on this device", code: "offline" }),
         { status: 504, headers: { "content-type": "application/json" } }, // 504, not 503: supabase-js retries 503s
-      )))
+      ))
     );
   }
 });

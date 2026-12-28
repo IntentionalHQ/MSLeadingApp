@@ -16,7 +16,7 @@ import { chromeFor } from "@/components/nav/routes";
 // layout has to include it, and it sits above every bar and sheet (z-[80]).
 
 type Undo = () => unknown | Promise<unknown>;
-type Toast = { id: number; message: string; undo?: Undo; ms: number; lift: boolean };
+type Toast = { id: number; message: string; undo?: Undo; undoLabel: string; ms: number; lift: boolean };
 
 const SHOW_MS = 5000;
 let current: Toast | null = null;
@@ -24,14 +24,14 @@ let nextId = 1;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
-export function showToast(message: string, opts: { undo?: Undo; ms?: number } = {}) {
+export function showToast(message: string, opts: { undo?: Undo; undoLabel?: string; ms?: number } = {}) {
   if (typeof window === "undefined") return;
   mount();
   // Lead, Verse Check and the games have no tabs but their own bar along the
   // bottom (Prev / Play / Next): sit above it, not on it. (This host is its
   // own React root, outside the router, so it reads the address directly.)
   const lift = chromeFor(window.location.pathname) === "focus";
-  current = { id: nextId++, message, undo: opts.undo, ms: opts.ms ?? SHOW_MS, lift };
+  current = { id: nextId++, message, undo: opts.undo, undoLabel: opts.undoLabel ?? "Undo", ms: opts.ms ?? SHOW_MS, lift };
   emit();
 }
 
@@ -83,7 +83,7 @@ function ToastHost() {
         {toast.undo && (
           <button type="button" onClick={undo} disabled={busy}
             className="shrink-0 min-h-[44px] px-4 rounded-xl text-sm font-semibold text-cream underline underline-offset-4 hover:bg-hover disabled:opacity-40">
-            Undo
+            {toast.undoLabel}
           </button>
         )}
         <button type="button" onClick={hideToast} aria-label="Dismiss"

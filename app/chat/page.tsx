@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { readCache, writeCache } from "@/lib/cache";
 import { useMe } from "@/lib/me";
 import HouseMark from "@/components/nav/HouseMark";
 import Avatar from "@/components/Avatar";
@@ -25,6 +26,7 @@ import { fetchUnread, markChatRead, matchPeople, mentionQuery, splitMentions, us
 type Msg = { id: string; user_id: string | null; sender_name: string; body: string; created_at: string; is_bot?: boolean; mentions?: string[] };
 
 const PAGE = 60;
+const LATEST_KEY = "chat:latest"; // lib/cache
 const GROUP_MS = 5 * 60 * 1000; // messages within 5 minutes from one person share a name/time line
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -51,7 +53,9 @@ export default function ChatPage() {
 
 function Chat() {
   const { profile } = useMe();
-  const [msgs, setMsgs] = useState<Msg[]>([]); // oldest → newest
+  // Oldest → newest. Starts with the messages from last time, so the chat
+  // opens at once; `loading` is true until the newest ones have been read.
+  const [msgs, setMsgs] = useState<Msg[]>(() => readCache<Msg[]>(LATEST_KEY) ?? []);
   const [loading, setLoading] = useState(true);
   const [more, setMore] = useState(false);
   const [error, setError] = useState("");
@@ -142,12 +146,21 @@ function Chat() {
   const loadLatest = useCallback(async () => {
     const { data, error } = await supabase
       .from("chat_messages").select("*").order("created_at", { ascending: false }).limit(PAGE);
-    setLoading(false);
     if (error) { setError("Couldn't load the chat. Check your connection."); return; }
+    setLoading(false);
     setError("");
     setMore((data ?? []).length === PAGE);
-    add((data ?? []) as Msg[]);
-  }, [add]);
+    const latest = ((data ?? []) as Msg[]).reverse();
+    writeCache(LATEST_KEY, latest);
+    setMsgs((prev) => {
+      if (!latest.length) return [];
+      const from = latest[0].created_at, to = latest[latest.length - 1].created_at;
+      // Keep what's older only if it joins up. After a long gap it doesn't,
+      // and the messages in between could never be loaded.
+      const joins = prev.some((m) => m.created_at === from);
+      return [...(joins ? prev.filter((m) => m.created_at < from) : []), ...latest, ...prev.filter((m) => m.created_at > to)];
+    });
+  }, []);
 
   useEffect(() => {
     loadLatest();
@@ -293,11 +306,11 @@ function Chat() {
               <button type="button" className="text-sm text-muted underline" onClick={loadEarlier}>Load earlier messages</button>
             </div>
           )}
-          {loading ? (
-            <p className="text-center text-sm text-muted py-8">Loading…</p>
-          ) : msgs.length === 0 && !error ? (
+          {msgs.length > 0 || error ? null : loading ? (
+            <p role="status" className="text-center text-sm text-muted py-8">Loading…</p>
+          ) : (
             <p className="text-center text-sm text-muted py-8">No messages yet. Say hi 👋</p>
-          ) : null}
+          )}
           {rows}
         </div>
       </div>

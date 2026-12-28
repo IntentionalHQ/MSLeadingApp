@@ -23,11 +23,24 @@ export function ListSkeleton({ rows = 4, label = "Loading" }: { rows?: number; l
   );
 }
 
+/** A page's title row and a few cards, while the page itself is on its way. */
+export function PageSkeleton({ rows = 4 }: { rows?: number }) {
+  return (
+    <div role="status" aria-label="Loading" className="space-y-4">
+      <div className="space-y-2 py-1">
+        <SkeletonBlock className="h-4 w-20" />
+        <SkeletonBlock className="h-7 w-1/2" />
+      </div>
+      {Array.from({ length: rows }, (_, i) => <SkeletonBlock key={i} className="h-20 rounded-[20px]" />)}
+    </div>
+  );
+}
+
 /** The whole app before the saved sign-in has been read: header bar + a few cards. */
 export function AppSkeleton() {
   return (
     <div role="status" aria-label="Loading" className="max-w-3xl mx-auto px-4"
-      style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}>
+      style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}>
       <div className="flex items-center justify-between h-11 mb-4">
         <SkeletonBlock className="h-8 w-24" />
         <SkeletonBlock className="h-11 w-11 rounded-full" />

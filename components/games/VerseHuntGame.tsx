@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { saveGame } from "@/lib/gameSave";
+import { savedTeams, useKeepGame } from "@/lib/gameKeep";
 import type { Team } from "@/lib/types";
 import { shuffle } from "@/lib/shuffle";
 import {
@@ -36,8 +37,8 @@ type Prompt = VerseHuntPrompt & { key: string };
 // No-repeat shuffle bag: every prompt is used once (random order) before any
 // repeat, and the same prompt won't straddle a reshuffle boundary.
 type Bag = { draw: () => Prompt };
-function makeBag(items: Prompt[]): Bag {
-  let queue: Prompt[] = [];
+function makeBag(items: Prompt[], seen: string[] = []): Bag {
+  let queue: Prompt[] = seen.length ? shuffle(items.filter((x) => !seen.includes(x.key))) : [];
   let last: string | null = null;
   const refill = () => {
     queue = shuffle(items);
@@ -69,7 +70,7 @@ export default function VerseHuntGame({
   backHref: string;
   backLabel?: string;
 }) {
-  const [teams, setTeams] = useState<Team[]>([]);
+  const [teams, setTeams] = useState<Team[]>(savedTeams);
   const [screen, setScreen] = useState<Screen>("loading");
   const [roundLen, setRoundLen] = useState<number>(DEFAULT_TIME);
 
@@ -94,13 +95,24 @@ export default function VerseHuntGame({
   const [scores, setScores] = useState<[number, number]>([0, 0]);
   const [saved, setSaved] = useState(false);
 
+  // The clock comes back stopped: Start gives the round its full time again.
+  const seen = useRef<string[]>([]); // prompts dealt this game
+  const resumeAt = useRef<Screen | null>(null);
+  useKeepGame("verse_hunt", itineraryId, { screen, roundLen, cur, roundNum, outcome, showHint, scores, seen: seen.current },
+    !!cur && (screen === "teams" || screen === "free" || (screen === "teams_done" && !saved)),
+    (g) => {
+      resumeAt.current = g.screen; seen.current = g.seen;
+      setRoundLen(g.roundLen); setTimeLeft(g.roundLen); setCur(g.cur); setRoundNum(g.roundNum); setOutcome(g.outcome); setShowHint(g.showHint); setScores(g.scores);
+    },
+    () => setScreen("menu"));
+
   useEffect(() => {
     (async () => {
       const [{ data: t }, { data: rows }] = await Promise.all([
         supabase.from("teams").select("*").order("name"),
         supabase.from("verse_hunt_prompts").select("*").eq("active", true).limit(1000),
       ]);
-      setTeams((t ?? []) as Team[]);
+      if (t) setTeams(t as Team[]);
 
       // Load from Supabase when the table has rows; otherwise use the built-in pack.
       if (rows && rows.length > 0) {
@@ -116,7 +128,7 @@ export default function VerseHuntGame({
       } else {
         setPrompts(fallback);
       }
-      setScreen("menu");
+      setScreen(resumeAt.current ?? "menu");
     })();
   }, [fallback]);
 
@@ -138,8 +150,10 @@ export default function VerseHuntGame({
 
   // ---- Round flow -----------------------------------------------------------
   const deal = () => {
-    if (!bag.current) bag.current = makeBag(prompts);
-    setCur(bag.current.draw());
+    if (!bag.current) bag.current = makeBag(prompts, seen.current);
+    const p = bag.current.draw();
+    seen.current.push(p.key);
+    setCur(p);
     setTimeLeft(roundLen);
     setRunning(false);
     setOutcome(null);
@@ -148,6 +162,7 @@ export default function VerseHuntGame({
   };
 
   const startTeams = () => {
+    seen.current = [];
     bag.current = makeBag(prompts);
     setScores([0, 0]);
     setSaved(false);
@@ -158,6 +173,7 @@ export default function VerseHuntGame({
   };
 
   const startFree = () => {
+    seen.current = [];
     bag.current = makeBag(prompts);
     setRoundNum(0);
     setScreen("free");

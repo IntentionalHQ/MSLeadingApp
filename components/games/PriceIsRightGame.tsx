@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { saveGame } from "@/lib/gameSave";
+import { savedTeams, useKeepGame } from "@/lib/gameKeep";
 import type { Team, PirQuestion } from "@/lib/types";
 import { shuffle } from "@/lib/shuffle";
 
@@ -11,7 +12,7 @@ const WIN_TARGET = 5;
 type Phase = "idle" | "bidding" | "revealed";
 
 export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "‚Üê All games" }: { itineraryId: string | null; backHref: string; backLabel?: string }) {
-  const [teams, setTeams] = useState<Team[]>([]);
+  const [teams, setTeams] = useState<Team[]>(savedTeams);
   // "Need two teams" only once we know: it used to show while loading, and for good when the read failed.
   const [teamsState, setTeamsState] = useState<"loading" | "ok" | "error">("loading");
   const [pool, setPool] = useState<PirQuestion[]>([]);
@@ -32,7 +33,7 @@ export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "‚
         supabase.from("teams").select("*").order("name"),
         supabase.from("pir_questions").select("*").eq("active", true).limit(500),
       ]);
-      setTeams((t ?? []) as Team[]); setTeamsState(tErr ? "error" : "ok");
+      if (t) setTeams(t as Team[]); setTeamsState(tErr ? "error" : "ok");
       const list = shuffle((p ?? []) as PirQuestion[]);
       setPool(list);
       const cats = Array.from(new Set(list.map((q) => q.category).filter(Boolean))) as string[];
@@ -41,6 +42,10 @@ export default function PriceIsRightGame({ itineraryId, backHref, backLabel = "‚
   }, []);
 
   const teamA = teams[0]; const teamB = teams[1];
+
+  useKeepGame("bible_price_is_right", itineraryId, { used, filterCat, scores, current, phase, bidA, bidB, gameOver }, used.length > 0 && !saved,
+    (g) => { setUsed(g.used); setFilterCat(g.filterCat); setScores(g.scores); setCurrent(g.current); setPhase(g.phase); setBidA(g.bidA); setBidB(g.bidB); setGameOver(g.gameOver); },
+    () => reset());
 
   const drawQuestion = () => {
     const remaining = pool.filter((q) => {

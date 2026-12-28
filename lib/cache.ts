@@ -37,11 +37,19 @@ export function readCache<T>(key: string): T | undefined {
   }
 }
 
-export function writeCache<T>(key: string, value: T) {
+/** `phone` false: remember it only until the app is closed (prayer requests and the like). */
+export function writeCache<T>(key: string, value: T, phone = true) {
   mem.set(key, value);
+  if (!phone) return;
   if (typeof window === "undefined") return;
   try { localStorage.setItem(storageKey(key), JSON.stringify(value)); }
   catch { /* storage full or blocked: the in-memory copy still works */ }
+}
+
+/** Forget one thing. */
+export function clearCacheKey(key: string) {
+  mem.delete(key);
+  try { localStorage.removeItem(storageKey(key)); } catch { /* ignore */ }
 }
 
 /** Forget everything (sign-out, or another person signing in on this phone). */
@@ -54,6 +62,13 @@ export function clearCache() {
       if (k && k.startsWith(PREFIX)) localStorage.removeItem(k);
     }
   } catch { /* ignore */ }
+  // The answers public/sw.js saved for offline belong to that person too.
+  if ("caches" in window) (async () => {
+    for (const name of await caches.keys()) {
+      const c = await caches.open(name);
+      for (const r of await c.keys()) if (new URL(r.url).hostname.endsWith(".supabase.co")) await c.delete(r);
+    }
+  })().catch(() => {});
 }
 
 /**
@@ -61,7 +76,7 @@ export function clearCache() {
  * Returns [value, setValue, fromCache]: fromCache is true when the first
  * render already had saved data (so the page can skip its "Loading…" state).
  */
-export function useCachedState<T>(key: string, initial: T): [T, Dispatch<SetStateAction<T>>, boolean] {
+export function useCachedState<T>(key: string, initial: T, phone = true): [T, Dispatch<SetStateAction<T>>, boolean] {
   const [fromCache] = useState(() => readCache<T>(key) !== undefined);
   const [value, setValue] = useState<T>(() => {
     const saved = readCache<T>(key);
@@ -70,9 +85,9 @@ export function useCachedState<T>(key: string, initial: T): [T, Dispatch<SetStat
   const set = useCallback<Dispatch<SetStateAction<T>>>((next) => {
     setValue((prev) => {
       const v = typeof next === "function" ? (next as (p: T) => T)(prev) : next;
-      writeCache(key, v);
+      writeCache(key, v, phone);
       return v;
     });
-  }, [key]);
+  }, [key, phone]);
   return [value, set, fromCache];
 }

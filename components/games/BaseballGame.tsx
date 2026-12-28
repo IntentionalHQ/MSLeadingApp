@@ -1,8 +1,9 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { saveGame } from "@/lib/gameSave";
+import { questionsFor, savedTeams, useKeepGame } from "@/lib/gameKeep";
 import { inPractice } from "@/lib/practice";
 import type { Team, Question } from "@/lib/types";
 
@@ -41,7 +42,7 @@ function advance(bases: [boolean, boolean, boolean], n: 1 | 2 | 3 | 4): { bases:
 }
 
 export default function BaseballGame({ itineraryId, backHref, backLabel = "← All games" }: { itineraryId: string | null; backHref: string; backLabel?: string }) {
-  const [teams, setTeams] = useState<Team[]>([]);
+  const [teams, setTeams] = useState<Team[]>(savedTeams);
   const [state, setState] = useState<State>(initial);
   const [current, setCurrent] = useState<Question | null>(null);
   const [pickedDiff, setPickedDiff] = useState<Difficulty | null>(null);
@@ -51,27 +52,40 @@ export default function BaseballGame({ itineraryId, backHref, backLabel = "← A
   const [suddenDeath, setSuddenDeath] = useState(false);
   const [gameOver, setGameOver] = useState<{ winnerIdx: number | null } | null>(null);
   const [saved, setSaved] = useState(false);
+  // "Need two teams" only once we know: it used to show while loading.
+  const [teamsState, setTeamsState] = useState<"loading" | "ok" | "error">("loading");
+
+  useKeepGame("bible_baseball", itineraryId, { state, current, pickedDiff, choicesRevealed, showAnswer, popFly, suddenDeath, gameOver }, state.used.length > 0 && !saved,
+    (g) => {
+      setState(g.state); setCurrent(g.current); setPickedDiff(g.pickedDiff); setChoicesRevealed(g.choicesRevealed);
+      setShowAnswer(g.showAnswer); setPopFly(g.popFly); setSuddenDeath(g.suddenDeath); setGameOver(g.gameOver);
+    },
+    () => restart());
 
   useEffect(() => {
     (async () => {
-      const { data: t } = await supabase.from("teams").select("*").order("name");
-      setTeams((t ?? []) as any);
+      const { data: t, error } = await supabase.from("teams").select("*").order("name");
+      if (t) setTeams(t as Team[]);
+      setTeamsState(error ? "error" : "ok");
     })();
+    (Object.keys(HIT_LABEL) as Difficulty[]).forEach(questionsFor); // ready before the first pitch
   }, []);
 
   const teamA = teams[0], teamB = teams[1];
   const battingTeam = state.batting === 0 ? teamA : teamB;
   const fieldingTeam = state.batting === 0 ? teamB : teamA;
 
+  const drawing = useRef(false); // one question per tap, however quick
   const pickQuestion = async (diff: Difficulty) => {
+    if (drawing.current) return;
+    drawing.current = true;
+    const all = await questionsFor(diff);
+    drawing.current = false;
+    if (!all) { alert("Couldn't load the questions. Check your connection and try again."); return; }
     setPickedDiff(diff);
     setShowAnswer(false); setPopFly(false); setChoicesRevealed(false);
-    const { data } = await supabase
-      .from("questions").select("*")
-      .eq("difficulty", diff).eq("active", true)
-      .limit(200);
-    const pool = ((data ?? []) as Question[]).filter((q) => !state.used.includes(q.id));
-    if (!pool.length) { alert("No more " + HIT_LABEL[diff] + " questions available"); return; }
+    const pool = all.filter((q) => !state.used.includes(q.id));
+    if (!pool.length) { setPickedDiff(null); alert("No more " + HIT_LABEL[diff] + " questions available"); return; }
     const pick = pool[Math.floor(Math.random() * pool.length)];
     setCurrent(pick);
     setState((s) => ({ ...s, used: [...s.used, pick.id] }));
@@ -182,6 +196,7 @@ export default function BaseballGame({ itineraryId, backHref, backLabel = "← A
 
   const restart = () => { setState(initial); setGameOver(null); setSaved(false); setSuddenDeath(false); setPopFly(false); clearAtBat(); };
 
+  if (teams.length < 2 && teamsState !== "ok") return <p className="p-4 text-muted">{teamsState === "loading" ? "Loading teams…" : "Couldn't load the teams. Check your connection and try again."}</p>;
   if (teams.length < 2) return <p className="p-4">Need at least two teams. Go to <Link href="/teams" className="text-cream">Teams</Link>.</p>;
 
   const previewBases = pickedDiff ? (choicesRevealed ? BASE_WITH_CHOICES[pickedDiff] : BASE_WITHOUT_CHOICES[pickedDiff]) : 0;

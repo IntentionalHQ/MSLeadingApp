@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { useBackPlace } from "@/lib/backPlace";
+import { ListSkeleton } from "@/components/Skeleton";
 import { useMe } from "@/lib/me";
 import { isStaff } from "@/lib/features";
 import { todayLocal } from "@/lib/dates";
@@ -30,6 +32,7 @@ export default function SeriesPage() {
   const [saving, setSaving] = useState<Saving>("");
   const [copied, setCopied] = useState(false);
   const today = todayLocal();
+  useBackPlace(state === "ok");
 
   const load = useCallback(async () => {
     const [s, w] = await Promise.all([
@@ -127,12 +130,11 @@ export default function SeriesPage() {
     return (
       <div className="space-y-4">
         <PageHeader title="Sermon series" backHref="/sermons" backLabel="Sermons" />
-        <p className="card p-4 text-sm text-muted">
-          {state === "loading" ? "Loading…"
-            : state === "missing" ? "This series doesn't exist anymore."
+        {state === "loading" ? <ListSkeleton label="Loading series" /> : <p className="card p-4 text-sm text-muted">
+          {state === "missing" ? "This series doesn't exist anymore."
             : state === "setup" ? "Sermon planning needs the v28 database update in Supabase."
             : "Couldn't load this series. Check your connection."}
-        </p>
+        </p>}
       </div>
     );
   }

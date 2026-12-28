@@ -2,7 +2,7 @@
 // Any Supabase write we wrap here becomes:
 //   - executed immediately if online (or best-effort);
 //   - queued if the request throws (offline / network error);
-//   - replayed FIFO when the "online" event fires.
+//   - replayed FIFO when the connection is back (lib/supabase.ts keeps trying).
 //
 // Trade-offs (be honest with yourself):
 //  * This is last-write-wins per row, not a real CRDT. Two devices editing the
@@ -16,7 +16,7 @@
 const DB_NAME = "msleading";
 const STORE = "writeQueue";
 
-type QueuedOp = {
+export type QueuedOp = {
   id?: number;
   ts: number;
   table: string;
@@ -64,6 +64,11 @@ export async function pendingCount(): Promise<number> {
   return tx("readonly", (s) => s.count());
 }
 
+/** Everything still waiting to be sent, oldest first. Empty when it can't be read. */
+export async function queuedOps(): Promise<QueuedOp[]> {
+  try { return await tx("readonly", (s) => s.getAll() as IDBRequest<QueuedOp[]>); } catch { return []; }
+}
+
 // One drain at a time: the "online" and "load" events (or two quick
 // reconnects) used to start two drains over the same queue, and each
 // replayed every op, so queued points were added twice.
@@ -75,8 +80,16 @@ let draining: Promise<void> | null = null;
  * fail the same way forever and block every write queued after it.
  */
 export function drain(runOp: (op: QueuedOp) => Promise<void>, isPermanent: (e: unknown) => boolean = () => false): Promise<void> {
-  draining ??= drainOnce(runOp, isPermanent).finally(() => { draining = null; });
+  draining ??= onlyHere(() => drainOnce(runOp, isPermanent)).finally(() => { draining = null; });
   return draining;
+}
+
+// ...and one drain on the whole phone. Another tab, or the hidden frames that
+// "Save now" opens (lib/offlineReady), share this queue: each used to replay
+// it on opening, so queued points could be added more than once.
+async function onlyHere(run: () => Promise<void>): Promise<void> {
+  if (typeof navigator === "undefined" || !navigator.locks) return run();
+  await navigator.locks.request("msleading-drain", { ifAvailable: true }, async (lock) => { if (lock) await run(); });
 }
 
 async function drainOnce(runOp: (op: QueuedOp) => Promise<void>, isPermanent: (e: unknown) => boolean) {

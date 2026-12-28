@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { saveGame } from "@/lib/gameSave";
+import { savedTeams, useKeepGame } from "@/lib/gameKeep";
 import type { Team } from "@/lib/types";
 import { shuffle } from "@/lib/shuffle";
 import {
@@ -43,8 +44,8 @@ function present(q: Q): Displayed {
 // No-repeat shuffle bag: draws every item once (random order) before reshuffling,
 // and won't repeat the very last item across a reshuffle boundary.
 type Bag = { draw: () => Q };
-function makeBag(items: Q[]): Bag {
-  let queue: Q[] = [];
+function makeBag(items: Q[], seen: string[] = []): Bag {
+  let queue: Q[] = seen.length ? shuffle(items.filter((x) => !seen.includes(x.key))) : [];
   let last: string | null = null;
   const refill = () => {
     queue = shuffle(items);
@@ -83,7 +84,7 @@ export default function GuessTheFakeGame({
   backHref: string;
   backLabel?: string;
 }) {
-  const [teams, setTeams] = useState<Team[]>([]);
+  const [teams, setTeams] = useState<Team[]>(savedTeams);
   const [allQ, setAllQ] = useState<Q[]>([]);
   const [screen, setScreen] = useState<Screen>("loading");
 
@@ -105,13 +106,26 @@ export default function GuessTheFakeGame({
   const [answered, setAnswered] = useState<[number, number]>([0, 0]);
   const [saved, setSaved] = useState(false);
 
+  const seen = useRef<string[]>([]); // keys drawn this game
+  const show = (q: Q) => { seen.current.push(q.key); return present(q); };
+  const resumeAt = useRef<Screen | null>(null);
+  useKeepGame("guess_the_fake", itineraryId,
+    { screen, gCur, gRevealed, gRound, gRight, gAnswered, tRound, tRoundNum, scores, answered, lead: lead.current, seen: seen.current },
+    screen === "group" || screen === "team" || (screen === "team_done" && !saved),
+    (g) => {
+      resumeAt.current = g.screen; seen.current = g.seen; lead.current = g.lead;
+      setGCur(g.gCur); setGRevealed(g.gRevealed); setGRound(g.gRound); setGRight(g.gRight); setGAnswered(g.gAnswered);
+      setTRound(g.tRound); setTRoundNum(g.tRoundNum); setScores(g.scores); setAnswered(g.answered);
+    },
+    () => setScreen("menu"));
+
   useEffect(() => {
     (async () => {
       const [{ data: t }, { data: rows }] = await Promise.all([
         supabase.from("teams").select("*").order("name"),
         supabase.from("gtf_questions").select("*").eq("active", true).limit(1000),
       ]);
-      setTeams((t ?? []) as Team[]);
+      if (t) setTeams(t as Team[]);
 
       let qs: Q[];
       if (rows && rows.length > 0) {
@@ -135,7 +149,8 @@ export default function GuessTheFakeGame({
         qs = GUESS_THE_FAKE_ROUNDS.map((r, i) => ({ ...r, key: `local-${i}` }));
       }
       setAllQ(qs);
-      setScreen("menu");
+      if (resumeAt.current) { groupBag.current = makeBag(qs, seen.current); fillTierBags(qs); }
+      setScreen(resumeAt.current ?? "menu");
     })();
   }, []);
 
@@ -145,6 +160,7 @@ export default function GuessTheFakeGame({
 
   // ---- Whole Group ----------------------------------------------------------
   const startGroup = () => {
+    seen.current = [];
     groupBag.current = makeBag(allQ);
     setGRight(0);
     setGAnswered(0);
@@ -155,7 +171,7 @@ export default function GuessTheFakeGame({
 
   const nextGroup = () => {
     if (!groupBag.current) return;
-    setGCur(present(groupBag.current.draw()));
+    setGCur(show(groupBag.current.draw()));
     setGRevealed(false);
     setGRound((n) => n + 1);
   };
@@ -167,13 +183,18 @@ export default function GuessTheFakeGame({
   };
 
   // ---- Teams ----------------------------------------------------------------
-  const startTeam = () => {
+  const fillTierBags = (from: Q[]) => {
     const counts: Record<Difficulty, Q[]> = { easy: [], medium: [], hard: [] };
-    for (const q of allQ) counts[q.difficulty]?.push(q);
+    for (const q of from) counts[q.difficulty]?.push(q);
     // A tier is usable only if it has at least 2 questions (one per team).
     availTiers.current = TIERS.filter((d) => counts[d].length >= 2);
     tierBags.current = {};
-    for (const d of availTiers.current) tierBags.current[d] = makeBag(counts[d]);
+    for (const d of availTiers.current) tierBags.current[d] = makeBag(counts[d], seen.current);
+  };
+
+  const startTeam = () => {
+    seen.current = [];
+    fillTierBags(allQ);
     lead.current = 0;
     setScores([0, 0]);
     setAnswered([0, 0]);
@@ -194,7 +215,7 @@ export default function GuessTheFakeGame({
     const first = lead.current;
     setTRound({
       difficulty,
-      byTeam: [present(q1), present(q2)],
+      byTeam: [show(q1), show(q2)],
       order: first === 0 ? [0, 1] : [1, 0],
       step: 0,
       revealed: false,

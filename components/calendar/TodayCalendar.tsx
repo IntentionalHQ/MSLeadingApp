@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { readCache, writeCache } from "@/lib/cache";
+import { SkeletonBlock } from "@/components/Skeleton";
 import { todayLocal, parseClock, formatClock } from "@/lib/dates";
 import { MONTH_NAMES, addDays, addMonths, fromYmd, monthWeeks, startOfMonth, ymd } from "@/lib/calendar";
 import { buildTimeline } from "@/lib/schedule";
@@ -40,7 +41,16 @@ const longDay = (d: string) => fromYmd(d).toLocaleDateString([], { weekday: "lon
 
 export default function TodayCalendar() {
   const today = todayLocal();
-  const [view, setView] = useState<View | null>(null); // null until we know whether today has a plan
+  // null until we know whether today has a plan. What's saved on the phone
+  // usually says so at once: on a Sunday the month used to flash up first and
+  // everything below it jumped.
+  const [view, setView] = useState<View | null>(() => {
+    const inMonth = readCache<Itinerary[]>(itemsKey(rangeOf(startOfMonth(fromYmd(today)))));
+    const savedEvents = readCache<CalEvent[]>(EVENTS_KEY);
+    if ([...(inMonth ?? []), ...(readCache<Itinerary[]>("today:heroes") ?? [])].some((i) => i.scheduled_date === today)
+      || (savedEvents ?? []).some((e) => occurrences(e, today, today).length > 0)) return "day";
+    return inMonth && savedEvents ? "month" : null;
+  });
   const [day, setDay] = useState(today);
   const [month, setMonth] = useState<Date>(() => startOfMonth(fromYmd(today)));
   // What the calendar showed last time is kept on the phone (lib/cache), so
@@ -301,7 +311,7 @@ const PX_PER_MIN = 3; // tile height per minute in the day view
 function DayView({ day, today, list, events, sections, loaded }: {
   day: string; today: string; list: Itinerary[]; events: CalEvent[]; sections: Record<string, Section[]>; loaded: boolean;
 }) {
-  if (!loaded) return <p className="text-sm text-muted py-6 text-center">Loading…</p>;
+  if (!loaded) return <div role="status" aria-label="Loading" className="space-y-2 pl-[68px]">{[0, 1, 2, 3].map((i) => <SkeletonBlock key={i} className="h-16" />)}</div>;
   if (list.length === 0 && events.length === 0) return <EmptyDay day={day} today={today} />;
   const past = day < today;
   return (

@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import { supabase, safeAddPoints } from "@/lib/supabase";
+import { supabase, safeAddPoints, withWaitingPoints } from "@/lib/supabase";
+import { PageSkeleton } from "@/components/Skeleton";
 import { notifyTeamsChanged } from "@/components/ScoreBar";
 import { useMe } from "@/lib/me";
 import { todayLocal } from "@/lib/dates";
@@ -71,7 +72,7 @@ export default function VerseCheckPage() {
     if (itErr || tErr || sErr || rErr || eErr) { if (!it) setFailed("error"); return; }
     if (!it) { setFailed("missing"); return; }
     setFailed("");
-    setIt(it as Itinerary); setTeams((t ?? []) as Team[]); setStudents((s ?? []) as Student[]);
+    setIt(it as Itinerary); setTeams(await withWaitingPoints((t ?? []) as Team[])); setStudents((s ?? []) as Student[]);
     setDone(() => new Set((r ?? []).map((x: { student_id: string }) => x.student_id)));
     const a: Record<string, number> = {};
     for (const e of (events ?? []) as { team_id: string; points: number }[]) a[e.team_id] = (a[e.team_id] || 0) + e.points;
@@ -166,7 +167,7 @@ export default function VerseCheckPage() {
       </p>
     </div>
   );
-  if (!it) return <p>Loading…</p>;
+  if (!it) return <PageSkeleton />;
 
   // Kids shown up front: checked in, or already ticked (so a tick never hides).
   const upFront = (s: Student) => !present || present.has(s.id) || done.has(s.id);

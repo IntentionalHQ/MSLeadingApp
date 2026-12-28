@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { useCachedState } from "@/lib/cache";
+import { ListSkeleton } from "@/components/Skeleton";
 import { useMe } from "@/lib/me";
 import { isStaff } from "@/lib/features";
 import PageHeader from "@/components/PageHeader";
@@ -16,8 +18,9 @@ import { ago, notSetUp, type PrayerRequest } from "@/lib/leader";
 export default function PrayerPage() {
   const { profile } = useMe();
   const staff = isStaff(profile);
-  const [list, setList] = useState<PrayerRequest[]>([]);
-  const [state, setState] = useState<"loading" | "ok" | "setup" | "error">("loading");
+  // Remembered while the app is open, not written to the phone's storage.
+  const [list, setList, cached] = useCachedState<PrayerRequest[]>("prayer", [], false);
+  const [state, setState] = useState<"loading" | "ok" | "setup" | "error">(cached ? "ok" : "loading");
   const [about, setAbout] = useState("");
   const [body, setBody] = useState("");
   const [adding, setAdding] = useState(false);
@@ -26,10 +29,10 @@ export default function PrayerPage() {
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from("prayer_requests").select("*").order("created_at", { ascending: false }).limit(300);
-    if (error) { setState(notSetUp(error.code) ? "setup" : "error"); return; }
+    if (error) { setState((s) => (notSetUp(error.code) ? "setup" : s === "ok" ? "ok" : "error")); return; }
     setList((data ?? []) as PrayerRequest[]);
     setState("ok");
-  }, []);
+  }, [setList]);
   useEffect(() => { load(); }, [load]);
 
   async function add() {
@@ -54,7 +57,7 @@ export default function PrayerPage() {
 
       {state === "setup" ? <SetupNote what="Prayer requests" /> :
        state === "error" ? <p role="alert" className="card p-4 text-sm text-red-400">Couldn&apos;t load prayer requests. Check your connection and try again.</p> :
-       state === "loading" ? <p className="text-sm text-muted">Loading…</p> : (
+       state === "loading" ? <ListSkeleton label="Loading prayer requests" /> : (
         <>
           <form className="card p-4 space-y-3" onSubmit={(e) => { e.preventDefault(); add(); }}>
             <div>

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { useBackPlace } from "@/lib/backPlace";
+import { PageSkeleton } from "@/components/Skeleton";
 import type { CueBullet, CueCard, CueDeck } from "@/lib/types";
 import { CUE_COLORS, cardFitWarning, colorSolid, filledBullets, normalizeCard } from "@/lib/cueCards";
 import type { ParsedDeck } from "@/lib/cueCardsXlsx";
@@ -58,6 +60,7 @@ export default function DeckEditorPage() {
   const rectsRef = useRef<DOMRect[]>([]);
 
   const [failed, setFailed] = useState<LoadFail>("");
+  useBackPlace(!!deck);
   const load = async () => {
     const [{ data: d, error }, { data: c, error: cErr }] = await Promise.all([
       supabase.from("cue_decks").select("*").eq("id", id).maybeSingle(),
@@ -129,16 +132,22 @@ export default function DeckEditorPage() {
     persistPositions(renumbered, cards);
   };
 
+  const copying = useRef(false); // a double tap used to add two copies
   const duplicate = async (c: CueCard) => {
-    const { data } = await supabase.from("cue_cards").insert({
+    if (copying.current) return;
+    copying.current = true;
+    const { data, error } = await supabase.from("cue_cards").insert({
       deck_id: id, position: cards.length, title: `${c.title} (copy)`, scripture_ref: c.scripture_ref,
       bullets: c.bullets.map((b) => ({ ...b, id: crypto.randomUUID() })), key_line: c.key_line, transition: c.transition,
     }).select().single();
+    copying.current = false;
+    if (error) alert("Couldn't copy the card. Check your connection and try again.");
     if (data) setCards((p) => [...p, normalizeCard(data)]);
   };
 
   const remove = async (cid: string) => {
-    await supabase.from("cue_cards").delete().eq("id", cid);
+    const { error } = await supabase.from("cue_cards").delete().eq("id", cid);
+    if (error) { alert("Couldn't delete the card. Check your connection and try again."); return; }
     const remaining = cards.filter((c) => c.id !== cid).map((c, i) => ({ ...c, position: i }));
     setCards(remaining);
     if (expanded === cid) setExpanded(null);
@@ -204,7 +213,7 @@ export default function DeckEditorPage() {
   };
 
   if (!deck && failed) return <LoadFailed kind={failed} what="deck" back="/cards" backLabel="Back to Cards" />;
-  if (!deck) return <div className="card p-4">Loading…</div>;
+  if (!deck) return <PageSkeleton />;
 
   return (
     <div className="space-y-4 pb-20">
