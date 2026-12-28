@@ -56,8 +56,16 @@ html {
   flex-shrink: 0;
   margin-bottom: 0.5rem;
 }
-[data-live-lesson] > [role="region"] { min-height: 6rem; }
+[data-live-lesson] > [data-lead-pager] { min-height: 6rem; container-type: size; }
 [data-live-lesson] > footer { flex-shrink: 0; }
+/* Up and down scrolls; sideways belongs to the pager. */
+[data-lead-pager], [data-lead-pager] [data-page-scroll] { touch-action: pan-y pinch-zoom; }
+/* Too short to pin the title over the notes (keyboard open, phone on its
+   side): the whole section scrolls instead. */
+@container (max-height: 18rem) {
+  [data-section-page] { overflow-y: auto; overscroll-behavior-y: none; }
+  [data-section-body] { flex: none; overflow: visible; }
+}
 
 /* A centered sheet taller than the visible screen loses its top edge.
    Constrain the scrollable child to the safe space inside the overlay. */
