@@ -201,6 +201,11 @@ export async function safeDelete(table: string, match: Record<string, any>) {
 // `total_score: <number on my screen> + 1` did. Before v30 has run it falls
 // back to the old writes, reading the latest total first. Offline, the change
 // is queued and replayed like the other safe writes.
+//
+// Every change carries its own id, made here and kept with the queued copy.
+// When the database saved the points but the answer was lost, sending them
+// again adds nothing, because it has seen that id (v36). Before v36 has run,
+// and for points queued by an older app (no id), it's the v30 call as before.
 // -----------------------------------------------------------------------------
 export type AddPoints = {
   p_team_id: string;
@@ -210,7 +215,20 @@ export type AddPoints = {
   p_contest_id?: string | null;
 };
 
-async function addPointsNow(a: AddPoints) {
+/** A change with its id. Only points queued by an older app have none. */
+type PointsChange = AddPoints & { p_change_id?: string };
+
+// v36 not run yet: don't spend an extra trip on every tap finding that out.
+const NO_IDS_FOR_MS = 60_000;
+let noIdsUntil = 0;
+
+async function addPointsNow({ p_change_id, ...a }: PointsChange) {
+  if (p_change_id && Date.now() >= noIdsUntil) {
+    const { error } = await supabase.rpc("add_points", { p_change_id, ...a });
+    if (!error) return;
+    if (error.code !== "PGRST202") throw error; // PGRST202: no such function yet (v36 not run)
+    noIdsUntil = Date.now() + NO_IDS_FOR_MS;
+  }
   const { error } = await supabase.rpc("add_points", a);
   if (!error) return;
   if (error.code !== "PGRST202") throw error; // PGRST202: no such function yet (v30 not run)
@@ -240,7 +258,7 @@ function isNetworkError(e: any): boolean {
 // Points on their way. The score bar uses these so a total never drops back
 // to the old number while a tap is still being saved or waiting for Wi-Fi.
 const sending = new Set<Promise<boolean>>();
-const stuck = new Set<AddPoints>(); // sent more than STUCK_MS ago, still no answer
+const stuck = new Set<PointsChange>(); // sent more than STUCK_MS ago, still no answer
 const STUCK_MS = 6000;
 let sentCount = 0;
 
@@ -252,7 +270,7 @@ export const pointsSettled = () => Promise.allSettled([...sending]);
 
 /** The totals the leader has earned: what the server says plus points still waiting to be sent. */
 export async function withWaitingPoints<T extends { id: string; total_score: number }>(teams: T[]): Promise<T[]> {
-  const waiting = [...stuck, ...(await queuedOps()).filter((o) => o.op === "rpc" && o.fn === "add_points").map((o) => o.values as AddPoints)];
+  const waiting = [...stuck, ...(await queuedOps()).filter((o) => o.op === "rpc" && o.fn === "add_points").map((o) => o.values as PointsChange)];
   if (!waiting.length) return teams;
   return teams.map((t) => ({ ...t, total_score: waiting.reduce((n, a) => (a.p_team_id === t.id ? n + a.p_points : n), t.total_score) }));
 }
@@ -261,8 +279,9 @@ export async function withWaitingPoints<T extends { id: string; total_score: num
 function scoresChanged() { if (typeof window !== "undefined") window.dispatchEvent(new Event("teams-changed")); }
 
 /** Add (or with a negative number, take away) points. False = the database refused. */
-export async function safeAddPoints(a: AddPoints): Promise<boolean> {
+export async function safeAddPoints(points: AddPoints): Promise<boolean> {
   if (inPractice()) return true; // pretend it worked: nothing is saved in practice
+  const a: PointsChange = { ...points, p_change_id: newChangeId() };
   sentCount++;
   let answered = false;
   const save = sendPoints(a).finally(() => { answered = true; if (stuck.delete(a)) scoresChanged(); });
@@ -273,7 +292,17 @@ export async function safeAddPoints(a: AddPoints): Promise<boolean> {
   try { return await answer; } finally { sending.delete(answer); }
 }
 
-async function sendPoints(a: AddPoints): Promise<boolean> {
+// A random uuid. randomUUID() is missing on older iPhones and on plain http.
+function newChangeId(): string {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join("-");
+}
+
+async function sendPoints(a: PointsChange): Promise<boolean> {
   try {
     await addPointsNow(a);
     return true;

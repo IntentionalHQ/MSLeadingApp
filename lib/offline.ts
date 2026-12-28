@@ -7,11 +7,9 @@
 // Trade-offs (be honest with yourself):
 //  * This is last-write-wins per row, not a real CRDT. Two devices editing the
 //    same row while both offline: whichever syncs last overwrites the other.
-//  * Score increments are applied as "insert score_event + update team.total_score".
-//    When queued, we replay them in order — so two devices offline each incrementing
-//    a team's score will both apply their delta as separate score_events, but the
-//    team.total_score will be whichever total the last-replayed device sent.
-//  * For a single-leader single-device Sunday, this behaves correctly.
+//  * Score changes are the exception: the database adds them (add_points), so
+//    two phones that were both offline both count. Each carries its own id, so
+//    one sent twice because the answer got lost counts once (v36).
 
 const DB_NAME = "msleading";
 const STORE = "writeQueue";
