@@ -4,8 +4,6 @@ import { useParams } from "next/navigation";
 import { supabase, safeAddPoints, withWaitingPoints } from "@/lib/supabase";
 import { PageSkeleton } from "@/components/Skeleton";
 import { notifyTeamsChanged } from "@/components/ScoreBar";
-import { useMe } from "@/lib/me";
-import { todayLocal } from "@/lib/dates";
 import type { Itinerary, Team, Student } from "@/lib/types";
 import PageHeader from "@/components/PageHeader";
 import { showToast } from "@/components/Toast";
@@ -14,23 +12,16 @@ import { savedRecaps, thisRun, type SavedRow } from "@/lib/recap";
 
 const REASON = "Memory verse recites";
 
-// Memory Verse Check. Kids checked in for this Sunday come first and the rest
-// of the roster folds away. Each tap gives the kid's team its point straight
-// away, and tapping again takes it back, so there's nothing to sync at the end.
-// If Check-in isn't used (switched off, or nobody checked in yet) the whole
-// roster shows, as before.
+// Memory Verse Check. Each tap gives the kid's team its point straight away,
+// and tapping again takes it back, so there's nothing to sync at the end.
 export default function VerseCheckPage() {
   const { id } = useParams<{ id: string }>();
-  const { can } = useMe();
   const [it, setIt] = useState<Itinerary | null>(null);
   const [teams, setTeams] = useState<Team[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [done, setDoneState] = useState<Set<string>>(new Set());
-  // Kids checked in for this Sunday; null = not using check-in here.
-  const [present, setPresent] = useState<Set<string> | null>(null);
   // Points given to each team for THIS Sunday's verse (from score_events).
   const [applied, setApplied] = useState<Record<string, number>>({});
-  const [open, setOpen] = useState<Set<string>>(new Set()); // teams with "Not checked in" unfolded
   const [flash, setFlash] = useState("");
   const [failed, setFailed] = useState<"" | "missing" | "error">("");
   const bumping = useRef(new Set<string>()); // teams with a ±1 still saving
@@ -58,7 +49,6 @@ export default function VerseCheckPage() {
       if (tErr || sErr) { setFailed("error"); return; }
       setFailed("");
       setIt(PRACTICE_SUNDAY); setTeams((t ?? []) as Team[]); setStudents((s ?? []) as Student[]);
-      setPresent(null);
       return;
     }
     const [{ data: it, error: itErr }, { data: t, error: tErr }, { data: s, error: sErr }, { data: r, error: rErr }, { data: events, error: eErr }, { data: recaps }] = await Promise.all([
@@ -82,14 +72,6 @@ export default function VerseCheckPage() {
     const a: Record<string, number> = {};
     for (const e of ((events ?? []) as { team_id: string; points: number; created_at: string }[]).filter((x) => counts(x.created_at))) a[e.team_id] = (a[e.team_id] || 0) + e.points;
     setApplied(a);
-
-    // Who's here: this Sunday's check-ins (its date, or today if it has none).
-    // Any problem reading them just means the whole roster shows.
-    if (!can("checkin")) { setPresent(null); return; }
-    const day = (it as Itinerary).scheduled_date || todayLocal();
-    const att = await supabase.from("attendance").select("student_id").eq("service_date", day);
-    const ids = new Set(((att.data ?? []) as { student_id: string }[]).map((x) => x.student_id));
-    setPresent(att.error || ids.size === 0 ? null : ids);
   };
   useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -176,8 +158,6 @@ export default function VerseCheckPage() {
   );
   if (!it) return <PageSkeleton />;
 
-  // Kids shown up front: checked in, or already ticked (so a tick never hides).
-  const upFront = (s: Student) => !present || present.has(s.id) || done.has(s.id);
   const teamIds = new Set(teams.map((t) => t.id));
   const noTeam = students.filter((s) => !s.team_id || !teamIds.has(s.team_id));
   const groups: { key: string; team: Team | null; kids: Student[] }[] = [
@@ -212,17 +192,10 @@ export default function VerseCheckPage() {
       )}
 
       {flash && <p role="alert" className="text-sm rounded-2xl border border-line3 bg-raised2 px-4 py-2">{flash}</p>}
-      {can("checkin") && !present && (
-        <p className="text-xs text-muted">Nobody&apos;s checked in for this Sunday yet, so everyone on the roster is listed.</p>
-      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {groups.map(({ key, team, kids }) => {
-          const front = kids.filter(upFront);
-          const rest = kids.filter((s) => !upFront(s));
           const count = kids.filter((s) => done.has(s.id)).length;
-          const unfolded = open.has(key);
-          if (!team && front.length === 0 && rest.length === 0) return null;
           return (
             <div key={key} className="card p-3">
               <div className="flex items-center justify-between gap-2">
@@ -245,20 +218,9 @@ export default function VerseCheckPage() {
                 </button>
               )}
               <ul className="mt-2 space-y-1">
-                {front.map(kidButton)}
-                {front.length === 0 && <li className="text-xs text-muted py-2">Nobody from this team is checked in.</li>}
+                {kids.map(kidButton)}
+                {kids.length === 0 && <li className="text-xs text-muted py-2">Nobody on this team yet.</li>}
               </ul>
-              {rest.length > 0 && (
-                <>
-                  <button type="button" aria-expanded={unfolded}
-                    onClick={() => setOpen((o) => { const n = new Set(o); if (n.has(key)) n.delete(key); else n.add(key); return n; })}
-                    className="flex items-center gap-2 min-h-[44px] text-sm font-semibold text-muted hover:text-cream">
-                    <span aria-hidden className={"transition-transform " + (unfolded ? "rotate-90" : "")}>›</span>
-                    Not checked in ({rest.length})
-                  </button>
-                  {unfolded && <ul className="space-y-1 opacity-80">{rest.map(kidButton)}</ul>}
-                </>
-              )}
             </div>
           );
         })}

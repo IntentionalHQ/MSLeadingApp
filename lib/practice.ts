@@ -5,7 +5,7 @@
 // builds it from PRACTICE_SUNDAY below. Practice is decided by the address,
 // not a switch someone has to remember to turn off: every page under
 // /itineraries/practice/ is practice, and no other page is, so leaving
-// practice can never make real points or check-ins quietly go unsaved.
+// practice can never make real points or verse ticks quietly go unsaved.
 //
 // The shared write helpers (safeAddPoints, safeInsert, safeUpdate, safeUpsert,
 // safeDelete in lib/supabase.ts) do nothing while inPractice(), and so does

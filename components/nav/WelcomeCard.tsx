@@ -27,7 +27,7 @@ export default function WelcomeCard() {
       <ul className="text-sm space-y-1.5">
         <li><b>Today</b>: this Sunday&apos;s plan. Tap <b>Lead</b> to run it, section by section.</li>
         <li><b>Plans</b>: every Sunday, cue cards, sermon series and past recaps.</li>
-        <li><b>Tools</b>: check kids in, teams and points, games, prayer requests.</li>
+        <li><b>Tools</b>: teams and points, games, prayer requests.</li>
         <li><b>Chat</b>: the leader team. Turn on notifications in Settings.</li>
       </ul>
       <p className="text-sm text-muted">New here? Run a pretend Sunday first: lead it, play a game, try verse check. Nothing is saved.</p>

@@ -1,7 +1,7 @@
 "use client";
 // "Leading: Discussion · 4:10 left ›": while a Sunday is being led, a slim
 // strip above the bottom tabs on every screen, so a leader who pops into Chat
-// or Check-in mid-lesson is one tap from getting back.
+// or Teams mid-lesson is one tap from getting back.
 //
 // What's being led is kept on this phone only (no database reads): the Lead
 // page writes it with setLeading() as sections change and clears it when the

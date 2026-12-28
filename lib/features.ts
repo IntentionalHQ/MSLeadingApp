@@ -7,7 +7,7 @@
 //
 // Teams isn't here on purpose: every game needs it.
 //
-// Sermon series (v28) and the leader tools (v29: check-in, kid care notes,
+// Sermon series (v28) and the leader tools (v29: kid care notes and
 // prayer requests) are also locked in the database with can_use(key). The
 // others are hidden from the menus and their pages send people home; the
 // older tables behind them are open to every approved leader (v23).
@@ -15,7 +15,7 @@ import type { Profile } from "@/lib/me";
 
 export type FeatureKey =
   | "sermons" | "questions" | "games" | "cards" | "history"
-  | "checkin" | "care" | "prayer";
+  | "care" | "prayer";
 
 export const FEATURES: {
   key: FeatureKey;
@@ -37,8 +37,6 @@ export const FEATURES: {
   { key: "history", label: "History", note: "Past seasons and Sunday recaps.", adminOnly: false,
     blocks: (p) => p === "/summaries" },
   // v29 leader tools.
-  { key: "checkin", label: "Check-in", note: "Who's here each Sunday, first-timers and follow-up.", adminOnly: false,
-    blocks: (p) => p === "/checkin" },
   { key: "care", label: "Kid care notes", note: "Birthdays, allergies and good-to-know notes on each kid.", adminOnly: false,
     blocks: (p) => p === "/kids" || p.startsWith("/kids/") },
   { key: "prayer", label: "Prayer requests", note: "The leader team's prayer list.", adminOnly: false,

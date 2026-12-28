@@ -3,41 +3,35 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { PageSkeleton } from "@/components/Skeleton";
-import { useMe } from "@/lib/me";
 import { todayLocal } from "@/lib/dates";
 import type { Student, Team } from "@/lib/types";
 import PageHeader from "@/components/PageHeader";
 import AutoTextarea from "@/components/AutoTextarea";
 import SetupNote from "@/components/leader/SetupNote";
 import {
-  MONTHS, birthdayLabel, daysToBirthday, niceDate, notSetUp,
-  type Attendance, type StudentCare,
+  MONTHS, birthdayLabel, daysToBirthday, notSetUp,
+  type StudentCare,
 } from "@/lib/leader";
 
 type Form = { month: string; day: string; allergies: string; notes: string };
 const EMPTY: Form = { month: "", day: "", allergies: "", notes: "" };
 
-// One kid: birthday, allergies, good-to-know notes, and when they've been here.
+// One kid: birthday, allergies and good-to-know notes.
 // Approved leaders only (the database checks), and the admin can make it
 // admin-and-manager-only in Settings.
 export default function KidPage() {
   const { id } = useParams<{ id: string }>();
-  const { can } = useMe();
   const [kid, setKid] = useState<(Student & { team?: Team | null }) | null>(null);
   const [form, setForm] = useState<Form>(EMPTY);
   const [saved, setSaved] = useState<Form>(EMPTY);
-  const [visits, setVisits] = useState<Attendance[] | null>(null);
   const [state, setState] = useState<"loading" | "ok" | "missing" | "setup" | "error">("loading");
   const [saving, setSaving] = useState<"" | "saving" | "saved" | "error">("");
   const today = todayLocal();
 
   const load = useCallback(async () => {
-    const [s, c, a] = await Promise.all([
+    const [s, c] = await Promise.all([
       supabase.from("students").select("id, name, team_id, team:teams(*)").eq("id", id).maybeSingle(),
       supabase.from("student_care").select("*").eq("student_id", id).maybeSingle(),
-      can("checkin")
-        ? supabase.from("attendance").select("*").eq("student_id", id).order("service_date", { ascending: false })
-        : Promise.resolve({ data: null, error: null }),
     ]);
     if (s.error) { setState("error"); return; }
     if (!s.data) { setState("missing"); return; }
@@ -49,10 +43,8 @@ export default function KidPage() {
       allergies: care.allergies, notes: care.notes,
     } : EMPTY;
     setForm(f); setSaved(f);
-    const v = a.error || !a.data ? null : [...(a.data as Attendance[])].sort((x, y) => y.service_date.localeCompare(x.service_date));
-    setVisits(v); // newest first
     setState("ok");
-  }, [id, can]);
+  }, [id]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -77,20 +69,19 @@ export default function KidPage() {
   }
 
   if (state === "loading") return <PageSkeleton />;
-  if (state === "setup") return <div className="space-y-4"><PageHeader title="Kid" backHref="/checkin" backLabel="Check-in" /><SetupNote what="Kid care notes" /></div>;
+  if (state === "setup") return <div className="space-y-4"><PageHeader title="Kid" backHref="/teams?tab=roster" backLabel="Teams" /><SetupNote what="Kid care notes" /></div>;
   if (state !== "ok" || !kid) return (
     <div className="space-y-4">
-      <PageHeader title="Kid" backHref="/checkin" backLabel="Check-in" />
+      <PageHeader title="Kid" backHref="/teams?tab=roster" backLabel="Teams" />
       <p className="card p-4 text-sm text-muted">{state === "missing" ? "This kid isn't on the roster any more." : "Couldn't load. Check your connection and try again."}</p>
     </div>
   );
 
   const next = form.month && form.day ? daysToBirthday({ birth_month: Number(form.month), birth_day: Number(form.day) }, today) : null;
-  const first = visits?.length ? visits[visits.length - 1] : null;
 
   return (
     <div className="space-y-4">
-      <PageHeader title={kid.name} backHref="/checkin" backLabel="Check-in"
+      <PageHeader title={kid.name} backHref="/teams?tab=roster" backLabel="Teams"
         subtitle={kid.team ? `${kid.team.icon ?? ""} ${kid.team.name}`.trim() : "No team yet"} />
 
       <p className="text-xs text-muted">
@@ -122,7 +113,7 @@ export default function KidPage() {
           <label htmlFor="allergies">Allergies</label>
           <input id="allergies" value={form.allergies} onChange={(e) => setForm({ ...form, allergies: e.target.value })}
             placeholder="e.g. Peanuts (has an EpiPen)" maxLength={300} autoComplete="off" />
-          <p className="text-xs text-muted mt-1">Shows in red on the check-in list.</p>
+          <p className="text-xs text-muted mt-1">Shows in red on the Teams roster.</p>
         </div>
 
         <div>
@@ -139,33 +130,6 @@ export default function KidPage() {
           {saving === "error" && <span role="alert" className="text-sm text-red-400">Couldn&apos;t save</span>}
         </div>
       </form>
-
-      {visits && (
-        <section className="space-y-2">
-          <h2>Check-ins</h2>
-          {visits.length === 0 ? (
-            <p className="text-sm text-muted">Not checked in yet.</p>
-          ) : (
-            <>
-              <p className="text-sm text-muted">
-                {visits.length} time{visits.length === 1 ? "" : "s"} · last here {niceDate(visits[0].service_date)}
-                {first ? ` · first ${niceDate(first.service_date)}` : ""}
-              </p>
-              <ul className="flex flex-wrap gap-1.5">
-                {visits.slice(0, 16).map((v) => (
-                  <li key={v.id} className="text-xs rounded-full border border-line3 px-2.5 py-1">
-                    {niceDate(v.service_date, false)}{v.first_visit ? " · first" : ""}
-                  </li>
-                ))}
-              </ul>
-              {visits.find((v) => v.first_visit && v.follow_up_done_at) && (() => {
-                const f = visits.find((v) => v.first_visit && v.follow_up_done_at)!;
-                return <p className="text-xs text-muted">Followed up by {f.follow_up_by_name || "someone"}{f.follow_up_note ? `: ${f.follow_up_note}` : ""}</p>;
-              })()}
-            </>
-          )}
-        </section>
-      )}
     </div>
   );
 }

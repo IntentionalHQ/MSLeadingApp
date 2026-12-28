@@ -4,12 +4,12 @@ import { createRoot } from "react-dom/client";
 import { chromeFor } from "@/components/nav/routes";
 
 // A small message at the bottom of the screen with an Undo button, for about
-// five seconds: "Bears +5 · Undo", "Maya checked in · Undo".
+// five seconds: "Bears +5 · Undo", "Maya said the verse · Undo".
 //
-//   showToast("Maya checked in", { undo: () => checkOut(maya) });
+//   showToast("Maya said the verse", { undo: () => untick(maya) });
 //
 // Undo should make a matching opposite change (a minus score entry, the
-// check-in removed), not rewrite history. One toast at a time: a new one
+// verse tick removed), not rewrite history. One toast at a time: a new one
 // replaces the last.
 //
 // It mounts itself into <body> the first time it's used, so no screen or

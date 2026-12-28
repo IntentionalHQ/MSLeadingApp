@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase, safeAddPoints } from "@/lib/supabase";
 import { useCachedState } from "@/lib/cache";
+import { useMe } from "@/lib/me";
 import { loadTeams, notifyTeamsChanged, ScorePanel, useTeams } from "@/components/ScoreBar";
 import { showToast } from "@/components/Toast";
 import type { Team, Student, Contest } from "@/lib/types";
@@ -48,6 +49,8 @@ export default function TeamsPage() {
   const [showNewContest, setShowNewContest] = useState(false);
   const [spinning, setSpinning] = useState<{ studentId: string; teamName: string } | null>(null);
   const [tab, setTab] = useState<"scores" | "roster">("scores");
+  const care = useMe().can("care");
+  const [allergies, setAllergies] = useState<Record<string, string>>({});
 
   const load = async () => {
     // Newest active season. (maybeSingle() alone errored once two seasons were
@@ -63,7 +66,13 @@ export default function TeamsPage() {
     setStudents((s ?? []) as any); if (!hErr) setHistory(h ?? []);
   };
   useEffect(() => { load(); }, []);
-  // Check-in's "N kids without a team · Assign" opens the roster.
+  useEffect(() => {
+    if (!care) return;
+    supabase.from("student_care").select("student_id, allergies").neq("allergies", "").then(({ data }) => {
+      if (data) setAllergies(Object.fromEntries(data.map((c) => [c.student_id, c.allergies.trim()])));
+    });
+  }, [care]);
+  // A kid's notes page links back here with ?tab=roster.
   useEffect(() => { if (new URLSearchParams(location.search).get("tab") === "roster") setTab("roster"); }, []);
 
   // Take back a score event: a new opposite entry, so the history stays honest.
@@ -161,6 +170,15 @@ export default function TeamsPage() {
 
   const unassigned = students.filter((s) => !s.team_id);
 
+  // Birthdays, allergies and notes live on each kid's page. Allergies are
+  // flagged in red right on the roster.
+  const kidName = (s: Student) => !care ? s.name : (
+    <Link href={`/kids/${s.id}`} className="inline-flex flex-wrap items-center gap-1 min-h-[44px] underline decoration-line3 underline-offset-4">
+      {s.name}
+      {allergies[s.id] && <span className="text-[11px] rounded-full px-2 bg-red-600 text-white">Allergy: {allergies[s.id]}</span>}
+    </Link>
+  );
+
   return (
     <div className="space-y-4">
       <div>
@@ -246,7 +264,7 @@ export default function TeamsPage() {
               {unassigned.map((s) => (
                 <li key={s.id} className="flex justify-between items-center gap-2">
                   <span className={spinning?.studentId === s.id ? "font-bold text-yellow-400" : ""}>
-                    {s.name}
+                    {kidName(s)}
                     {spinning?.studentId === s.id && <span className="ml-2 font-mono">→ {spinning.teamName}</span>}
                   </span>
                   <div className="flex gap-1 flex-wrap justify-end">
@@ -277,7 +295,7 @@ export default function TeamsPage() {
               <ul className="mt-2 text-sm space-y-1">
                 {roster.map((s) => (
                   <li key={s.id} className="flex justify-between items-center">
-                    <span>{s.name}</span>
+                    <span className="min-w-0 break-words">{kidName(s)}</span>
                     <button onClick={() => assign(s.id, null)} className="text-xs text-muted">unassign</button>
                   </li>
                 ))}

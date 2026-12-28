@@ -9,7 +9,7 @@ import { todayLocal, parseClock, formatClock } from "@/lib/dates";
 import type { Itinerary, Section } from "@/lib/types";
 import { ScoreCard } from "@/components/ScoreBar";
 import TodayCalendar from "@/components/calendar/TodayCalendar";
-import TodayKids from "@/components/leader/TodayKids";
+import TodayBirthdays from "@/components/leader/TodayBirthdays";
 import { useLeading } from "@/components/nav/LeadingStrip";
 import { PRACTICE_START } from "@/lib/practice";
 import WelcomeCard from "@/components/nav/WelcomeCard";
@@ -171,7 +171,7 @@ export default function Home() {
         )}
       </section>
 
-      <TodayKids />
+      <TodayBirthdays />
 
       <TodayCalendar />
 
