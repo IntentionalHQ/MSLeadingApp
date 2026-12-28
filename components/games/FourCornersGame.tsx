@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { saveGame } from "@/lib/gameSave";
+import { savedTeams, useKeepGame } from "@/lib/gameKeep";
 import type { Team, Question } from "@/lib/types";
 import { shuffle } from "@/lib/shuffle";
 
@@ -31,7 +32,7 @@ function correctIndex(q: Question): number {
 }
 
 export default function FourCornersGame({ itineraryId, backHref, backLabel = "‚Üê All games" }: { itineraryId: string | null; backHref: string; backLabel?: string }) {
-  const [teams, setTeams] = useState<Team[]>([]);
+  const [teams, setTeams] = useState<Team[]>(savedTeams);
   const [pool, setPool] = useState<Question[]>([]);
   const [used, setUsed] = useState<string[]>([]);
   const [current, setCurrent] = useState<Question | null>(null);
@@ -49,7 +50,7 @@ export default function FourCornersGame({ itineraryId, backHref, backLabel = "‚Ü
         supabase.from("teams").select("*").order("name"),
         supabase.from("questions").select("*").eq("active", true).eq("format", "multiple_choice").limit(500),
       ]);
-      setTeams((t ?? []) as Team[]);
+      if (t) setTeams(t as Team[]);
       // Four Corners needs exactly four choices with a matchable answer.
       const usable = ((q ?? []) as Question[]).filter(
         (x) => Array.isArray(x.choices) && x.choices.length === 4 && correctIndex(x) !== -1
@@ -60,6 +61,11 @@ export default function FourCornersGame({ itineraryId, backHref, backLabel = "‚Ü
   }, []);
 
   const teamA = teams[0]; const teamB = teams[1];
+
+  useKeepGame("four_corners", itineraryId, { used, current, revealed, scores, asked, finished },
+    asked > 0 && !saved && !(finished && poolState === "ok" && !teamB),
+    (g) => { setUsed(g.used); setCurrent(g.current); setRevealed(g.revealed); setScores(g.scores); setAsked(g.asked); setFinished(g.finished); },
+    () => reset());
 
   const nextQuestion = () => {
     const remaining = pool.filter((p) => !used.includes(p.id));

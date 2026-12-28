@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase, safeAddPoints } from "@/lib/supabase";
 import { useCachedState } from "@/lib/cache";
-import { notifyTeamsChanged, ScorePanel } from "@/components/ScoreBar";
+import { loadTeams, notifyTeamsChanged, ScorePanel, useTeams } from "@/components/ScoreBar";
 import { showToast } from "@/components/Toast";
 import type { Team, Student, Contest } from "@/lib/types";
 import { MASCOTS, pickMascots, type Mascot } from "@/lib/mascots";
@@ -28,11 +28,15 @@ function seasonTimeLeft(endDate: string | null): string | null {
   return `${Math.round(days / 30)} months left`;
 }
 
+const NO_TEAMS: Team[] = [];
+
 export default function TeamsPage() {
   // Kept on the phone (lib/cache): coming back to Teams shows the last scores
-  // and roster at once while they reload. "teams" is shared with the score bar.
+  // and roster at once while they reload. The teams are the score bar's own
+  // list, which knows about points still being saved or waiting for Wi-Fi.
   const [contest, setContest] = useCachedState<Contest | null>("teams:contest", null);
-  const [teams, setTeams] = useCachedState<Team[]>("teams", []);
+  const [teamList, setTeams] = useTeams();
+  const teams = teamList ?? NO_TEAMS;
   const [students, setStudents] = useCachedState<Student[]>("teams:students", []);
   const [newStudent, setNewStudent] = useState("");
   const [history, setHistory] = useCachedState<ScoreEvent[]>("teams:history", []);
@@ -48,15 +52,15 @@ export default function TeamsPage() {
   const load = async () => {
     // Newest active season. (maybeSingle() alone errored once two seasons were
     // active, and the page then offered "+ New Season", making it worse.)
-    const [{ data: c, error: cErr }, { data: t, error }, { data: s, error: sErr }, { data: h }] = await Promise.all([
+    loadTeams();
+    const [{ data: c, error: cErr }, { data: s, error: sErr }, { data: h, error: hErr }] = await Promise.all([
       supabase.from("contests").select("*").eq("status", "active").order("created_at", { ascending: false }).limit(1).maybeSingle(),
-      supabase.from("teams").select("*").order("name"),
       supabase.from("students").select("*").order("name"),
       supabase.from("score_events").select("*").order("created_at", { ascending: false }).limit(40),
     ]);
-    if (error || cErr || sErr) return; // offline: keep what's on screen (not "no season", not "no kids")
+    if (cErr || sErr) return; // offline: keep what's on screen (not "no season", not "no kids")
     setContest(c as any);
-    setTeams((t ?? []) as any); setStudents((s ?? []) as any); setHistory(h ?? []);
+    setStudents((s ?? []) as any); if (!hErr) setHistory(h ?? []);
   };
   useEffect(() => { load(); }, []);
   // Check-in's "N kids without a team · Assign" opens the roster.
@@ -79,9 +83,12 @@ export default function TeamsPage() {
     if (!putBack) showToast(`Took back ${name} ${signed(e.points)}`, { undo: () => reverse(e, true) });
   };
 
+  const adding = useRef(false); // a double tap on "Add" made the kid twice
   const addStudent = async () => {
-    if (!newStudent.trim()) return;
+    if (!newStudent.trim() || adding.current) return;
+    adding.current = true;
     const { error } = await supabase.from("students").insert({ name: newStudent.trim() });
+    adding.current = false;
     if (error) { alert("Couldn't add them. Check your connection and try again."); return; } // keep the name typed
     setNewStudent(""); load();
   };
@@ -292,7 +299,7 @@ export default function TeamsPage() {
       {scoring && teams.find((t) => t.id === scoring) && (
         <ScorePanel team={teams.find((t) => t.id === scoring)!} contestId={contest?.id ?? null}
           onClose={() => { setScoring(null); load(); }}
-          onChanged={(delta) => setTeams((ts) => ts.map((x) => (x.id === scoring ? { ...x, total_score: x.total_score + delta } : x)))} />
+          onChanged={(delta) => setTeams((ts) => ts && ts.map((x) => (x.id === scoring ? { ...x, total_score: x.total_score + delta } : x)))} />
       )}
 
       {showNewContest && <NewSeasonModal teams={teams} onClose={() => setShowNewContest(false)} onCreated={() => { setShowNewContest(false); load(); }} />}

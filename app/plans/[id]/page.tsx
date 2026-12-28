@@ -2,7 +2,9 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { PageSkeleton } from "@/components/Skeleton";
 import { parseClock, formatClock } from "@/lib/dates";
+import LoadFailed from "@/components/LoadFailed";
 import PageHeader from "@/components/PageHeader";
 import StatusTag from "@/components/StatusTag";
 import { SECTION_ICON, SECTION_LABEL, type Itinerary, type Section } from "@/lib/types";
@@ -14,19 +16,21 @@ export default function PlanView() {
   const { id } = useParams<{ id: string }>();
   const [it, setIt] = useState<Itinerary | null | undefined>(undefined);
   const [sections, setSections] = useState<Section[]>([]);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     (async () => {
-      const [{ data: plan }, { data: secs }] = await Promise.all([
+      const [{ data: plan, error }, { data: secs, error: secErr }] = await Promise.all([
         supabase.from("itineraries").select("*").eq("id", id).is("deleted_at", null).maybeSingle(),
         supabase.from("itinerary_sections").select("*").eq("itinerary_id", id).order("position"),
       ]);
+      if (error || secErr) { setFailed(true); return; } // no connection isn't "not found"
       setIt((plan as Itinerary) ?? null);
       setSections((secs ?? []) as Section[]);
     })();
   }, [id]);
 
-  if (it === undefined) return <p className="text-sm text-muted">Loading…</p>;
+  if (it === undefined) return failed ? <LoadFailed kind="error" what="plan" /> : <PageSkeleton />;
   if (it === null) return <PageHeader title="Plan not found" backHref="/plans" backLabel="Plans" />;
 
   // Running clock: each section starts where the last one ended, unless it

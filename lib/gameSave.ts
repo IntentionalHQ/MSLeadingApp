@@ -32,6 +32,15 @@ export async function saveGame(itineraryId: string | null, awards: Award[], resu
   // Practice Sunday: play it all the way through, save nothing.
   if (inPractice()) { showToast("Practice game: nothing was saved."); return true; }
   const key = JSON.stringify([itineraryId, awards, result]);
+  const already = saving.get(key); // a very fast double tap: one save, one answer
+  if (already) return already;
+  const save = saveOnce(key, itineraryId, awards, result).finally(() => saving.delete(key));
+  saving.set(key, save);
+  return save;
+}
+const saving = new Map<string, Promise<boolean>>();
+
+async function saveOnce(key: string, itineraryId: string | null, awards: Award[], result: Record<string, unknown>): Promise<boolean> {
   for (const [k, v] of partial) if (Date.now() - v.at > RETRY_FOR) partial.delete(k);
   const before = partial.get(key) ?? { at: Date.now(), done: new Set<number>() };
   for (const [i, a] of awards.entries()) {

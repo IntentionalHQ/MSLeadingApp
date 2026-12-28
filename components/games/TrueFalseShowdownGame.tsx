@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import { safeInsert, supabase } from "@/lib/supabase";
+import { useKeepGame } from "@/lib/gameKeep";
 import { inPractice } from "@/lib/practice";
 import { shuffle } from "@/lib/shuffle";
 import {
@@ -32,8 +33,8 @@ type Q = TFQuestion & { key: string };
 
 // No-repeat shuffle bag: draws every item once (random order) before reshuffling.
 type Bag = { draw: () => Q | null; size: number };
-function makeBag(items: Q[]): Bag {
-  let queue: Q[] = [];
+function makeBag(items: Q[], seen: string[] = []): Bag {
+  let queue: Q[] = seen.length ? shuffle(items.filter((x) => !seen.includes(x.key))) : [];
   return {
     size: items.length,
     draw() {
@@ -90,6 +91,15 @@ export default function TrueFalseShowdownGame({
   const [standing, setStanding] = useState(0);
   const [saved, setSaved] = useState(false);
 
+  const seen = useRef<string[]>([]); // statements read this game
+  const resumeAt = useRef<Screen | null>(null);
+  useKeepGame("true_false_showdown", itineraryId, { screen, ramp, round, tier, cur, revealed, tracking, standing, seen: seen.current }, screen === "play",
+    (g) => {
+      resumeAt.current = g.screen; seen.current = g.seen;
+      setRamp(g.ramp); setRound(g.round); setTier(g.tier); setCur(g.cur); setRevealed(g.revealed); setTracking(g.tracking); setStanding(g.standing);
+    },
+    () => setScreen("menu"));
+
   useEffect(() => {
     (async () => {
       const { data: rows } = await supabase
@@ -119,9 +129,9 @@ export default function TrueFalseShowdownGame({
       for (const q of qs) (byTier[q.difficulty] ?? byTier.medium).push(q);
       availTiers.current = TIERS.filter((t) => byTier[t].length > 0);
       bags.current = {};
-      for (const t of availTiers.current) bags.current[t] = makeBag(byTier[t]);
+      for (const t of availTiers.current) bags.current[t] = makeBag(byTier[t], seen.current);
 
-      setScreen("menu");
+      setScreen(resumeAt.current ?? "menu");
     })();
   }, []);
 
@@ -132,6 +142,7 @@ export default function TrueFalseShowdownGame({
     setStanding(willTrack ? n : 0);
     setRound(0);
     setSaved(false);
+    seen.current = [];
     setScreen("play");
     next(1);
   };
@@ -149,6 +160,7 @@ export default function TrueFalseShowdownGame({
     } else {
       setTier(t);
     }
+    if (q) seen.current.push(q.key);
     setCur(q);
     setRevealed(false);
     setRound(r);
@@ -165,7 +177,7 @@ export default function TrueFalseShowdownGame({
     if (saved || inPractice()) return; // Practice Sunday: nothing is saved
     setSaved(true);
     try {
-      await supabase.from("game_results").insert({
+      await safeInsert("game_results", {
         itinerary_id: itineraryId,
         game_type: "true_false_showdown",
         team_a_score: 0,

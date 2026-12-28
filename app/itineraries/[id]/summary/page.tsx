@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import { PageSkeleton } from "@/components/Skeleton";
 import PageHeader from "@/components/PageHeader";
 import LoadFailed, { type LoadFail } from "@/components/LoadFailed";
 import { gamePlayedText, loadRecap, saveRecap, saveRecapNotes, type Recap } from "@/lib/recap";
@@ -40,7 +41,7 @@ export default function SummaryPage() {
   };
 
   if (!recap && failed) return <LoadFailed kind={failed} what="Sunday" />;
-  if (!recap) return <p>Loading…</p>;
+  if (!recap) return <PageSkeleton />;
   const { it, teams, gameNames, winnerId, pointsEarned, verseCounts } = recap;
 
   return (

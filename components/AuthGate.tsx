@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabase";
+import { storedSession, supabase } from "@/lib/supabase";
 import { clearCache } from "@/lib/cache";
 import { AppSkeleton } from "@/components/Skeleton";
 import { MeContext, callApi, type Profile } from "@/lib/me";
@@ -62,6 +62,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const wantsRealLogin = sessionStorage.getItem(REAL_LOGIN_KEY) === "1";
+    // Open at once with the sign-in saved on this phone; it's renewed behind.
+    // Waiting for the renewal left leaders on a blank screen on bad Wi-Fi.
+    const saved = storedSession();
+    if (saved) setSession(saved);
     supabase.auth.getSession().then(async ({ data }) => {
       // Localhost: sign in automatically as DEV_AUTO_LOGIN_EMAIL (see
       // app/api/dev/login) so the whole app works without an emailed code.
@@ -77,9 +81,12 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       // Signing out on localhost means "let me test the real sign-in":
       // don't sign straight back in automatically.
       if (event === "SIGNED_OUT" && isLocalPreview()) sessionStorage.setItem(REAL_LOGIN_KEY, "1");
+      // "No session" while one is still saved here means the renewal couldn't
+      // get through, not that they signed out.
+      const now = s ?? (event === "SIGNED_OUT" ? null : storedSession());
       // Saved tab data (lib/cache) belongs to whoever was signed in.
-      if (event === "SIGNED_OUT") clearCache();
-      setSession(s);
+      if (!now) clearCache();
+      setSession(now);
     });
     return () => data.subscription.unsubscribe();
   }, []);

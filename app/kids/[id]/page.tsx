@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { PageSkeleton } from "@/components/Skeleton";
 import { useMe } from "@/lib/me";
 import { todayLocal } from "@/lib/dates";
 import type { Student, Team } from "@/lib/types";
@@ -75,7 +76,7 @@ export default function KidPage() {
     setTimeout(() => setSaving(""), 2500);
   }
 
-  if (state === "loading") return <p className="text-sm text-muted">Loading…</p>;
+  if (state === "loading") return <PageSkeleton />;
   if (state === "setup") return <div className="space-y-4"><PageHeader title="Kid" backHref="/checkin" backLabel="Check-in" /><SetupNote what="Kid care notes" /></div>;
   if (state !== "ok" || !kid) return (
     <div className="space-y-4">

@@ -9,6 +9,7 @@ export function useSaveState() {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const track = useCallback(async <T,>(p: PromiseLike<{ error: unknown } | T>) => {
     setState("saving");
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
     try {
       const r: any = await p;
       // Promise.all(...) of several writes answers with an array: look inside
@@ -17,7 +18,8 @@ export function useSaveState() {
       if (failed && failed.error) throw failed.error;
       setState("saved");
     } catch {
-      setState("error");
+      setState("error"); // stays up until a save works: it used to fade like "Saved"
+      return;
     }
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setState("idle"), 1800);

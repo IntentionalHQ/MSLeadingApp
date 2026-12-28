@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { supabase, safeAddPoints } from "@/lib/supabase";
+import { supabase, safeAddPoints, pointsSending, pointsSent, pointsSettled, withWaitingPoints } from "@/lib/supabase";
 import { readCache, writeCache } from "@/lib/cache";
 import type { Team } from "@/lib/types";
 
@@ -41,13 +41,19 @@ function setSnapshot(next: Team[] | null) {
 }
 
 let loading: Promise<void> | null = null;
-function loadTeams(): Promise<void> {
+export function loadTeams(): Promise<void> {
   // Several triggers at once (focus + realtime + event) share one request.
   if (loading) return loading;
   loading = (async () => {
     try {
+      const sent = pointsSent();
       const { data, error } = await supabase.from("teams").select("*").order("name");
-      if (!error) setSnapshot((data ?? []) as Team[]);
+      if (error) return;
+      const totals = await withWaitingPoints((data ?? []) as Team[]);
+      // A tap was on its way while this was read, so it may or may not be
+      // counted here. Keep the number on screen and read again once it's in.
+      if (sent !== pointsSent() || pointsSending()) pointsSettled().then(loadSoon);
+      else setSnapshot(totals);
     } finally {
       loading = null;
     }
@@ -165,7 +171,6 @@ export function ScorePanel({ team, onClose, onChanged, defaultReason = null, con
   const path = usePathname() || "";
   const itineraryId = /^\/itineraries\/([0-9a-f-]{36})\//i.exec(path)?.[1] ?? null;
   const [last, setLast] = useState<{ delta: number; reason: string | null } | null>(null);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -174,15 +179,15 @@ export function ScorePanel({ team, onClose, onChanged, defaultReason = null, con
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  // The buttons stay live while a tap saves: every tap counts, however quick
+  // (the database adds each one itself).
   const change = async (delta: number, why: string | null, undoing = false) => {
-    if (busy) return;
-    setBusy(true); setError("");
+    setError("");
+    setLast(undoing ? null : { delta, reason: why });
     onChanged?.(delta);
     const ok = await safeAddPoints({ p_team_id: team.id, p_points: delta, p_reason: why, p_contest_id: contestId, p_itinerary_id: itineraryId });
-    setBusy(false);
     notifyTeamsChanged(); // also puts the right total back if the save failed
-    if (!ok) { setError("Couldn't change the score. Check you're signed in and try again."); return; }
-    setLast(undoing ? null : { delta, reason: why });
+    if (!ok) { setLast(null); setError("Couldn't change the score. Check you're signed in and try again."); }
   };
 
   const give = (delta: number) => change(delta, reason.trim() || defaultReason);
@@ -204,9 +209,9 @@ export function ScorePanel({ team, onClose, onChanged, defaultReason = null, con
           <button type="button" onClick={onClose} className="btn btn-ghost !px-4">Done</button>
         </div>
         <div className="grid grid-cols-3 gap-2">
-          <button type="button" onClick={() => give(-1)} disabled={busy} className="btn btn-ghost btn-lg">−1</button>
-          <button type="button" onClick={() => give(1)} disabled={busy} className="btn btn-ghost btn-lg">+1</button>
-          <button type="button" onClick={() => give(5)} disabled={busy} className="btn btn-primary btn-lg">+5</button>
+          <button type="button" onClick={() => give(-1)} className="btn btn-ghost btn-lg">−1</button>
+          <button type="button" onClick={() => give(1)} className="btn btn-ghost btn-lg">+1</button>
+          <button type="button" onClick={() => give(5)} className="btn btn-primary btn-lg">+5</button>
         </div>
         <div>
           <label htmlFor={`reason-${team.id}`}>Reason (optional)</label>
@@ -217,8 +222,8 @@ export function ScorePanel({ team, onClose, onChanged, defaultReason = null, con
         {last && (
           <div role="status" className="flex items-center justify-between gap-3 rounded-2xl bg-raised2 border border-line3 pl-4 pr-1.5 py-1">
             <span className="text-sm min-w-0 break-words">{team.name} {signed(last.delta)}{last.reason ? ` · ${last.reason}` : ""}</span>
-            <button type="button" onClick={undo} disabled={busy}
-              className="shrink-0 min-h-[44px] px-4 rounded-xl text-sm font-semibold underline underline-offset-4 hover:bg-hover disabled:opacity-40">Undo</button>
+            <button type="button" onClick={undo}
+              className="shrink-0 min-h-[44px] px-4 rounded-xl text-sm font-semibold underline underline-offset-4 hover:bg-hover">Undo</button>
           </div>
         )}
       </div>

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { useBackPlace } from "@/lib/backPlace";
+import { PageSkeleton } from "@/components/Skeleton";
 import type { CueCard, Itinerary, Section, SectionType } from "@/lib/types";
 import { normalizeCard } from "@/lib/cueCards";
 import { SECTION_DEFAULTS } from "@/lib/types";
@@ -50,6 +52,7 @@ export default function EditItineraryPage() {
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   const [failed, setFailed] = useState<LoadFail>("");
+  useBackPlace(!!it);
   const load = async () => {
     // Both reads at once (they used to wait for each other).
     const [{ data: it, error }, { data: secs, error: secErr }] = await Promise.all([
@@ -164,20 +167,27 @@ export default function EditItineraryPage() {
     }
   };
 
+  const copying = useRef(false); // a double tap used to add two copies
   const duplicate = async (s: Section) => {
+    if (copying.current) return;
+    copying.current = true;
     markDirty();
-    const { data } = await supabase.from("itinerary_sections").insert({
+    const { data, error } = await supabase.from("itinerary_sections").insert({
       itinerary_id: id, position: sections.length, title: `${s.title} (copy)`, section_type: s.section_type,
       duration_minutes: s.duration_minutes, instructions: s.instructions, script: s.script,
       discussion_questions: s.discussion_questions, notes: s.notes, chosen_game: s.chosen_game, cue_deck_id: s.cue_deck_id,
       completed: false, completed_at: null,
     }).select().single();
+    copying.current = false;
+    if (error) alert("Couldn't copy the section. Check your connection and try again.");
     if (data) setSections((p) => [...p, data as Section]);
   };
 
   const remove = async (sid: string) => {
     markDirty();
-    await supabase.from("itinerary_sections").delete().eq("id", sid);
+    // A failed delete used to vanish from the screen and come back later.
+    const { error } = await supabase.from("itinerary_sections").delete().eq("id", sid);
+    if (error) { alert("Couldn't delete the section. Check your connection and try again."); return; }
     const remaining = sections.filter((s) => s.id !== sid).map((s, i) => ({ ...s, position: i }));
     const changed = remaining.filter((s) => sections.find((p) => p.id === s.id)?.position !== s.position);
     setSections(remaining);
@@ -400,7 +410,7 @@ export default function EditItineraryPage() {
   }, []);
 
   if (!it && failed) return <LoadFailed kind={failed} what="Sunday" />;
-  if (!it) return <div className="card p-4">Loading…</div>;
+  if (!it) return <PageSkeleton />;
 
   const timeline = buildTimeline(it.start_time, sections);
   const anyCompleted = sections.some((s) => s.completed);

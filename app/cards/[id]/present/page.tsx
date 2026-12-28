@@ -3,6 +3,7 @@ import { Suspense, useEffect, useState } from "react";
 import LoadFailed, { loadFail, type LoadFail } from "@/components/LoadFailed";
 import { useParams, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { SkeletonBlock } from "@/components/Skeleton";
 import type { CueCard, CueDeck } from "@/lib/types";
 import { filledBullets, normalizeCard } from "@/lib/cueCards";
 import CardPresenter, { type PresenterMode } from "@/components/cards/CardPresenter";
@@ -60,7 +61,9 @@ function PresentInner() {
     return <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink p-4"><LoadFailed kind={failed} what="deck" back={back} backLabel="Back" /></div>;
   }
   if (!deck || !cards) {
-    return <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink text-muted">Loading cards…</div>;
+    return <div role="status" aria-label="Loading cards" className="fixed inset-0 z-50 flex flex-col justify-center gap-5 bg-ink px-6">
+      <SkeletonBlock className="h-10 w-3/4" /><SkeletonBlock className="h-6 w-full" /><SkeletonBlock className="h-6 w-5/6" /><SkeletonBlock className="h-6 w-2/3" />
+    </div>;
   }
   return (
     <CardPresenter
