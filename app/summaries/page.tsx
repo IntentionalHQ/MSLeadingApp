@@ -16,7 +16,7 @@ export default function SummariesPage() {
     (async () => {
       const [{ data: c, error: cErr }, { data: s, error: sErr }] = await Promise.all([
         supabase.from("contests").select("*").eq("status", "archived").order("archived_at", { ascending: false }),
-        supabase.from("summaries").select("*").order("date", { ascending: false }),
+        supabase.from("summaries").select("*").order("date", { ascending: false }).order("created_at", { ascending: false }),
       ]);
       setFailed(!!(cErr || sErr));
       if (cErr || sErr) return; // offline: keep what's on screen
@@ -72,11 +72,12 @@ export default function SummariesPage() {
         {items.length === 0 && <p className="text-sm text-muted mt-2">{failed ? "Couldn't load. Check your connection and try again." : "No summaries yet."}</p>}
         <ul className="space-y-2 mt-2">
           {items.map((s) => (
+            // A Sunday led more than once has a recap for each time: the hour it finished tells them apart.
             <li key={s.id} className="card p-3">
               <details>
                 <summary className="cursor-pointer flex justify-between items-center gap-2">
                   <span className="font-bold min-w-0 line-clamp-2 break-words">{s.lesson_title ?? "Sunday"}</span>
-                  <span className="text-sm text-muted shrink-0">{s.date}{s.game_played ? ` · ${s.game_played}` : ""}</span>
+                  <span className="text-sm text-muted shrink-0">{s.date}{s.itinerary_id && items.some((o) => o !== s && o.itinerary_id === s.itinerary_id) ? ` · ${new Date(s.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}{s.game_played ? ` · ${s.game_played}` : ""}</span>
                 </summary>
                 <div className="mt-2 text-sm">{s.bible_passage ?? ""}</div>
                 <div className="text-sm text-muted mt-1">Game: {s.game_played ?? "—"}</div>

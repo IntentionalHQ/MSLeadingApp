@@ -1,5 +1,7 @@
 -- v34 (review #12): one recap per Sunday, enforced by the database.
--- NOT YET RUN: run it in the Supabase SQL editor when you're ready.
+-- DO NOT RUN. A Sunday can be led as many times as needed, and each run saves
+-- its own recap. This would allow only one, and later groups' recaps would be
+-- refused (Lead says so and keeps the earlier one).
 --
 -- The app already updates a Sunday's recap instead of adding a second one,
 -- but two phones finishing at the same moment could still both insert, and
