@@ -73,7 +73,10 @@ export default function TabBar() {
     const set = () => root.style.setProperty("--tabbar-h", `${el.offsetHeight}px`);
     set();
     const ro = new ResizeObserver(set);
-    ro.observe(el);
+    // border-box: iPhones report the home-bar inset late, which changes only the
+    // padding. The default box ignores padding, so Chat kept a height that was
+    // too short and its message box sat under the tabs.
+    ro.observe(el, { box: "border-box" });
     return () => { ro.disconnect(); root.style.setProperty("--tabbar-h", "0px"); };
   }, [show]);
 

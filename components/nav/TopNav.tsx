@@ -86,7 +86,7 @@ export default function TopNav() {
     const measure = () => root.style.setProperty("--nav-height", el.offsetHeight + "px");
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(el);
+    observer.observe(el, { box: "border-box" }); // the status-bar inset is padding, and can arrive late
     return () => {
       observer.disconnect();
       root.style.removeProperty("--nav-height");

@@ -132,8 +132,13 @@ function Chat() {
     window.addEventListener("resize", fit);
     const html = document.documentElement;
     const prev = html.style.overflow;
-    html.style.overflow = "hidden";
-    document.body.style.overflow = "hidden";
+    // Not in the Home Screen app: locking the page there can stop iOS from
+    // growing it to the full screen (see "Home Screen app" in globals.css),
+    // and there is no page behind Chat to scroll.
+    if (!window.matchMedia("(display-mode: standalone)").matches) {
+      html.style.overflow = "hidden";
+      document.body.style.overflow = "hidden";
+    }
     return () => {
       vv?.removeEventListener("resize", fit);
       vv?.removeEventListener("scroll", fit);

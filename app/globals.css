@@ -7,6 +7,15 @@ html, body { min-height: 100%; overflow-x: clip; } /* phones only scroll up and 
    phone that bounce drags the whole screen, bottom tabs included, so the tab
    row looked like it slid up and down when you changed tabs. */
 html, body { overscroll-behavior-y: none; }
+/* Home Screen app on iPhone: iOS can open it short by the height of the status
+   bar, leaving an empty strip under the bottom tabs. A page taller than that
+   makes iOS use the whole screen. The 100lvh cap means nothing scrolls once it
+   has. With no status-bar inset this is just 100%. */
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) {
+    html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px))); }
+  }
+}
 /* Keep room for the scrollbar on every page (desktop), so short pages and Chat
    don't shift the header and tabs sideways compared with long pages. */
 html { scrollbar-gutter: stable; }
