@@ -51,6 +51,8 @@ export default function CardPresenter({
     el.scrollTo({ top: k * el.clientHeight, behavior: smooth ? "smooth" : "auto" });
   };
 
+  const showCard = (i: number) => { idxRef.current = i; setIdx(i); };
+
   // Entering card mode (on load, or back from the outline) lands on the card
   // you were on: this session's last position, else where the outline left you.
   useEffect(() => {
@@ -64,7 +66,10 @@ export default function CardPresenter({
         if (saved && Date.now() - saved.at < RESUME_WINDOW_MS) start = saved.i || 0;
       } catch {}
     }
-    if (start > 0 && start < n) goTo(start, false);
+    // Set the card number here too: the observer's reading of this jump can land
+    // inside the settling window and be ignored, which left "Card 1" showing
+    // over a later card and the arrow keys going nowhere.
+    if (start > 0 && start < n) { showCard(start); goTo(start, false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, deck.id, n]);
 
@@ -73,22 +78,31 @@ export default function CardPresenter({
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
+    const land = (i: number) => {
+      if (Number.isNaN(i) || i === idxRef.current) return;
+      showCard(i);
+      // Reading the outline isn't presenting: only card mode saves a place to resume.
+      if (mode === "cards") try { sessionStorage.setItem(storageKey, JSON.stringify({ i, at: Date.now() })); } catch {}
+    };
+    let settle: ReturnType<typeof setTimeout> | undefined;
     const io = new IntersectionObserver((entries) => {
       // Right after a resize the old scroll position points into a different
-      // card for a moment; ignore those readings so the real card is kept.
-      if (Date.now() < settlingUntil.current) return;
+      // card for a moment; ignore those readings so the real card is kept, then
+      // read the position once things settle (the observer won't repeat itself,
+      // so a move made in that moment would otherwise be missed).
+      const wait = settlingUntil.current - Date.now();
+      if (wait > 0) {
+        clearTimeout(settle);
+        if (mode === "cards") settle = setTimeout(() => { if (el.clientHeight) land(Math.round(el.scrollTop / el.clientHeight)); }, wait + 20);
+        return;
+      }
       for (const e of entries) {
         if (!e.isIntersecting) continue;
-        const i = Number((e.target as HTMLElement).dataset.idx);
-        if (!Number.isNaN(i) && i !== idxRef.current) {
-          idxRef.current = i;
-          setIdx(i);
-          try { sessionStorage.setItem(storageKey, JSON.stringify({ i, at: Date.now() })); } catch {}
-        }
+        land(Number((e.target as HTMLElement).dataset.idx));
       }
     }, { root: el, threshold: 0.6 });
     el.querySelectorAll("[data-idx]").forEach((c) => io.observe(c));
-    return () => io.disconnect();
+    return () => { clearTimeout(settle); io.disconnect(); };
   }, [cards, storageKey, mode]);
 
   // Desktop: arrow / space / page keys step one card; Escape leaves.
@@ -276,14 +290,14 @@ export default function CardPresenter({
                   blue = last point (the last thing to say on this card), purple = transition (walk into the next card),
                   green = up next (where you're walking to; read live from the deck order). */}
               {c.key_line && (
-                <div className="mt-3 border-l-4 border-cream pl-3">
-                  <div className="text-[10px] font-semibold uppercase tracking-widest text-cream">Last point</div>
+                <div className="mt-3 border-l-4 border-blue-500 pl-3">
+                  <div className="text-[10px] font-semibold uppercase tracking-widest text-blue-400">Last point</div>
                   <div className="italic leading-snug" style={{ fontSize: outline ? "17px" : "clamp(17px, 4.6vw, 23px)" }}>&ldquo;{c.key_line}&rdquo;</div>
                 </div>
               )}
               {c.transition && (
-                <div className="mt-3 border-l-4 border-muted pl-3">
-                  <div className="text-[10px] font-semibold uppercase tracking-widest text-muted">{last ? "Close" : "Transition"}</div>
+                <div className="mt-3 border-l-4 border-purple-500 pl-3">
+                  <div className="text-[10px] font-semibold uppercase tracking-widest text-purple-400">{last ? "Close" : "Transition"}</div>
                   <div className="leading-snug text-cream" style={{ fontSize: outline ? "16px" : "clamp(16px, 4.3vw, 20px)" }}>{c.transition}</div>
                 </div>
               )}

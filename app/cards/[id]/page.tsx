@@ -348,8 +348,8 @@ export default function DeckEditorPage() {
                 {!isOpen && (c.bullets.length > 0 || c.key_line || c.transition) && (
                   <div role="button" tabIndex={0} onClick={() => openCard(c.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openCard(c.id); } }} className="px-3 pb-3 -mt-1 cursor-pointer" title="Tap to edit this card">
                     <ul className="space-y-0.5">{filledBullets(c.bullets).map((b) => <CueBulletView key={b.id} bullet={b} size="sm" />)}</ul>
-                    {c.key_line && <div className="mt-2 text-sm italic border-l-2 border-cream pl-2 text-cream">“{c.key_line}”</div>}
-                    {c.transition && <div className="mt-2 text-sm border-l-2 border-muted pl-2 text-muted">{c.transition}</div>}
+                    {c.key_line && <div className="mt-2 text-sm italic border-l-2 border-blue-500 pl-2 text-cream">“{c.key_line}”</div>}
+                    {c.transition && <div className="mt-2 text-sm border-l-2 border-purple-500 pl-2 text-muted">{c.transition}</div>}
                   </div>
                 )}
 
