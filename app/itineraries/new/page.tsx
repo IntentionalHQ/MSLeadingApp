@@ -4,7 +4,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import type { Itinerary, Section } from "@/lib/types";
 import { SECTION_ICON } from "@/lib/types";
-import { todayLocal, parseClock } from "@/lib/dates";
+import { todayLocal } from "@/lib/dates";
+import ServiceTimes, { type Times } from "@/components/outline/ServiceTimes";
 import { totalMinutes } from "@/lib/schedule";
 import PageHeader from "@/components/PageHeader";
 import DateInput from "@/components/DateInput";
@@ -36,7 +37,7 @@ function NewSundayInner() {
   // Last week's notes, script, questions and deck stay behind unless asked
   // for: copying them by default put last week's lesson into this week's plan.
   const [copyWords, setCopyWords] = useState(false);
-  const [startTime, setStartTime] = useState("");
+  const [times, setTimes] = useState<Times>({ start_time: null, more_times: [] });
   const [startTouched, setStartTouched] = useState(false);
   const [startErr, setStartErr] = useState(false);
   const [slot, setSlot] = useState("");
@@ -75,7 +76,7 @@ function NewSundayInner() {
     // only when asked (the box below, shown for previous Sundays only).
     setCopyWords(!!src?.is_template);
     if (src) {
-      if (!startTouched && src.start_time) setStartTime(src.start_time);
+      if (!startTouched && src.start_time) setTimes({ start_time: src.start_time, more_times: src.more_times ?? [] });
       if (!slotTouched && src.slot_minutes != null) setSlot(String(src.slot_minutes));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -116,15 +117,13 @@ function NewSundayInner() {
 
   const sourceIsTemplate = templates.some((t) => t.id === sourceId);
   const create = async () => {
-    const st = startTime.trim();
-    if (st && parseClock(st) === null) { setStartErr(true); return; }
-    setStartErr(false);
+    if (startErr) return; // the box says what's wrong
     setCreateErr(null);
     setBusy(true);
     const { data: newIt, error } = await supabase.from("itineraries").insert({
       title, lesson_title: lesson || null, bible_passage: passage || null,
       memory_verse: null, scheduled_date: date, is_template: false,
-      start_time: st || null, slot_minutes: slot ? parseInt(slot, 10) : null,
+      start_time: times.start_time, ...(times.more_times.length && { more_times: times.more_times }), slot_minutes: slot ? parseInt(slot, 10) : null,
       status: "draft",
     }).select().single();
     if (error || !newIt) { setCreateErr(error?.message ?? "Could not create this Sunday. Try again."); setBusy(false); return; }
@@ -163,9 +162,8 @@ function NewSundayInner() {
             <DateInput value={date} onChange={onDateChange} />
           </div>
           <div>
-            <label>Start time</label>
-            <input value={startTime} placeholder="10:30 AM" onChange={(e) => { setStartTime(e.target.value); setStartTouched(true); setStartErr(false); }} />
-            {startErr && <div className="text-xs text-red-400 mt-1">Use a time like 10:30 AM</div>}
+            <ServiceTimes key={startTouched ? "mine" : [times.start_time, ...times.more_times].join()} value={times} onInvalid={setStartErr}
+              onChange={(t) => { setTimes(t); setStartTouched(true); }} />
           </div>
           <div>
             <label>Slot length (min)</label>

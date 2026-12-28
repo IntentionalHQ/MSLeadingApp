@@ -147,7 +147,7 @@ export default function PlanFileMenu({
               <>
                 <div className="text-sm space-y-0.5">
                   {preview.itinerary.title && <div><span className="text-muted">Title:</span> {preview.itinerary.title}</div>}
-                  {preview.itinerary.scheduled_date && <div><span className="text-muted">Date:</span> {preview.itinerary.scheduled_date}{preview.itinerary.start_time ? ` · ${preview.itinerary.start_time}` : ""}</div>}
+                  {preview.itinerary.scheduled_date && <div><span className="text-muted">Date:</span> {preview.itinerary.scheduled_date}{preview.itinerary.start_time ? ` · ${[preview.itinerary.start_time, ...(preview.itinerary.more_times ?? [])].join(", ")}` : ""}</div>}
                   {preview.itinerary.lesson_title && <div><span className="text-muted">Lesson:</span> {preview.itinerary.lesson_title}</div>}
                   {preview.itinerary.bible_passage && <div><span className="text-muted">Passage:</span> {preview.itinerary.bible_passage}</div>}
                   {preview.itinerary.memory_verse && <div><span className="text-muted">Verse:</span> <span className="italic">{preview.itinerary.memory_verse.slice(0, 120)}{preview.itinerary.memory_verse.length > 120 ? "…" : ""}</span></div>}

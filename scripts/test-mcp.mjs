@@ -20,6 +20,7 @@ const oauth = await import("../lib/mcp/oauth.ts");
 const types = await import("../lib/types.ts");
 const rules = await import("../lib/outlineRules.ts");
 const { CARDS_MODULE } = await import("../lib/mcp/stacks/cards.ts");
+const { PLANS_MODULE } = await import("../lib/mcp/stacks/plans.ts");
 
 // ── Scripture ────────────────────────────────────────────────────────────
 test("a pasted passage saves in a Bible Reading script, long chapters included", () => {
@@ -59,6 +60,15 @@ test("plan fields: validation", () => {
   }
   assert.equal(pi.parsePlanFields({}, { titleRequired: true }).ok, false);
   assert.equal(pi.parsePlanFields({}, { titleRequired: false }).ok, true);
+});
+test("plan fields: several services on one plan", () => {
+  const f = (raw) => pi.parsePlanFields(raw, { titleRequired: false });
+  assert.deepEqual(f({ service_times: ["11:00 AM", "9:00am", "9:00 AM"] }).value, { start_time: "9:00 AM", more_times: ["11:00 AM"] });
+  assert.deepEqual(f({ service_times: ["9:00 AM"] }).value, { start_time: "9:00 AM", more_times: [] });
+  assert.deepEqual(f({ start_time: "9:00 AM" }).value, { start_time: "9:00 AM" }); // leaves the later services alone
+  for (const bad of [{ service_times: "9:00 AM" }, { service_times: ["later"] }, { service_times: new Array(7).fill("9:00 AM") }, { start_time: "9:00 AM", service_times: ["9:00 AM"] }]) {
+    assert.equal(f(bad).ok, false, JSON.stringify(bad));
+  }
 });
 test("sections: defaults, bad types, limits", () => {
   const d = pi.parseSectionFields({ section_type: "prayer" }, { creating: true });
@@ -146,6 +156,54 @@ function cardDb() {
   };
   return { tables, deck: tables.cue_decks[0], card: tables.cue_cards[0], call: (name, args) => CARDS_MODULE.call(name, args, { db: { from }, userId: "u", today: "2026-12-28" }) };
 }
+// ── Service times through the plan tools, before and after v37 ───────────
+function planDb(v37) {
+  const PLAN = "55555555-5555-4555-8555-555555555555";
+  const tables = {
+    itineraries: [{ id: PLAN, title: "Sunday", scheduled_date: "2026-12-27", start_time: "9:00 AM", ...(v37 && { more_times: [] }), slot_minutes: 60, status: "draft", is_template: false, deleted_at: null }],
+    itinerary_sections: [{ id: "s", itinerary_id: PLAN, position: 0, title: "Prayer", section_type: "prayer", duration_minutes: 5 }],
+  };
+  const from = (t) => {
+    let rows = tables[t], write = null, one = false, error = null;
+    const check = (v) => { if (!v37 && t === "itineraries" && "more_times" in v) error = { code: "PGRST204" }; };
+    const q = {
+      select: () => q, order: () => q, gte: () => q, limit: () => q,
+      eq: (k, v) => { rows = rows.filter((r) => r[k] === v); return q; },
+      is: (k, v) => { rows = rows.filter((r) => (r[k] ?? null) === v); return q; },
+      in: (k, v) => { rows = rows.filter((r) => v.includes(r[k])); return q; },
+      update: (p) => { check(p); write = p; return q; },
+      insert: (v) => { check(v); if (!error) { rows = [v].flat().map((r) => ({ id: crypto.randomUUID(), deleted_at: null, ...r })); tables[t].push(...rows); } return q; },
+      maybeSingle: () => { one = true; return q; }, single: () => { one = true; return q; },
+      then: (res) => { if (write && !error) rows.forEach((r) => Object.assign(r, write)); return Promise.resolve(error ? { data: null, error } : { data: structuredClone(one ? rows[0] ?? null : rows), error: null }).then(res); },
+    };
+    return q;
+  };
+  return { tables, PLAN, call: (name, args) => PLANS_MODULE.call(name, args, { db: { from }, userId: "u", today: "2026-12-27" }) };
+}
+test("plans: set, read and remove service times", async () => {
+  const db = planDb(true);
+  const set = await db.call("update_plan", { plan_id: db.PLAN, service_times: ["9:00 AM", "11:00 AM"] });
+  assert.equal(set.ok, true, JSON.stringify(set.payload));
+  assert.deepEqual(set.payload.plan.service_times, ["9:00 AM", "11:00 AM"]);
+  assert.deepEqual((await db.call("list_plans", {})).payload.plans[0].service_times, ["9:00 AM", "11:00 AM"]);
+  await db.call("update_plan", { plan_id: db.PLAN, title: "Renamed" });
+  assert.deepEqual(db.tables.itineraries[0].more_times, ["11:00 AM"]); // other edits leave them alone
+  await db.call("update_plan", { plan_id: db.PLAN, service_times: ["9:00 AM"] });
+  assert.deepEqual(db.tables.itineraries[0].more_times, []);
+  const made = await db.call("create_plan", { title: "New", scheduled_date: "2027-01-03", service_times: ["11:00 AM", "9:00 AM"], sections: [{ section_type: "prayer" }] });
+  assert.deepEqual(made.payload.plan.service_times, ["9:00 AM", "11:00 AM"]);
+});
+test("plans: before v37 everything else still works, and a second time is refused plainly", async () => {
+  const db = planDb(false);
+  assert.deepEqual((await db.call("get_plan", { plan_id: db.PLAN })).payload.service_times, ["9:00 AM"]);
+  assert.equal((await db.call("update_plan", { plan_id: db.PLAN, start_time: "10:00 AM" })).ok, true);
+  assert.equal((await db.call("update_plan", { plan_id: db.PLAN, service_times: ["10:30 AM"] })).ok, true);
+  const no = await db.call("update_plan", { plan_id: db.PLAN, service_times: ["9:00 AM", "11:00 AM"] });
+  assert.equal(no.ok, false);
+  assert.match(JSON.stringify(no.payload), /v37/);
+  assert.equal(db.tables.itineraries[0].start_time, "10:30 AM");
+});
+
 const cardTool = (n) => CARDS_MODULE.tools.find((t) => t.name === n).inputSchema.properties;
 
 test("cards: section names can be read, changed one at a time, and removed", async () => {

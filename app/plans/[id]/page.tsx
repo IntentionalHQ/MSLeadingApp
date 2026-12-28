@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { PageSkeleton } from "@/components/Skeleton";
 import { parseClock, formatClock } from "@/lib/dates";
+import { startMinutes, timesLabel } from "@/lib/services";
 import LoadFailed from "@/components/LoadFailed";
 import PageHeader from "@/components/PageHeader";
 import StatusTag from "@/components/StatusTag";
@@ -35,7 +36,8 @@ export default function PlanView() {
 
   // Running clock: each section starts where the last one ended, unless it
   // has its own start time.
-  let clock = parseClock(it.start_time);
+  // (Shown for the first service; the others run the same order later.)
+  let clock = startMinutes(it)[0] ?? null;
   const timed = sections.map((s) => {
     const start = parseClock(s.start_time) ?? clock;
     clock = start !== null && s.duration_minutes ? start + s.duration_minutes : start;
@@ -60,7 +62,7 @@ export default function PlanView() {
         subtitle={
           <span className="inline-flex flex-wrap items-center gap-2">
             {it.scheduled_date ?? "No date"}
-            {parseClock(it.start_time) !== null && <span className="text-cream">{formatClock(parseClock(it.start_time)!)}</span>}
+            {timesLabel(it) && <span className="text-cream">{timesLabel(it)}</span>}
             {total > 0 && <span>{total} min</span>}
             <StatusTag status={it.status} />
           </span>

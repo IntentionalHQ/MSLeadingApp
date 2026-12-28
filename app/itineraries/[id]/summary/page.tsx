@@ -5,26 +5,32 @@ import { useParams } from "next/navigation";
 import { PageSkeleton } from "@/components/Skeleton";
 import PageHeader from "@/components/PageHeader";
 import LoadFailed, { type LoadFail } from "@/components/LoadFailed";
-import { gamePlayedText, loadRecap, saveRecap, saveRecapNotes, type Recap } from "@/lib/recap";
+import { gamePlayedText, loadRecap, pickService, saveRecap, saveRecapNotes, type Recap } from "@/lib/recap";
+import type { Service } from "@/lib/services";
 
-// A Sunday's recap. Lead saves it on its own when the last section is done;
-// here it can be read, and saved again (with fresh points and notes). There's
-// one recap per Sunday: saving updates it (lib/recap).
+// A service's recap. Lead saves it on its own when the service ends; here it
+// can be read, written early, or given notes. One per service (lib/recap):
+// saving updates it. Saving here never ends the service.
 export default function SummaryPage() {
   const { id } = useParams<{ id: string }>();
   const [recap, setRecap] = useState<Recap | null>(null);
+  const [services, setServices] = useState<Service[]>([]);
+  const [key, setKey] = useState<string | null>(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("service")));
   const [notes, setNotes] = useState("");
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<LoadFail>("");
 
   useEffect(() => {
-    loadRecap(id).then((out) => {
+    let on = true;
+    loadRecap(id, pickService(key)).then((out) => {
+      if (!on) return;
       if ("fail" in out) { setFailed(out.fail); return; }
-      setRecap(out.recap);
-      setNotes(out.recap.notes);
+      setRecap(out.recap); setServices(out.services);
+      setNotes(out.recap.notes); setSaved(false);
     });
-  }, [id]);
+    return () => { on = false; };
+  }, [id, key]);
 
   const save = async () => {
     if (!recap || busy) return;
@@ -42,13 +48,21 @@ export default function SummaryPage() {
 
   if (!recap && failed) return <LoadFailed kind={failed} what="Sunday" />;
   if (!recap) return <PageSkeleton />;
-  const { it, teams, gameNames, winnerId, pointsEarned, verseCounts } = recap;
+  const { it, teams, gameNames, winnerId, pointsEarned, verseCounts, totals } = recap;
 
   return (
     <div className="space-y-4">
       <PageHeader title="Summary" backHref={`/itineraries/${id}/lead`} backLabel="Leader" />
+      {services.length > 1 && (
+        <div role="group" aria-label="Service" className="flex flex-wrap gap-2">
+          {services.map((s) => (
+            <button key={s.key} type="button" aria-pressed={s.key === recap.service?.key} disabled={busy}
+              className={`btn ${s.key === recap.service?.key ? "btn-primary" : "btn-ghost"}`} onClick={() => setKey(s.key)}>{s.label}</button>
+          ))}
+        </div>
+      )}
       {recap.summaryId && !saved && <p className="text-sm text-muted">Saved in History. Change the notes and save again to update them.</p>}
-      {!recap.summaryId && <p className="text-sm text-muted">Not saved yet. Saving uses the team totals as they are now.</p>}
+      {!recap.summaryId && <p className="text-sm text-muted">Not saved yet. It saves by itself when the service ends.</p>}
       <div className="card p-4 space-y-1">
         <div><span className="text-muted text-sm">Date:</span> {it.scheduled_date ?? "—"}</div>
         <div><span className="text-muted text-sm">Lesson:</span> {it.lesson_title ?? "—"}</div>
@@ -62,9 +76,9 @@ export default function SummaryPage() {
           <div key={t.id} className="card p-3 text-center">
             <div className="text-2xl">{t.icon}</div>
             <div className="font-bold">{t.name}</div>
-            <div className="text-sm mt-1">Points this group: <b>{pointsEarned[t.id] ?? 0}</b></div>
+            <div className="text-sm mt-1">Points this {services.length > 1 ? "service" : "group"}: <b>{pointsEarned[t.id] ?? 0}</b></div>
             <div className="text-sm">Verse recites: <b>{verseCounts[t.id] ?? 0}</b></div>
-            <div className="text-sm">New total: <b>{t.total_score}</b></div>
+            <div className="text-sm">New total: <b>{totals[t.id] ?? t.total_score}</b></div>
           </div>
         ))}
       </div>

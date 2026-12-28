@@ -25,6 +25,11 @@ questions** from a normal chat. **Admin only.** Modeled on the Task OS connector
 - Plans the assistant makes are **drafts**; it never marks one "ready", and editing a
   ready plan puts it back to draft. It does not edit templates or trashed items.
 
+## Service times
+One plan can run at several times: `service_times` (`["9:00 AM", "11:00 AM"]`) on
+`create_plan` / `update_plan`. Needs `supabase/v37_service_times.sql`; until it has run,
+the tools say so and change nothing.
+
 ## Outline rules
 `lib/outlineRules.ts` is the one copy of how a Sunday outline gets written. The
 Excel template's READ ME FIRST page and the connector's `get_outline_rules` tool

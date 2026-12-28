@@ -8,7 +8,7 @@ import { PageSkeleton } from "@/components/Skeleton";
 import type { CueCard, Itinerary, Section, SectionType } from "@/lib/types";
 import { normalizeCard } from "@/lib/cueCards";
 import { SECTION_DEFAULTS } from "@/lib/types";
-import { buildTimeline, timelineSummary } from "@/lib/schedule";
+import { buildTimeline, timelineSummary, totalMinutes } from "@/lib/schedule";
 import { parseClock, formatClock } from "@/lib/dates";
 import PageHeader from "@/components/PageHeader";
 import LoadFailed, { loadFail, type LoadFail } from "@/components/LoadFailed";
@@ -17,6 +17,8 @@ import DateInput from "@/components/DateInput";
 import StatusTag from "@/components/StatusTag";
 import SectionRow from "@/components/outline/SectionRow";
 import SectionPalette from "@/components/outline/SectionPalette";
+import ServiceTimes, { type Times } from "@/components/outline/ServiceTimes";
+import { spansLabel, startMinutes, timesLabel } from "@/lib/services";
 import TimelineFooter from "@/components/outline/TimelineFooter";
 import SaveIndicator from "@/components/outline/SaveIndicator";
 import { useSaveState, useSerialWrites } from "@/components/outline/useBlurSave";
@@ -37,7 +39,7 @@ export default function EditItineraryPage() {
   const [dupTime, setDupTime] = useState<string | null>(null); // non-null = "duplicate for another service" prompt open
   const [dupErr, setDupErr] = useState<string | null>(null);
   const [dupBusy, setDupBusy] = useState(false);
-  const [startErr, setStartErr] = useState(false);
+  const [timesErr, setTimesErr] = useState("");
   const [dragging, setDragging] = useState<{ id: string; overIndex: number } | null>(null);
   // Edits autosave, but the leader still picks a status (in progress / ready).
   // `dirty` = edited since the status was last set; leaving while dirty prompts.
@@ -201,7 +203,7 @@ export default function EditItineraryPage() {
     if (!it) return;
     await track((async () => {
       const { data: newIt, error } = await supabase.from("itineraries").insert({
-        title: name, is_template: true, start_time: it.start_time, slot_minutes: it.slot_minutes,
+        title: name, is_template: true, start_time: it.start_time, ...(it.more_times?.length && { more_times: it.more_times }), slot_minutes: it.slot_minutes,
         lesson_title: it.lesson_title, bible_passage: it.bible_passage, memory_verse: it.memory_verse,
       }).select().single();
       if (error || !newIt) return { error: error ?? "failed" };
@@ -220,8 +222,9 @@ export default function EditItineraryPage() {
     setMenuOpen(false);
   };
 
-  // Copy this plan (lesson, passage, verse, sections) as a second service on the
-  // same date with a different start time. Progress flags start fresh.
+  // Copy this plan (lesson, passage, verse, sections) as its own plan for another
+  // service. Only for a service that needs different content: the same plan can
+  // run at several times (Service times below).
   const duplicateService = async () => {
     if (!it || dupBusy) return;
     const st = (dupTime ?? "").trim();
@@ -293,6 +296,8 @@ export default function EditItineraryPage() {
     if (!it) return;
     markDirty();
     const patch: Partial<Itinerary> = {};
+    // Leave the later services out when there are none either way: before v37 there's no column for them.
+    if (!plan.itinerary.more_times?.length && !it.more_times?.length) delete plan.itinerary.more_times;
     for (const [k, v] of Object.entries(plan.itinerary)) if (v !== null && v !== undefined && v !== "") (patch as any)[k] = v;
     if (Object.keys(patch).length) {
       const { error } = await supabase.from("itineraries").update(patch).eq("id", id);
@@ -346,28 +351,21 @@ export default function EditItineraryPage() {
     setExpanded(null);
   };
 
-  const resetProgress = async () => {
-    setMenuOpen(false);
-    setSections((p) => p.map((s) => ({ ...s, completed: false, completed_at: null })));
-    setIt((p) => (p ? { ...p, led_at: null } : p));
-    await track((async () => {
-      await supabase.from("itinerary_sections").update({ completed: false, completed_at: null }).eq("itinerary_id", id);
-      const { error } = await supabase.from("itineraries").update({ led_at: null }).eq("id", id);
-      return { error };
-    })());
-  };
-
   // Into the trash (restore from the Sundays list for 30 days); sections stay with it.
   const deleteSunday = async () => {
     await trashRow("itineraries", id);
     router.push("/itineraries");
   };
 
-  const onStartTimeBlur = (value: string) => {
-    const v = value.trim();
-    if (v && parseClock(v) === null) { setStartErr(true); return; }
-    setStartErr(false);
-    if ((v || null) !== (it?.start_time ?? null)) patchItinerary({ start_time: v || null });
+  const saveTimes = async ({ start_time, more_times }: Times) => {
+    markDirty();
+    setTimesErr("");
+    const patch: Partial<Itinerary> = { start_time, ...((more_times.length || it?.more_times?.length) && { more_times }) };
+    setIt((p) => (p ? { ...p, ...patch } : p));
+    const save = Promise.resolve(supabase.from("itineraries").update(patch).eq("id", id));
+    track(save);
+    const { error } = await save;
+    if (error) setTimesErr(error.code === "PGRST204" ? "More than one service needs the v37 database update first." : "Couldn't save the time. Check your connection and try again.");
   };
 
   const startDrag = (sectionId: string) => (e: React.PointerEvent) => {
@@ -412,14 +410,15 @@ export default function EditItineraryPage() {
   if (!it && failed) return <LoadFailed kind={failed} what="Sunday" />;
   if (!it) return <PageSkeleton />;
 
-  const timeline = buildTimeline(it.start_time, sections);
-  const anyCompleted = sections.some((s) => s.completed);
+  const times = startMinutes(it);
+  const firstTime = times.length ? formatClock(times[0]) : null;
+  const timeline = buildTimeline(firstTime, sections);
 
   return (
     <div className="space-y-4 pb-20">
       <PageHeader
         title={it.title}
-        subtitle={<span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">{timelineSummary(it.start_time, sections)}<StatusTag status={it.status} />{dirty && <span className="text-xs text-amber-400">edited since marked</span>}<SaveIndicator state={state} /></span>}
+        subtitle={<span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">{times.length > 1 ? `${timesLabel(it)} · ${totalMinutes(sections)} min` : timelineSummary(firstTime, sections)}<StatusTag status={it.status} />{dirty && <span className="text-xs text-amber-400">edited since marked</span>}<SaveIndicator state={state} /></span>}
         backHref="/itineraries"
         backLabel="Sundays"
         right={
@@ -451,11 +450,8 @@ export default function EditItineraryPage() {
               <button type="button" className="btn btn-ghost" aria-label="More actions" onClick={() => setMenuOpen((o) => !o)}>⋯</button>
               {menuOpen && (
                 <div className="absolute right-0 mt-1 w-56 card p-1 z-50">
-                  <button type="button" className="btn btn-ghost w-full justify-start" onClick={() => { setDupTime(""); setDupErr(null); setMenuOpen(false); }}>Duplicate for another service…</button>
+                  <button type="button" className="btn btn-ghost w-full justify-start" onClick={() => { setDupTime(""); setDupErr(null); setMenuOpen(false); }}>Copy to a separate plan…</button>
                   <button type="button" className="btn btn-ghost w-full justify-start" onClick={() => { setTemplateName(`${it.title} Template`); setMenuOpen(false); }}>Save as template…</button>
-                  {anyCompleted && (
-                    <button type="button" className="btn btn-ghost w-full justify-start" onClick={resetProgress}>Reset progress</button>
-                  )}
                   <Confirm label="Delete Sunday" confirmLabel="Delete Sunday" className="btn btn-ghost w-full justify-start text-red-400" onConfirm={deleteSunday} />
                 </div>
               )}
@@ -484,8 +480,8 @@ export default function EditItineraryPage() {
 
       {dupTime !== null && (
         <div className="card p-4 space-y-2">
-          <div className="font-semibold">Duplicate for another service</div>
-          <p className="text-sm text-muted">Copies every section, the lesson, passage, and verse onto a second plan for {it.scheduled_date ?? "the same date"}. Progress starts fresh.</p>
+          <div className="font-semibold">Copy to a separate plan</div>
+          <p className="text-sm text-muted">Copies every section, the lesson, passage, and verse onto a second plan for {it.scheduled_date ?? "the same date"}, for a service that needs changes of its own. Running this same plan twice? Add a service time below instead.</p>
           <label>Start time of the other service</label>
           <input value={dupTime} placeholder="11:00 AM" autoFocus onChange={(e) => { setDupTime(e.target.value); setDupErr(null); }} onKeyDown={(e) => { if (e.key === "Enter") duplicateService(); }} />
           {dupErr && <div className="text-xs text-red-400">{dupErr}</div>}
@@ -519,9 +515,8 @@ export default function EditItineraryPage() {
             <DateInput value={it.scheduled_date ?? ""} onChange={(v) => { if ((v || null) !== it.scheduled_date) patchItinerary({ scheduled_date: v || null }); }} />
           </div>
           <div>
-            <label>Start time</label>
-            <input defaultValue={it.start_time ?? ""} placeholder="10:30 AM" onBlur={(e) => onStartTimeBlur(e.target.value)} />
-            {startErr && <div className="text-xs text-red-400 mt-1">Use a time like 10:30 AM</div>}
+            <ServiceTimes value={it} onChange={saveTimes} />
+            {timesErr && <div role="alert" className="text-xs text-red-400 mt-1">{timesErr}</div>}
           </div>
           <div>
             <label>Slot length (min)</label>
@@ -572,7 +567,7 @@ export default function EditItineraryPage() {
 
       <SectionPalette onAdd={addSection} />
 
-      <TimelineFooter startTime={it.start_time} slotMinutes={it.slot_minutes} sections={sections} />
+      <TimelineFooter times={times.length > 1 ? spansLabel(it, totalMinutes(sections)) : null} startTime={firstTime} slotMinutes={it.slot_minutes} sections={sections} />
     </div>
   );
 }

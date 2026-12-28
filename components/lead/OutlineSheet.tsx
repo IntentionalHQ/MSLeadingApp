@@ -1,6 +1,6 @@
 "use client";
-// The whole plan at a glance. Tapping a step moves the group there; Next and
-// swiping carry on from it.
+// The whole plan at a glance. Tapping a step turns this phone to it; Next and
+// swiping carry on from there.
 import { useRef } from "react";
 import { formatClock } from "@/lib/dates";
 import type { TimelineRow } from "@/lib/schedule";
@@ -40,10 +40,10 @@ export default function OutlineSheet({ timeline, index, onPick, className = "btn
                     className={`w-full text-left flex items-center gap-3 px-4 py-3 min-h-[56px] border-b border-line2 ${here ? "bg-cream text-ink" : "hover:bg-hover"}`}
                     onClick={() => { close(); onPick(i); }}>
                     <span className={`w-6 shrink-0 text-center tabular-nums ${here ? "font-bold" : "text-muted"}`}>
-                      {i < index ? <span aria-label="Done">✓</span> : i + 1}
+                      {i + 1}
                     </span>
                     <span className="flex-1 min-w-0">
-                      <span className={`block break-words leading-tight ${here ? "font-bold" : i < index ? "text-muted" : "font-semibold"}`}>
+                      <span className={`block break-words leading-tight ${here ? "font-bold" : "font-semibold"}`}>
                         {section.title || SECTION_LABEL[section.section_type]}
                       </span>
                       <span className={`text-xs ${here ? "text-muted-ink" : "text-muted"}`}>

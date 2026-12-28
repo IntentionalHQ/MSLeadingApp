@@ -5,12 +5,13 @@ import { supabase } from "@/lib/supabase";
 import { useCachedState } from "@/lib/cache";
 import { SkeletonBlock } from "@/components/Skeleton";
 import { useMe } from "@/lib/me";
-import { todayLocal, parseClock, formatClock } from "@/lib/dates";
+import { todayLocal, parseClock } from "@/lib/dates";
 import type { Itinerary, Section } from "@/lib/types";
 import { ScoreCard } from "@/components/ScoreBar";
 import TodayCalendar from "@/components/calendar/TodayCalendar";
 import TodayBirthdays from "@/components/leader/TodayBirthdays";
 import { useLeading } from "@/components/nav/LeadingStrip";
+import { timesLabel } from "@/lib/services";
 import { PRACTICE_START } from "@/lib/practice";
 import WelcomeCard from "@/components/nav/WelcomeCard";
 
@@ -112,7 +113,7 @@ export default function Home() {
                   <span className="truncate">
                     {i === 0 && label?.text}
                     {i === 0 && hero.scheduled_date ? <span className="text-muted-ink"> · {shortDate(hero.scheduled_date)}</span> : null}
-                    {parseClock(h.start_time) !== null && <span className="text-muted-ink tabular-nums">{i === 0 ? " · " : ""}{formatClock(parseClock(h.start_time)!)}</span>}
+                    {timesLabel(h) && <span className="text-muted-ink tabular-nums">{i === 0 ? " · " : ""}{timesLabel(h)}</span>}
                   </span>
                   {h.status && STATUS_WORD[h.status] && (
                     <span className="shrink-0 rounded-full border border-ink px-2 py-px text-[11px]">{STATUS_WORD[h.status]}</span>
@@ -128,15 +129,17 @@ export default function Home() {
                       <div className="text-sm text-muted-ink line-clamp-2 mt-0.5 w-0 min-w-full">{[h.lesson_title, h.bible_passage].filter(Boolean).join(" · ")}</div>
                     )}
                   </div>
-                  <Link href={`/itineraries/${h.id}/edit`} aria-label={`Edit ${h.title}`}
-                    className="shrink-0 ml-auto flex items-center justify-center h-11 px-3 text-sm font-medium underline underline-offset-4">
-                    Edit
-                  </Link>
-                  <Link href={`/itineraries/${h.id}/lead`}
-                    className="shrink-0 flex items-center justify-center gap-2 h-11 px-5 rounded-full bg-ink text-cream font-semibold active:scale-[.98] transition-transform">
-                    <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden><path d="M3 1.5v13l11-6.5z" /></svg>
-                    {leading?.id === h.id ? "Resume" : "Lead"}
-                  </Link>
+                  <div className="shrink-0 ml-auto flex items-center gap-3">
+                    <Link href={`/itineraries/${h.id}/edit`} aria-label={`Edit ${h.title}`}
+                      className="shrink-0 flex items-center justify-center h-11 px-3 text-sm font-medium underline underline-offset-4">
+                      Edit
+                    </Link>
+                    <Link href={`/itineraries/${h.id}/lead`}
+                      className="shrink-0 flex items-center justify-center gap-2 h-11 px-5 rounded-full bg-ink text-cream font-semibold active:scale-[.98] transition-transform">
+                      <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden><path d="M3 1.5v13l11-6.5z" /></svg>
+                      {leading?.id === h.id ? "Resume" : "Lead"}
+                    </Link>
+                  </div>
                 </div>
                 {(() => {
                   const missing = missingFor(h, heroSections[h.id]);

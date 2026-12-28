@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useCachedState } from "@/lib/cache";
 import { ListSkeleton } from "@/components/Skeleton";
-import { todayLocal, parseClock, formatClock } from "@/lib/dates";
+import { todayLocal, parseClock } from "@/lib/dates";
+import { timesLabel } from "@/lib/services";
 import PageHeader from "@/components/PageHeader";
 import StatusTag from "@/components/StatusTag";
 import type { Itinerary } from "@/lib/types";
@@ -37,7 +38,7 @@ export default function PlansPage() {
           <div className="font-semibold flex items-center gap-2"><span className="min-w-0 line-clamp-2 break-words">{it.title}</span><StatusTag status={it.status} className="shrink-0 whitespace-nowrap" /></div>
           <div className="text-xs text-muted break-words">
             {it.lesson_title ?? "—"} · {it.scheduled_date ?? "No date"}
-            {parseClock(it.start_time) !== null && <span className="text-cream"> · {formatClock(parseClock(it.start_time)!)}</span>}
+            {timesLabel(it) && <span className="text-cream"> · {timesLabel(it)}</span>}
           </div>
         </div>
         <span className="text-muted" aria-hidden>›</span>

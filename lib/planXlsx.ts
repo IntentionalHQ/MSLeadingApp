@@ -6,12 +6,14 @@ import type { CueCard, Itinerary, Section, SectionType } from "./types";
 import { SECTION_LABEL } from "./types";
 import { GAMES } from "./games";
 import * as rules from "./outlineRules";
+import { startMinutes, tidyTimes } from "./services";
+import { formatClock } from "./dates";
 import { appendCueCardSheets, cueCardInstructionRows, cueCardReferenceRows, parseCueCardSheets, type ParsedDeck } from "./cueCardsXlsx";
 
 export type PastOutline = { itinerary: Itinerary; sections: Section[] };
 
 export type ParsedPlan = {
-  itinerary: Partial<Pick<Itinerary, "title" | "scheduled_date" | "start_time" | "slot_minutes" | "lesson_title" | "bible_passage" | "memory_verse">>;
+  itinerary: Partial<Pick<Itinerary, "title" | "scheduled_date" | "start_time" | "more_times" | "slot_minutes" | "lesson_title" | "bible_passage" | "memory_verse">>;
   sections: Array<Pick<Section, "title" | "section_type" | "duration_minutes" | "chosen_game" | "instructions" | "script" | "discussion_questions" | "notes">>;
   errors: string[];
   warnings: string[];
@@ -117,7 +119,7 @@ function readmeRows(planDate: string): string[][] {
     "  • Type must be one of: " + Object.values(SECTION_LABEL).join(", ") + ".",
     "  • Game is only used when Type is 'Group Game'. Use the game name from the Reference sheet, or 'Pick during group'.",
     "  • Minutes is a whole number. Order is 1, 2, 3, ...",
-    "  • Date is YYYY-MM-DD. Start time looks like 11:00 AM.",
+    "  • Date is YYYY-MM-DD. Start time looks like 11:00 AM. If the same plan runs at more than one service, list them all: 9:00 AM, 11:00 AM.",
     "  • Do not rename the sheets, the column A labels on Plan, or the header row on Sections. The upload looks for them by name.",
     "",
     `Generated on ${planDate}. Past 4 Sundays holds the four outlines dated before this plan's date.`,
@@ -140,7 +142,7 @@ export async function buildTemplate(it: Itinerary, sections: Section[], past: Pa
   // Plan (key / value)
   const planRows: (string | number | null)[][] = [["Field", "Value (fill this column)"]];
   for (const [label, key] of PLAN_KEYS) {
-    const v = (it as any)[key];
+    const v = key === "start_time" ? startMinutes(it).map(formatClock).join(", ") : (it as any)[key];
     planRows.push([label, v == null ? "" : v]);
   }
   const plan = XLSX.utils.aoa_to_sheet(planRows);
@@ -335,6 +337,10 @@ export async function parseTemplate(buf: ArrayBuffer): Promise<ParsedPlan> {
           else warnings.push(`Date '${text}' not understood; left unchanged.`);
         }
       }
+    } else if (key === "start_time") {
+      const times = text ? tidyTimes(text.split(/,|;|&|\band\b/i)) : null;
+      if (times?.start_time) Object.assign(out.itinerary, times);
+      else if (text) warnings.push(`Start time '${text}' not understood; left unchanged.`);
     } else {
       (out.itinerary as any)[key] = text;
     }

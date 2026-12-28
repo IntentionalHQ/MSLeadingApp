@@ -24,7 +24,7 @@ export default function CardPresenter({
   deck: CueDeck;
   cards: CueCard[];
   backHref: string;
-  since: number | null;         // epoch ms the section started (from Lead mode), null = start now
+  since: number | null;         // epoch ms the section is planned to start (from Lead mode), null = start now
   goalMinutes: number | null;   // the countdown clock's target; null = no countdown
   initialMode?: PresenterMode;
   rehearse?: boolean;           // dry run: an Edit pill on every card; editing pauses the clock
@@ -41,7 +41,7 @@ export default function CardPresenter({
   editingRef.current = editing;
   const [idx, setIdx] = useState(0);
   const idxRef = useRef(0);
-  const storageKey = `cue:${deck.id}:idx`;
+  const storageKey = `cue:${deck.id}:${since ?? ""}:idx`; // `since` differs per service: the 11:00 starts at card 1
   const n = cards.length;
 
   const goTo = (i: number, smooth = true) => {
@@ -490,7 +490,7 @@ const fmt = (secs: number) => `${String(Math.floor(secs / 60)).padStart(2, "0")}
 // green at the start, sliding through yellow to orange-red over the last
 // 10%, then solid bold red once you're over.
 function Clocks({ since, goalMinutes, paused = false }: { since: number | null; goalMinutes: number | null; paused?: boolean }) {
-  const startRef = useRef<number>(since ?? Date.now());
+  const startRef = useRef<number>(Math.min(since ?? Infinity, Date.now())); // opened ahead of its planned time: starts now
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   // Paused time (the dry run's quick editor) never counts against the clocks.

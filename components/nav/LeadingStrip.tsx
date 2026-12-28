@@ -4,8 +4,8 @@
 // or Teams mid-lesson is one tap from getting back.
 //
 // What's being led is kept on this phone only (no database reads): the Lead
-// page writes it with setLeading() as sections change and clears it when the
-// Sunday is finished. It also lapses on its own after 6 hours.
+// page writes it with setLeading() as pages turn and clears it when the
+// service is ended. It also lapses when the service would end by itself.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -20,7 +20,7 @@ export type Leading = {
   title: string;          // its title
   section: string;        // the section on screen
   endsAt: number | null;  // when that section's planned time runs out (ms), if it has one
-  ledAt?: number | null;  // when the group started (ms): the strip lapses 6 hours after it
+  until?: number;         // when the service ends by itself (ms): the strip lapses then
   at: number;             // when this was written (ms)
 };
 
@@ -29,9 +29,8 @@ export function readLeading(): Leading | null {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? "null") as Leading | null;
     if (!v || typeof v.id !== "string") return null;
-    // 6 hours after the group started (not after the last write, which kept
-    // an old Sunday alive), or after the last write for older saved entries.
-    if (Date.now() - (v.ledAt ?? v.at) > MAX_AGE) { localStorage.removeItem(KEY); return null; }
+    // (6 hours after the last write for entries saved by an older version.)
+    if (Date.now() >= (v.until ?? v.at + MAX_AGE)) { localStorage.removeItem(KEY); return null; }
     return v;
   } catch { return null; }
 }
@@ -60,7 +59,7 @@ export function useLeading(): Leading | null {
     update();
     window.addEventListener(EVENT, update);
     window.addEventListener("storage", update); // another tab
-    const t = setInterval(update, 60_000);      // lapses after 6 hours
+    const t = setInterval(update, 60_000);      // lapses when the service is over
     return () => { window.removeEventListener(EVENT, update); window.removeEventListener("storage", update); clearInterval(t); };
   }, []);
   return v;

@@ -15,15 +15,15 @@ type Action = { href: string; label: string; primary: boolean };
 
 // The main thing to tap in a section (play the game, present the cards, open
 // verse check), plus any smaller buttons that go with it.
-function actionsFor(it: Itinerary, s: Section, startedAt: number | null): { action: Action | null; extras: { href: string; label: string }[] } {
+function actionsFor(it: Itinerary, s: Section, plannedStart: number | null): { action: Action | null; extras: { href: string; label: string }[] } {
   const id = it.id;
   if (s.section_type === "memory_verse_check") {
     return { action: { href: `/itineraries/${id}/verse`, label: "✅ Open verse check", primary: true }, extras: [] };
   }
   if (s.section_type === "cue_cards") {
     if (!s.cue_deck_id) return { action: { href: `/itineraries/${id}/edit`, label: "🃏 No deck linked · pick one in the outline", primary: false }, extras: [] };
-    // Cue cards count from when this section began.
-    const rest = `back=${encodeURIComponent(`/itineraries/${id}/lead`)}${startedAt == null ? "" : `&since=${startedAt}`}&plan=${s.duration_minutes ?? 0}`;
+    // Cue cards count from when the plan has this section starting.
+    const rest = `back=${encodeURIComponent(`/itineraries/${id}/lead`)}${plannedStart == null ? "" : `&since=${plannedStart}`}&plan=${s.duration_minutes ?? 0}`;
     return {
       action: { href: `/cards/${s.cue_deck_id}/present?${rest}`, label: "🃏 Present cards", primary: true },
       extras: [{ href: `/cards/${s.cue_deck_id}/present?view=outline&${rest}`, label: "📄 Review outline" }],
@@ -42,16 +42,16 @@ function actionsFor(it: Itinerary, s: Section, startedAt: number | null): { acti
   return { action: null, extras: [] };
 }
 
-export default function SectionPage({ it, section: s, startedAt, bigIdea, saveState, onPatch }: {
+export default function SectionPage({ it, section: s, plannedStart, bigIdea, saveState, onPatch }: {
   it: Itinerary;
   section: Section;
-  startedAt: number | null; // when it began, for the section being led
+  plannedStart: number | null; // when the plan has it starting, while a service is on
   bigIdea: string;
   saveState: SaveState;
   onPatch: (sid: string, patch: Partial<Section>) => void;
 }) {
   const [noteOpened, setNoteOpened] = useState(false);
-  const { action, extras } = actionsFor(it, s, startedAt);
+  const { action, extras } = actionsFor(it, s, plannedStart);
   const noteOpen = !!s.notes || noteOpened;
 
   return (

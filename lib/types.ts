@@ -36,8 +36,9 @@ export type Itinerary = {
   is_template: boolean;
   created_at: string;
   start_time: string | null;
+  more_times?: string[] | null; // later services of the same plan (v37)
   slot_minutes: number | null;
-  led_at: string | null;
+  led_at: string | null; // last time Lead was open during a service
   status: PlanStatus | null;
   deleted_at: string | null; // in the trash when set; see lib/trash.ts
 };

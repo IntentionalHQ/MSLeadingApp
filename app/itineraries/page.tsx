@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useCachedState } from "@/lib/cache";
-import { todayLocal, parseClock, formatClock } from "@/lib/dates";
+import { todayLocal, parseClock } from "@/lib/dates";
+import { timesLabel } from "@/lib/services";
 import PageHeader from "@/components/PageHeader";
 import { PlansTabs } from "@/components/nav/SectionTabs";
 import Confirm from "@/components/Confirm";
@@ -53,7 +54,7 @@ export default function ItinerariesPage() {
         <div className="font-semibold flex items-center gap-2"><span className="min-w-0 line-clamp-2 break-words">{it.title}</span>{!useTemplate && <StatusTag status={it.status} className="shrink-0 whitespace-nowrap" />}</div>
         <div className="text-xs text-muted">
           {it.lesson_title ?? "—"} · {it.scheduled_date ?? new Date(it.created_at).toLocaleDateString()}
-          {parseClock(it.start_time) !== null && <span className="text-cream"> · {formatClock(parseClock(it.start_time)!)}</span>}
+          {timesLabel(it) && <span className="text-cream"> · {timesLabel(it)}</span>}
         </div>
       </div>
       <div className="flex gap-2 shrink-0">

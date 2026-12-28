@@ -8,7 +8,8 @@
     "start": "next start",
     "db:run": "node scripts/run_sql.mjs",
     "test:mcp": "node --test scripts/test-mcp.mjs",
-    "test:points": "node --test scripts/test-points.mjs"
+    "test:points": "node --test scripts/test-points.mjs",
+    "test:services": "node --test scripts/test-services.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.4",

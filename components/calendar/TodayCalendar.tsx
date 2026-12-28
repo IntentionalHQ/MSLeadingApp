@@ -15,6 +15,7 @@ import { SkeletonBlock } from "@/components/Skeleton";
 import { todayLocal, parseClock, formatClock } from "@/lib/dates";
 import { MONTH_NAMES, addDays, addMonths, fromYmd, monthWeeks, startOfMonth, ymd } from "@/lib/calendar";
 import { buildTimeline } from "@/lib/schedule";
+import { spansLabel, startMinutes } from "@/lib/services";
 import type { Itinerary, Section } from "@/lib/types";
 import { eventStart, occurrences, repeatText, reminderText, timeText, type CalEvent } from "@/lib/events";
 
@@ -342,8 +343,7 @@ function DayView({ day, today, list, events, sections, loaded }: {
       )}
       {list.map((it) => {
         const secs = sections[it.id];
-        const rows = secs ? buildTimeline(it.start_time, secs) : [];
-        const start = parseClock(it.start_time);
+        const rows = secs ? buildTimeline(startMinutes(it).map(formatClock)[0] ?? null, secs) : [];
         const total = (secs ?? []).reduce((a, s) => a + (s.duration_minutes ?? 0), 0);
         return (
           <div key={it.id} className="space-y-3">
@@ -352,7 +352,7 @@ function DayView({ day, today, list, events, sections, loaded }: {
               <div className="flex-1 min-w-0">
                 <div className="text-lg font-semibold leading-snug">{it.title}</div>
                 <div className="text-sm text-muted">
-                  {start !== null && <>{formatClock(start)}{total ? ` – ${formatClock(start + total)}` : ""} · </>}
+                  {spansLabel(it, total) && <>{spansLabel(it, total)} · </>}
                   {[it.lesson_title, it.bible_passage].filter(Boolean).join(" · ") || (it.status === "ready" ? "Ready to go" : "Work in progress")}
                 </div>
               </div>
@@ -371,8 +371,7 @@ function DayView({ day, today, list, events, sections, loaded }: {
                       <span className="w-14 shrink-0 pt-2 text-right text-xs text-muted tabular-nums">
                         {startMin !== null ? formatClock(startMin).replace(" AM", "").replace(" PM", "") : ""}
                       </span>
-                      <div className={"flex-1 min-w-0 flex justify-between gap-2 rounded-xl border px-3 py-2 " +
-                        (section.completed ? "border-line bg-raised text-muted" : "border-line2 bg-raised2")}
+                      <div className="flex-1 min-w-0 flex justify-between gap-2 rounded-xl border border-line2 bg-raised2 px-3 py-2"
                         style={{ minHeight: Math.max(40, dur * PX_PER_MIN) }}>
                         <span className="font-medium truncate">{section.title}</span>
                         <span className="shrink-0 text-xs text-muted pt-0.5">{dur ? `${dur} min` : ""}</span>

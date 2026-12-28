@@ -18,7 +18,7 @@ import { asObj, fail, ok, type StackModule, type ToolCtx, type ToolResult } from
 type PlanRow = {
   id: string; title: string; lesson_title: string | null; bible_passage: string | null;
   memory_verse: string | null; scheduled_date: string | null; is_template: boolean;
-  start_time: string | null; slot_minutes: number | null; status: string | null; deleted_at: string | null;
+  start_time: string | null; more_times?: string[] | null; slot_minutes: number | null; status: string | null; deleted_at: string | null;
 };
 type SectionRow = {
   id: string; itinerary_id: string; position: number; title: string; section_type: string;
@@ -27,13 +27,21 @@ type SectionRow = {
   chosen_game: string | null; completed: boolean;
 };
 
-const PLAN_COLS =
-  "id,title,lesson_title,bible_passage,memory_verse,scheduled_date,is_template,start_time,slot_minutes,status,deleted_at";
+// Every column, not a list: more_times isn't there until v37 has run, and
+// naming a missing column would fail every plan tool. Only shapePlan's fields go out.
+const PLAN_COLS = "*";
+const NEEDS_V37 = "The app's database can't hold more than one service time yet (update v37 hasn't been run). Nothing was changed.";
 const SECTION_COLS =
   "id,itinerary_id,position,title,section_type,duration_minutes,instructions,script,discussion_questions,notes,cue_deck_id,chosen_game,completed";
 
+/** All the plan's start times, earliest first. */
+function serviceTimes(plan: PlanRow): string[] {
+  const mins = [plan.start_time, ...(plan.more_times ?? [])].map(parseClockMin).filter((m): m is number => m !== null);
+  return [...new Set(mins)].sort((a, b) => a - b).map(formatClockMin);
+}
+
 function shapeSections(plan: PlanRow, sections: SectionRow[]) {
-  let cursor = parseClockMin(plan.start_time);
+  let cursor = parseClockMin(serviceTimes(plan)[0]); // at the first service
   return sections.map((s) => {
     const start = cursor;
     if (cursor !== null) cursor += s.duration_minutes ?? 0;
@@ -64,6 +72,7 @@ function shapePlan(plan: PlanRow, sections: SectionRow[]) {
     memory_verse: plan.memory_verse,
     scheduled_date: plan.scheduled_date,
     start_time: plan.start_time,
+    service_times: serviceTimes(plan),
     slot_minutes: plan.slot_minutes,
     status: plan.status ?? "none",
     is_template: plan.is_template,
@@ -139,7 +148,8 @@ const PLAN_PROPS = {
   bible_passage: { type: "string", description: 'A reference only, like "Luke 15:11-32". The words go in the Bible Reading section\'s script.' },
   memory_verse: { type: "string", description: 'A reference only, like "John 3:16". The words go in the Memory Verse section\'s script.' },
   scheduled_date: { type: "string", description: "YYYY-MM-DD." },
-  start_time: { type: "string", description: 'Like "10:30 AM".' },
+  start_time: { type: "string", description: 'The first service\'s start, like "10:30 AM". To set every service at once, use service_times instead.' },
+  service_times: { type: "array", maxItems: 6, items: { type: "string" }, description: 'Every start time when this ONE plan runs at more than one service, like ["9:00 AM", "11:00 AM"]. Replaces the whole list, so include the times to keep. Do not make a second plan just for a second service.' },
   slot_minutes: { type: "integer", minimum: 1, maximum: 300, description: "Length of the whole group slot." },
 };
 
@@ -154,6 +164,7 @@ export const PLANS_MODULE: StackModule = {
     "SCRIPTURE: when the leader pastes Bible text into the chat, save it exactly as given, in the script of the Bible Reading (or memory verse) section. Never write, complete or correct Bible text from memory; if you don't have it, leave the script empty and ask for it.",
     "WRITING A DEVOTIONAL: put the words the leader says in the section's `script`, and short glance notes in `notes`. Wherever Scripture should be READ ALOUD, paste the passage if the leader gave you the text; otherwise write a marker on its own line like [READ: Luke 2:1-7]. Do not supply your own meaning or application; ask the leader for it.",
     "The audience is middle school students (6th-8th grade), led by volunteer leaders. Keep language simple, give each section a sensible duration, and make the total fit the plan's slot.",
+    "SEVERAL SERVICES: one plan can run at more than one time on its date (9:00 AM and 11:00 AM). Set service_times on that plan; never copy a plan just to have a second time. starts_at on the sections is for the first service.",
     "Before changing a plan, call get_plan so you work from what is really saved. Prefer create_plan with all sections at once; use update_plan, add_section, update_section and reorder_sections for edits.",
   ].join("\n"),
   tools: [
@@ -198,7 +209,7 @@ export const PLANS_MODULE: StackModule = {
     },
     {
       name: "update_plan",
-      description: "Change a plan's own fields (title, lesson, passage, memory verse reference, date, start time, slot). Send only what changes; null clears a field. Cannot change status or delete.",
+      description: "Change a plan's own fields (title, lesson, passage, memory verse reference, date, start time or service times, slot). Send only what changes; null clears a field. Cannot change status or delete.",
       readOnly: false,
       inputSchema: { type: "object", properties: { plan_id: { type: "string" }, ...PLAN_PROPS }, required: ["plan_id"] },
     },
@@ -262,7 +273,7 @@ export const PLANS_MODULE: StackModule = {
         plans: plans.map((p) => ({
           id: p.id, title: p.title, lesson_title: p.lesson_title,
           bible_passage: p.bible_passage,
-          scheduled_date: p.scheduled_date, status: p.status ?? "none", is_template: p.is_template,
+          scheduled_date: p.scheduled_date, service_times: serviceTimes(p), status: p.status ?? "none", is_template: p.is_template,
           sections: mins[p.id]?.n ?? 0, total_minutes: mins[p.id]?.total ?? 0,
         })),
       });
@@ -309,10 +320,12 @@ export const PLANS_MODULE: StackModule = {
         memory_verse: f.value.memory_verse ?? null,
         scheduled_date: f.value.scheduled_date ?? null,
         start_time: f.value.start_time ?? null,
+        ...(f.value.more_times?.length && { more_times: f.value.more_times }),
         slot_minutes: f.value.slot_minutes ?? null,
         is_template: false,
         status: "draft",
       }).select(PLAN_COLS).single();
+      if (error?.code === "PGRST204") return fail(NEEDS_V37);
       if (error || !row) return fail("Could not create the plan.");
       const plan = row as PlanRow;
 
@@ -343,10 +356,12 @@ export const PLANS_MODULE: StackModule = {
       const f = parsePlanFields(args, { titleRequired: false });
       if (!f.ok) return fail(f.error);
       const patch: PlanFields = f.value;
+      if (!patch.more_times?.length && !loaded.plan.more_times?.length) delete patch.more_times; // none before, none now
       if (Object.keys(patch).length === 0) return fail("Nothing to change: send at least one field.");
       // A ready plan goes back to draft IN THE SAME WRITE: the database refuses any connector edit that leaves it ready.
       const demoted = loaded.plan.status === "ready";
       const { data: upd, error } = await ctx.db.from("itineraries").update(demoted ? { ...patch, status: "draft" } : patch).eq("id", loaded.plan.id).select("id");
+      if (error?.code === "PGRST204") return fail(NEEDS_V37);
       if (error || !upd || upd.length !== 1) return fail("Could not save that change.");
       const re = await loadPlan(ctx, loaded.plan.id);
       if (isResult(re)) return re;

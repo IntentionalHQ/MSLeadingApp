@@ -31,6 +31,7 @@ const MAX_TEXT = 4000;
 const MAX_SCRIPT = 20000; // room for a whole chapter in a Bible Reading script
 const MAX_REFERENCE = 80;
 const MAX_SECTIONS = 30;
+const MAX_SERVICES = 6;
 
 function isObj(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);
@@ -72,6 +73,7 @@ export type PlanFields = {
   memory_verse?: string | null;
   scheduled_date?: string | null;
   start_time?: string | null;
+  more_times?: string[]; // from service_times: the starts after the first
   slot_minutes?: number | null;
 };
 
@@ -109,6 +111,15 @@ export function parsePlanFields(
     if (v === null || v === "") out.start_time = null;
     else if (typeof v === "string" && validClock(v)) out.start_time = v.trim();
     else return fail('start_time must look like "10:30 AM".');
+  }
+  if ("service_times" in raw && raw.service_times !== undefined) {
+    const v = raw.service_times;
+    if (!Array.isArray(v) || v.length > MAX_SERVICES || v.some((t) => typeof t !== "string" || !validClock(t)))
+      return fail(`service_times must be a list of up to ${MAX_SERVICES} times like ["9:00 AM", "11:00 AM"].`);
+    if (out.start_time !== undefined) return fail("Send either start_time or service_times, not both.");
+    const starts = [...new Set((v as string[]).map((t) => parseClockMin(t)!))].sort((a, b) => a - b).map(formatClockMin);
+    out.start_time = starts[0] ?? null;
+    out.more_times = starts.slice(1);
   }
   if ("slot_minutes" in raw) {
     const v = raw.slot_minutes;
