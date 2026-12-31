@@ -137,7 +137,7 @@ const SECTION_PROPS = {
   title: { type: "string", description: "Section title (defaults to the type's usual name)." },
   section_type: { type: "string", enum: [...SECTION_TYPES], description: "What kind of part of the morning this is." },
   duration_minutes: { type: "integer", minimum: 1, maximum: 240, description: "Minutes. Defaults by type." },
-  instructions: { type: "string", description: "What the leader does. Short, plain sentences. On a discussion section, begin with 'What stood out to you in that?'" },
+  instructions: { type: "string", description: "What the leader does. Short, plain sentences. On a discussion section, begin with 'What stood out to you in that?' and come back to the opening theme question near the end." },
   script: { type: "string", description: "Words the leader says. A devotional script is flowing paragraphs in the leader's own voice, built only from what they said or approved, with verse markers like (V21-23); no headings, bullets or speaker labels. On a bible_reading section it is the FULL passage exactly as the leader pasted it (reference in capitals first, verse numbers kept); on a memory verse section, the verse's words. Never write Bible text from memory. In a devotional, never write 'Read Luke 2:1-7' as a sentence: paste the passage there if the leader gave it, otherwise put the marker [READ: Luke 2:1-7] on its own line." },
   discussion_questions: { type: "string", description: "Backup questions, one per line, grouped SAY / MEAN / DO by passage section, each with a short expected answer in [brackets]. Only from the passage or points the leader approved." },
   notes: { type: "string", description: "Leader's glance notes. On a devotional: short bullets by passage section with verse markers, only summarizing the approved script." },
@@ -159,6 +159,7 @@ export const PLANS_MODULE: StackModule = {
   guide: [
     "LESSON PLANS (the app calls them Sundays or Plans). A plan is a title, date, lesson, a Bible passage and memory verse (references), and an ordered list of timed sections.",
     `Section types: ${SECTION_TYPES.join(", ")}. A typical morning: free_hangout, rules, bible_reading, devotional, discussion, prayer, group_game.`,
+    "PREPPING A SUNDAY: when the leader says \"Let's prep for Sunday\" or anything like it, call get_outline_rules before you reply, then lead the prep conversation it describes, one question at a time.",
     "MAKING AN OUTLINE: before writing or changing outline content, call get_outline_rules and follow it. The leader is the teacher; you only organize what they give you.",
     "Plans you create are always DRAFTS; a leader marks them ready. Editing a ready plan puts it back to draft. You cannot delete plans or sections: if one is wrong, fix it with update_section, or tell the user to remove it in the app.",
     "SCRIPTURE: when the leader pastes Bible text into the chat, save it exactly as given, in the script of the Bible Reading (or memory verse) section. Never write, complete or correct Bible text from memory; if you don't have it, leave the script empty and ask for it.",
@@ -170,13 +171,13 @@ export const PLANS_MODULE: StackModule = {
   tools: [
     {
       name: "get_outline_rules",
-      description: "The leader's rules for making a Sunday outline (same as the Excel template's READ ME FIRST page). Call this BEFORE planning, writing or changing any outline content.",
+      description: "START HERE whenever the leader says \"Let's prep for Sunday\", \"help me plan Sunday\" or anything like it: call this BEFORE you reply. Returns how to lead the prep conversation (what to read first, what to ask, one question at a time) and the leader's rules for the outline. Also call it before writing or changing any outline content. Same rules as the Excel template's READ ME FIRST page.",
       readOnly: true,
       inputSchema: { type: "object", properties: {} },
     },
     {
       name: "list_plans",
-      description: "List lesson plans (Sundays). which: upcoming (default), past, templates or all. Returns ids, titles, dates, status and total minutes.",
+      description: "List lesson plans (Sundays). which: upcoming (default; today and later, soonest first), past (before today, newest first), templates or all. Returns ids, titles, dates, status and total minutes.",
       readOnly: true,
       inputSchema: {
         type: "object",
@@ -255,7 +256,11 @@ export const PLANS_MODULE: StackModule = {
       else {
         if (which !== "all") q = q.eq("is_template", false);
         if (which === "upcoming") q = q.gte("scheduled_date", ctx.today).order("scheduled_date", { ascending: true });
-        else q = q.order("scheduled_date", { ascending: false, nullsFirst: false });
+        else {
+          // Sundays are planned weeks ahead: without this, "past" returned future ones.
+          if (which === "past") q = q.lt("scheduled_date", ctx.today);
+          q = q.order("scheduled_date", { ascending: false, nullsFirst: false });
+        }
       }
       const { data, error } = await q.limit(limit);
       if (error) return fail("Could not read the plans.");

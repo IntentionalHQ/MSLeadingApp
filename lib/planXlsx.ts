@@ -72,20 +72,13 @@ function readmeRows(planDate: string): string[][] {
     "  3. Check the current Sections sheet. Anything there is the current draft.",
     "  4. Review Past 4 Sundays for where the group left off in Scripture, normal timing, recurring wording, and the leader's style.",
     "  5. Preserve the existing workbook structure.",
-    "Do not immediately rebuild or fill the workbook. Plan the lesson with the leader in conversation first.",
+    "Do not immediately rebuild or fill the workbook. Plan the lesson with the leader in conversation first, as described next.",
     "",
-    "WHEN STARTING A NEW CHAT",
-    "Open by briefly identifying: where the group left off, the likely next passage, and which sections probably need to change. Do not make the leader re-explain the weekly process unless something in the workbook is unclear. Infer the defaults from the workbook and ask only what you genuinely need.",
+    ...rules.guidedPrep("the workbook"),
     "",
     "DEFAULT WEEKLY STRUCTURE",
     ...rules.WEEKLY_STRUCTURE,
     rules.MEMORY_VERSE_OPTIONAL + " If the leader will choose the game later in the app, put 'Pick during group' in the Game column.",
-    "",
-    "PLANNING WORKFLOW",
-    rules.WORKFLOW_INTRO,
-    ...rules.WORKFLOW_STEPS,
-    "  7. Fill the workbook only when the leader says to.",
-    "While the leader is still brainstorming, keep track of their ideas rather than repeatedly rewriting the spreadsheet.",
     "",
     ...rules.leaderIsTeacher("the workbook", "the file"),
     "",
@@ -109,7 +102,7 @@ function readmeRows(planDate: string): string[][] {
     "",
     "EDITING THE WORKBOOK",
     "Only after the leader has approved the lesson content. Use this same workbook, same sheet names, same columns, no new sheets, no merged cells or formatting tricks. Update the Plan sheet and the Bible Reading, Devotional, and Discussion rows. Leave recurring sections as they are unless instructed. Leave Memory verse blank if there is none. Make the section minutes add up to the slot length on the Plan sheet. Delete any example rows. Return as .xlsx.",
-    "Before returning, check: 1) passage is correct  2) full passage text is in Bible Reading Script  3) Devotional Notes match the approved devotional  4) Devotional Script is plain paragraphs with inline verse markers, no speaker labels or bullets  5) Discussion instructions begin with 'What stood out to you in that?'  6) Say / Mean / Do questions are backups, not the main method  7) recurring sections preserved  8) no unapproved teaching content, and every teaching point, application, analogy, and conclusion traces to something the leader said or approved  9) timing totals correctly  10) structure and sheet names preserved. Then list what changed from the current draft and confirm each item was approved.",
+    "Before returning, check: 1) passage is correct  2) full passage text is in Bible Reading Script  3) Devotional Notes match the approved devotional  4) Devotional Script is plain paragraphs with inline verse markers, no speaker labels or bullets  5) Discussion instructions begin with 'What stood out to you in that?' and come back to the theme question near the end  6) Say / Mean / Do questions are backups, not the main method  7) recurring sections preserved  8) no unapproved teaching content, and every teaching point, application, analogy, and conclusion traces to something the leader said or approved  9) timing totals correctly  10) structure and sheet names preserved. Then list what changed from the current draft and confirm each item was approved.",
     "",
     "CUE CARDS SECTION (optional)",
     "A Cue Cards section means the leader will preach from a deck of swipeable phone cards instead of (or as well as) the Devotional glance Notes. If the Sections sheet has a Cue Cards row, fill the Cue Cards and Card Bullets sheets; upload creates the deck and links it to that section. If there is no Cue Cards section, leave those two sheets alone (example rows are ignored).",
@@ -199,7 +192,7 @@ export async function buildTemplate(it: Itinerary, sections: Section[], past: Pa
   ref.push(["Minutes", "Whole number. Planned length."]);
   ref.push(["Game", "Only for Group Game rows."]);
   ref.push(["Instructions", "What the leader does. Short imperative sentences."]);
-  ref.push(["Script", "Exact words to say, in quotes. Bible Reading: the full passage text goes here too."]);
+  ref.push(["Script", "The words the leader says. Devotional: plain paragraphs. Bible Reading: the full passage text."]);
   ref.push(["Discussion questions", "Say / Mean / Do questions with expected answers in [brackets]."]);
   ref.push(["Notes", "Leader-only reminders."]);
   for (const r of cueCardReferenceRows()) ref.push(r);

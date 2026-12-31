@@ -33,7 +33,8 @@ the tools say so and change nothing.
 ## Outline rules
 `lib/outlineRules.ts` is the one copy of how a Sunday outline gets written. The
 Excel template's READ ME FIRST page and the connector's `get_outline_rules` tool
-are both built from it, so edit rules there. After changing a tool, press
+are both built from it, so edit rules there. That includes the guided prep conversation
+("Let's prep for Sunday"): `guidedPrep()`. After changing a tool, press
 **Refresh tools** in ChatGPT.
 
 ## Setup, in order (Kennen)

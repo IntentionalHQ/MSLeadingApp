@@ -39,6 +39,31 @@ test("outline rules ask for the leader's text, never text from memory", () => {
   assert.match(text, /Never write Bible text from memory/);
   assert.doesNotMatch(text, /workbook|spreadsheet|Plan sheet/);
 });
+test("guided prep: Excel and ChatGPT get the same conversation, and the opening phrase leads to it", async () => {
+  const xl = await import("../lib/planXlsx.ts");
+  const XLSX = await import("xlsx");
+  const it = { title: "Sunday", scheduled_date: "2027-01-03", start_time: "9:00 AM", more_times: [], slot_minutes: 60, lesson_title: "Kept", bible_passage: "Mark 9:38-49", memory_verse: null };
+  const draft = [{ section_type: "devotional", title: "Devotional", duration_minutes: 15, chosen_game: null, instructions: null, script: "My words (V38-41)", discussion_questions: null, notes: "V38-41 point" }];
+  const bytes = await xl.buildTemplate(it, draft, []);
+  const wb = XLSX.read(bytes, { type: "array" });
+  const page = XLSX.utils.sheet_to_json(wb.Sheets[xl.SHEET_README], { header: 1, blankrows: true }).map((r) => r[0] ?? "").join("\n");
+  const chat = rules.assistantOutlineRules().join("\n");
+  for (const line of rules.guidedPrep("X").filter((l) => l && !l.includes("Put it in X"))) {
+    assert.ok(page.includes(line), "Excel is missing: " + line);
+    assert.ok(chat.includes(line), "ChatGPT is missing: " + line);
+  }
+  assert.equal(chat.match(/^  \d\. /gm).length, 6); // six questions and no second numbered list
+  assert.match(PLANS_MODULE.tools.find((x) => x.name === "get_outline_rules").description, /Let's prep for Sunday/);
+  // The check line proves the guide was read, so nothing ChatGPT sees without reading it may contain the line.
+  assert.ok(page.includes(rules.PREP_CHECK_LINE) && chat.includes(rules.PREP_CHECK_LINE));
+  assert.ok(!(PLANS_MODULE.guide + JSON.stringify(PLANS_MODULE.tools)).includes(rules.PREP_CHECK_LINE));
+  // An existing draft still survives the trip out and back.
+  const back = await xl.parseTemplate(bytes);
+  assert.deepEqual(back.errors, []);
+  assert.equal(back.itinerary.lesson_title, "Kept");
+  assert.equal(back.sections[0].script, "My words (V38-41)");
+  assert.equal(back.sections[0].notes, "V38-41 point");
+});
 
 // ── Input checks ─────────────────────────────────────────────────────────
 test("section types and defaults match the app's own list", () => {
@@ -168,6 +193,7 @@ function planDb(v37) {
     const check = (v) => { if (!v37 && t === "itineraries" && "more_times" in v) error = { code: "PGRST204" }; };
     const q = {
       select: () => q, order: () => q, gte: () => q, limit: () => q,
+      lt: (k, v) => { rows = rows.filter((r) => r[k] != null && r[k] < v); return q; },
       eq: (k, v) => { rows = rows.filter((r) => r[k] === v); return q; },
       is: (k, v) => { rows = rows.filter((r) => (r[k] ?? null) === v); return q; },
       in: (k, v) => { rows = rows.filter((r) => v.includes(r[k])); return q; },
@@ -202,6 +228,14 @@ test("plans: before v37 everything else still works, and a second time is refuse
   assert.equal(no.ok, false);
   assert.match(JSON.stringify(no.payload), /v37/);
   assert.equal(db.tables.itineraries[0].start_time, "10:30 AM");
+});
+test("plans: 'past' leaves out Sundays that are only planned ahead", async () => {
+  const db = planDb(true);
+  const base = db.tables.itineraries[0];
+  db.tables.itineraries.push({ ...base, id: "old", scheduled_date: "2026-12-20" }, { ...base, id: "ahead", scheduled_date: "2027-01-31" });
+  const ids = async (which) => (await db.call("list_plans", { which })).payload.plans.map((p) => p.id);
+  assert.deepEqual(await ids("past"), ["old"]);
+  assert.equal((await ids("all")).length, 3);
 });
 
 const cardTool = (n) => CARDS_MODULE.tools.find((t) => t.name === n).inputSchema.properties;
