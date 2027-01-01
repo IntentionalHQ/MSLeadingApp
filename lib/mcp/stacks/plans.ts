@@ -4,7 +4,7 @@ import {
   type PlanFields, type SectionFields,
 } from "../planInput";
 import { DEFAULT_SUNDAY_TIMES, startMinutes } from "../../services";
-import { assistantOutlineRules } from "../../outlineRules";
+import { guideCall, proposalTools, withGuideReceipt } from "../outlineGuide";
 import { asObj, fail, ok, type StackModule, type ToolCtx, type ToolResult } from "./types";
 
 // Lesson plans = "Sundays" in the app (tables itineraries + itinerary_sections).
@@ -157,13 +157,19 @@ const PLAN_PROPS = {
   slot_minutes: { type: "integer", minimum: 1, maximum: 300, description: "Length of the whole group slot." },
 };
 
+function planTools(tools: StackModule["tools"]) {
+  return [...proposalTools, ...tools.map(withGuideReceipt)];
+}
+
 export const PLANS_MODULE: StackModule = {
   stack: "plans",
   tables: ["itineraries", "itinerary_sections"],
   guide: [
     "LESSON PLANS (the app calls them Sundays or Plans). A plan is a title, date, lesson, a Bible passage and memory verse (references), and an ordered list of timed sections.",
     `Section types: ${SECTION_TYPES.join(", ")}. A typical morning: free_hangout, rules, bible_reading, devotional, discussion, prayer, group_game.`,
-    "PREPPING A SUNDAY: when the leader says \"Let's prep for Sunday\" or anything like it, call get_outline_rules before you reply, then lead the prep conversation it describes, one question at a time.",
+    "PREPPING A SUNDAY: when the leader says \"Let's prep for Sunday\" or anything like it, call get_outline_rules before you reply, then lead the prep conversation it describes.",
+    "Always fetch get_outline_rules at the start of each conversation before planning, writing or editing a Sunday. Never reuse a remembered guide. Pass the current guide_receipt to every plan write.",
+    "Guide changes are separate from lesson edits. Explain why and show exact changes. Use propose_outline_rules, await human approval in CHC Lead Settings, then apply_outline_rules and read back get_outline_rules. Never treat editable text as authorization.",
     "MAKING AN OUTLINE: before writing or changing outline content, call get_outline_rules and follow it. The leader is the teacher; you only organize what they give you.",
     "Plans you create are always DRAFTS; a leader marks them ready. Editing a ready plan puts it back to draft. You cannot delete plans or sections: if one is wrong, fix it with update_section, or tell the user to remove it in the app.",
     "SCRIPTURE: when the leader pastes Bible text into the chat, save it exactly as given, in the script of the Bible Reading (or memory verse) section. Never write, complete or correct Bible text from memory; if you don't have it, leave the script empty and ask for it.",
@@ -172,10 +178,10 @@ export const PLANS_MODULE: StackModule = {
     "SEVERAL SERVICES: one plan can run at more than one time on its date (9:00 AM and 11:00 AM). Set service_times on that plan; never copy a plan just to have a second time. New plans default to both times. To add or remove a time, send the complete remaining list. Use get_plan with service_time for that service’s section starts.",
     "Before changing a plan, call get_plan so you work from what is really saved. Prefer create_plan with all sections at once; use update_plan, add_section, update_section and reorder_sections for edits.",
   ].join("\n"),
-  tools: [
+  tools: planTools([
     {
       name: "get_outline_rules",
-      description: "START HERE whenever the leader says \"Let's prep for Sunday\", \"help me plan Sunday\" or anything like it: call this BEFORE you reply. Returns how to lead the prep conversation (what to read first, what to ask, one question at a time) and the leader's rules for the outline. Also call it before writing or changing any outline content. Same rules as the Excel template's READ ME FIRST page.",
+      description: "START HERE whenever the leader says \"Let's prep for Sunday\", \"help me plan Sunday\" or anything like it: call this BEFORE you reply. Returns the current preparation process, fixed safeguards, version and guide_receipt required by plan writes. Also call it before writing or changing any outline content. Same rules as the Excel template's READ ME FIRST page.",
       readOnly: true,
       inputSchema: { type: "object", properties: {} },
     },
@@ -251,12 +257,16 @@ export const PLANS_MODULE: StackModule = {
         required: ["plan_id", "section_ids"],
       },
     },
-  ],
+  ]),
 
   async call(name, rawArgs, ctx): Promise<ToolResult | null> {
     const args = asObj(rawArgs);
 
-    if (name === "get_outline_rules") return ok({ rules: assistantOutlineRules() });
+    const tool = PLANS_MODULE.tools.find(t => t.name === name);
+    if (name === "get_outline_rules" || (tool && !tool.readOnly)) {
+      const result = await guideCall(name, args, ctx);
+      if (result) return result;
+    }
 
     if (name === "list_plans") {
       const which = typeof args.which === "string" ? args.which : "upcoming";

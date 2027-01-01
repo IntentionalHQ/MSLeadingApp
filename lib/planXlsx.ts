@@ -5,7 +5,7 @@
 import type { CueCard, Itinerary, Section, SectionType } from "./types";
 import { SECTION_LABEL } from "./types";
 import { GAMES } from "./games";
-import * as rules from "./outlineRules";
+import { POLICY, type Guide } from "./outlineGuide";
 import { startMinutes, tidyTimes } from "./services";
 import { formatClock } from "./dates";
 import { appendCueCardSheets, cueCardInstructionRows, cueCardReferenceRows, parseCueCardSheets, type ParsedDeck } from "./cueCardsXlsx";
@@ -48,16 +48,13 @@ const SECTION_HEADERS = [
 // The instructions sheet. Plain text, one idea per row, because spreadsheet
 // cells don't render markdown.
 // ---------------------------------------------------------------------------
-function readmeRows(planDate: string): string[][] {
+function readmeRows(planDate: string, guide: Guide): string[][] {
   const L: string[] = [
     "MIDDLE SCHOOL SUNDAY PLAN — READ ME FIRST",
     "",
     "This workbook is both the Sunday plan template and the handoff document for future planning. It holds enough instructions, recent history, and examples that the leader can upload it into a completely new chat (or hand it to a co-leader) and keep planning without explaining the normal process again. The workbook is the memory of the system, not the chat.",
     "",
     "When it is filled in, upload it back into MS Leading (Edit a Sunday, then Excel Template, then Upload completed template) and the app builds the outline from it.",
-    "",
-    "PURPOSE",
-    ...rules.PURPOSE,
     "",
     "WHAT IS IN THIS WORKBOOK",
     "  • Plan = the header for the Sunday: title, date, start time, slot length, lesson, passage, memory verse. Fill column B.",
@@ -74,35 +71,14 @@ function readmeRows(planDate: string): string[][] {
     "  5. Preserve the existing workbook structure.",
     "Do not immediately rebuild or fill the workbook. Plan the lesson with the leader in conversation first, as described next.",
     "",
-    ...rules.guidedPrep("the workbook"),
-    "",
-    "DEFAULT WEEKLY STRUCTURE",
-    ...rules.WEEKLY_STRUCTURE,
-    rules.MEMORY_VERSE_OPTIONAL + " If the leader will choose the game later in the app, put 'Pick during group' in the Game column.",
-    "",
-    ...rules.leaderIsTeacher("the workbook", "the file"),
-    "",
-    "BIBLE READING SECTION",
-    rules.BIBLE_READING_TITLE,
-    rules.BIBLE_READING_INSTRUCTIONS,
-    rules.BIBLE_READING_SCRIPT,
-    rules.BIBLE_READING_NO_COMMENTARY,
-    "",
-    "DEVOTIONAL SECTION (two layers of the same devotional)",
-    ...rules.DEVOTIONAL,
-    "",
-    "DISCUSSION SECTION",
-    ...rules.DISCUSSION,
-    "",
-    "STYLE",
-    rules.STYLE,
-    "",
-    "CONTINUITY BETWEEN WEEKS",
-    rules.CONTINUITY,
+    `CHC Lead preparation guide · v${guide.version}`,
+    ...POLICY,
+    "For this export, use the sheets above in place of connector tools. References to app saves mean edits to this workbook after leader approval. Download a fresh template for later sessions.",
+    // Long pasted paragraphs must fit Excel's 32,767 UTF-16 unit cell limit.
+    ...guide.body.split("\n").flatMap(line => line.match(/.{1,16000}/gsu) ?? [""]),
     "",
     "EDITING THE WORKBOOK",
-    "Only after the leader has approved the lesson content. Use this same workbook, same sheet names, same columns, no new sheets, no merged cells or formatting tricks. Update the Plan sheet and the Bible Reading, Devotional, and Discussion rows. Leave recurring sections as they are unless instructed. Leave Memory verse blank if there is none. Make the section minutes add up to the slot length on the Plan sheet. Delete any example rows. Return as .xlsx.",
-    "Before returning, check: 1) passage is correct  2) full passage text is in Bible Reading Script  3) Devotional Notes match the approved devotional  4) Devotional Script is plain paragraphs with inline verse markers, no speaker labels or bullets  5) Discussion instructions begin with 'What stood out to you in that?' and come back to the theme question near the end  6) Say / Mean / Do questions are backups, not the main method  7) recurring sections preserved  8) no unapproved teaching content, and every teaching point, application, analogy, and conclusion traces to something the leader said or approved  9) timing totals correctly  10) structure and sheet names preserved. Then list what changed from the current draft and confirm each item was approved.",
+    "Preserve sheet names, columns and recurring sections. Use Pick during group for a game chosen later. Remove example rows and return the approved outline as .xlsx.",
     "",
     "CUE CARDS SECTION (optional)",
     "A Cue Cards section means the leader will preach from a deck of swipeable phone cards instead of (or as well as) the Devotional glance Notes. If the Sections sheet has a Cue Cards row, fill the Cue Cards and Card Bullets sheets; upload creates the deck and links it to that section. If there is no Cue Cards section, leave those two sheets alone (example rows are ignored).",
@@ -123,12 +99,12 @@ function readmeRows(planDate: string): string[][] {
 // ---------------------------------------------------------------------------
 // Build the workbook bytes.
 // ---------------------------------------------------------------------------
-export async function buildTemplate(it: Itinerary, sections: Section[], past: PastOutline[], deckCards: CueCard[] = []): Promise<ArrayBuffer> {
+export async function buildTemplate(it: Itinerary, sections: Section[], past: PastOutline[], deckCards: CueCard[], guide: Guide): Promise<ArrayBuffer> {
   const XLSX = await import("xlsx");
   const wb = XLSX.utils.book_new();
 
   // READ ME
-  const readme = XLSX.utils.aoa_to_sheet(readmeRows(it.scheduled_date ?? new Date().toLocaleDateString("en-CA")));
+  const readme = XLSX.utils.aoa_to_sheet(readmeRows(it.scheduled_date ?? new Date().toLocaleDateString("en-CA"), guide));
   readme["!cols"] = [{ wch: 140 }];
   XLSX.utils.book_append_sheet(wb, readme, SHEET_README);
 

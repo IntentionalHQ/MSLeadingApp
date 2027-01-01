@@ -116,8 +116,8 @@ test("a plan with no minutes uses its slot, then an hour", () => {
 test("spreadsheet: several service times survive the round trip", async () => {
   const x = await import("../lib/planXlsx.ts");
   const it = { ...plan(), id: "p", title: "Sunday", is_template: false };
-  const back = await x.parseTemplate(await x.buildTemplate(it, [], []));
+  const back = await x.parseTemplate(await x.buildTemplate(it, [], [], [], {version:1, body:"Fixture"}));
   assert.deepEqual([back.itinerary.start_time, back.itinerary.more_times], ["9:00 AM", ["11:00 AM"]]);
-  const one = await x.parseTemplate(await x.buildTemplate({ ...it, more_times: [] }, [], []));
+  const one = await x.parseTemplate(await x.buildTemplate({ ...it, more_times: [] }, [], [], [], {version:1, body:"Fixture"}));
   assert.deepEqual([one.itinerary.start_time, one.itinerary.more_times], ["9:00 AM", []]);
 });

@@ -15,6 +15,7 @@ registerHooks({
   },
 });
 const { listTools, callTool } = await import("../lib/mcp/stacks/index.ts");
+const { editGuide, POLICY } = await import("../lib/outlineGuide.ts");
 const pi = await import("../lib/mcp/planInput.ts");
 const consent = await import("../lib/mcp/oauth-consent.ts");
 const oauth = await import("../lib/mcp/oauth.ts");
@@ -45,9 +46,10 @@ test("guided prep: Excel and ChatGPT get the same conversation, and the opening 
   const XLSX = await import("xlsx");
   const it = { title: "Sunday", scheduled_date: "2027-01-03", start_time: "9:00 AM", more_times: [], slot_minutes: 60, lesson_title: "Kept", bible_passage: "Mark 9:38-49", memory_verse: null };
   const draft = [{ section_type: "devotional", title: "Devotional", duration_minutes: 15, chosen_game: null, instructions: null, script: "My words (V38-41)", discussion_questions: null, notes: "V38-41 point" }];
-  const bytes = await xl.buildTemplate(it, draft, []);
+  const bytes = await xl.buildTemplate(it, draft, [], [], { version: 2, body: rules.assistantOutlineRules().join("\n") + "\nNew approved rule" });
   const wb = XLSX.read(bytes, { type: "array" });
   const page = XLSX.utils.sheet_to_json(wb.Sheets[xl.SHEET_README], { header: 1, blankrows: true }).map((r) => r[0] ?? "").join("\n");
+  assert.ok(page.includes("New approved rule") && page.includes(POLICY[1]));
   const chat = rules.assistantOutlineRules().join("\n");
   for (const line of rules.guidedPrep("X").filter((l) => l && !l.includes("Put it in X"))) {
     assert.ok(page.includes(line), "Excel is missing: " + line);
@@ -205,8 +207,35 @@ function planDb(v37) {
     };
     return q;
   };
-  return { tables, PLAN, call: (name, args) => callTool(name, args, { db: { from }, userId: "u", today: "2026-12-27" }) };
+  const rpc = async (_, {action,args}) => {
+    if (action === "read" || (action === "check" && args.guide_receipt === "current"))
+      return { data: { version: 1, body: rules.assistantOutlineRules().join("\n"), guide_receipt: "current" } };
+    return { error: {code:"P0001", message:"Read the latest guide"} };
+  };
+  return { tables, PLAN, call: (name, args) => callTool(name, {guide_receipt:"current", ...args}, { db: { from, rpc }, userId: "u", today: "2026-12-27" }) };
 }
+test("guide edits are exact and atomic, including additions, removals and sequence changes", () => {
+  const text = "Start\nA\nB\nC\nD\nEnd";
+  assert.equal(editGuide(text, [
+    {existing:"A\nB",replacement:"B\nA"},
+    {existing:"C\n",replacement:""},
+    {existing:"D",replacement:"D\nE"},
+  ]), "Start\nB\nA\nD\nE\nEnd");
+  assert.throws(()=>editGuide("A A",[{existing:"A",replacement:"B"}]), /exactly one/);
+  assert.throws(()=>editGuide(text,[{existing:"A",replacement:"Q"},{existing:"X",replacement:"Y"}]), /exactly one/);
+  assert.throws(()=>editGuide(text,[{existing:"Start",replacement:"X"},{existing:"art",replacement:"Y"}]), /overlap/);
+});
+test("all plan writes require a current guide receipt before accessing plan tables", async () => {
+  const db = planDb(true);
+  const before = structuredClone(db.tables);
+  for (const tool of PLANS_MODULE.tools.filter(t => !t.readOnly && !t.name.endsWith("outline_rules"))) {
+    assert.ok(tool.inputSchema.required.includes("guide_receipt"));
+    const result = await db.call(tool.name, {guide_receipt:undefined, plan_id:db.PLAN, title:"Blocked"});
+    assert.equal(result.ok,false);
+    assert.match(result.payload.error,/latest guide/);
+  }
+  assert.deepEqual(db.tables,before);
+});
 test("connector advertises optional service fields and the guided prep instructions", async () => {
   const tools = listTools();
   for (const name of ["create_plan", "update_plan"]) {

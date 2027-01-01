@@ -41,12 +41,42 @@ Don't send both fields. To see the 11:00 schedule, call `get_plan` with
 Multiple starts require the existing `supabase/v37_service_times.sql`.
 Without it, explicitly supply one service or no times.
 
-## Outline rules
-`lib/outlineRules.ts` is the one copy of how a Sunday outline gets written. The
-Excel template's READ ME FIRST page and the connector's `get_outline_rules` tool
-are both built from it, so edit rules there. That includes the guided prep conversation
-("Let's prep for Sunday"): `guidedPrep()`. After changing a tool, press
-**Refresh tools** in ChatGPT.
+## Outline preparation guide
+
+Review and install `supabase/v38_outline_guide.sql` on the intended database
+before enabling these tools. It requires v22 account functions. It seeds the
+shared CHC guide once from the 82d6abe preparation rules. Reapplying the
+migration leaves later versions intact. No lesson records change.
+
+The database is the source for Settings, `get_outline_rules` and new Excel
+downloads. If it cannot be read, those features and connector plan writes
+stop with an error. There is no fallback to a potentially outdated prompt.
+The code in `lib/outlineRules.ts` is the original seed fixture for tests only.
+Fixed safeguards in `lib/outlineGuide.ts` apply to every version.
+
+1. Refresh tools on the connector pointing to the updated deployment.
+   Start each planning conversation with `get_outline_rules`. Send its
+   `guide_receipt` on every connector plan write. Receipts last two hours
+   and are scoped to the user, OAuth client and current guide version.
+2. Call `propose_outline_rules` with the version as `base`, receipt,
+   summary, reason and exact changes. Explain the reason and show both
+   passages. A proposal has no effect until approved and applied.
+3. The proposing admin signs in to CHC Lead and opens **Settings → Outline
+   preparation guide**. Review and approve, decline or revoke. OAuth
+   clients cannot do this. Proposals expire after 24 hours.
+4. Call `apply_outline_rules` with only the proposal id, base and fingerprint.
+   The database applies the stored text once. Check `get_outline_rules`
+   again. A conflicting edit requires a fresh proposal and approval.
+
+Admins can also edit, review, save and restore here. Restoring appends a new
+version. Ordinary approved users can read the current guide for Excel only.
+Changes apply across this church's shared instance. Existing downloads are
+snapshots. Refresh tools after schema changes, not after each guide edit.
+
+To run the database tests with an isolated PostgreSQL cluster, set
+`GUIDE_TEST_SOCKET` to its local Unix socket directory and optionally
+`GUIDE_TEST_PORT`, then run `node scripts/test-guide.mjs`. The test creates
+a temporary database and creates the anon and authenticated roles if absent.
 
 ## Setup, in order (Kennen)
 1. **Supabase → Authentication → OAuth Server:** turn it on, set Authorization Path to
