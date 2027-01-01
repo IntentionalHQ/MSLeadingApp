@@ -1,8 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { CueCard, Itinerary, Section } from "@/lib/types";
-import { supabase } from "@/lib/supabase";
-import { guideRpc } from "@/lib/outlineGuide";
 import { SECTION_ICON } from "@/lib/types";
 import { buildTemplate, parseTemplate, type ParsedPlan, type PastOutline } from "@/lib/planXlsx";
 
@@ -42,8 +40,8 @@ export default function PlanFileMenu({
     setErr(null);
     setBusy("download");
     try {
-      const [past, deckCards, guide] = await Promise.all([loadPast(), loadDeckCards(), guideRpc(supabase, "read")]);
-      const bytes = await buildTemplate(itinerary, sections, past, deckCards, guide);
+      const [past, deckCards] = await Promise.all([loadPast(), loadDeckCards()]);
+      const bytes = await buildTemplate(itinerary, sections, past, deckCards);
       const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");

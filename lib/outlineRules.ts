@@ -1,4 +1,8 @@
-// Historical v38 seed fixture. Live consumers read outline_rules through lib/outlineGuide.ts.
+// How a Sunday outline gets written. ONE copy, used in two places:
+//   - the "READ ME FIRST" page of the Excel plan template (lib/planXlsx.ts)
+//   - the ChatGPT connector's get_outline_rules tool (lib/mcp/stacks/plans.ts)
+// Change a rule here and both follow. Keep this file free of imports.
+
 export const PURPOSE = [
   "One Sunday morning middle-school Bible lesson. The leader normally works through a Bible book in order. The goal is not a polished curriculum or a heavily scripted classroom lesson. The goal is to help the leader disciple middle-school students through Scripture in a simple, conversational way.",
   "The leader is the teacher. An assistant is only an editor and organizer. The finished lesson should contain the leader's substance with the assistant's word structure, not the assistant's substance written to sound like the leader.",

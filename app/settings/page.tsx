@@ -32,7 +32,6 @@ export default function SettingsPage() {
       {profile.role === "admin" && <Accounts />}
       {profile.role === "admin" && <PushReminder />}
       {profile.role === "admin" && <WhatUsersSee />}
-      {profile.role === "admin" && <Link href="/settings/outline-guide" className="btn btn-ghost w-full">Outline preparation guide</Link>}
       {profile.role === "admin" && <AssistantConnection />}
     </div>
   );
