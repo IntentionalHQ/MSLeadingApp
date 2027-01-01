@@ -41,6 +41,7 @@ try {
   const chat = await session("chat"), app = await session(null);
   const first = await chat("read");
   assert.equal(first.body, assistantOutlineRules().join("\n"));
+  assert.equal((await chat("check", {guide_receipt:first.guide_receipt})).body, first.body);
   const proposal = {base:1, guide_receipt:first.guide_receipt, body:first.body+"\nAsk about timing.", summary:"Timing",reason:"Leave room for discussion"};
   const ref = ({ id, base, fingerprint }) => ({ id, base, fingerprint });
   const denied = ref(await chat("propose", proposal));

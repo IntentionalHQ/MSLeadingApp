@@ -30,6 +30,8 @@ export const POLICY = [
 export async function guideRpc<T = Guide>(db: SupabaseClient, action: string, args: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await db.rpc("outline_rules", { action, args });
   if (error || !data) {
+    if (error?.code === "PGRST202")
+      throw new Error("The guide function is unavailable. Ask the administrator to verify v38 and the API schema cache before retrying. Keep unsaved work.");
     if (error?.code === "P0001") throw new Error(error.message);
     throw new Error("Could not verify the preparation guide. Check your connection, access and the v38 database update.");
   }

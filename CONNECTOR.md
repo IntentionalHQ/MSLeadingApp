@@ -43,9 +43,24 @@ Without it, explicitly supply one service or no times.
 
 ## Outline preparation guide
 
+Keep the working connector on its current release until the following checks pass.
+Use an isolated preview host, OAuth client and disposable database. Confirm the
+connector URL and Supabase project for each environment before activation.
+A missing v38 function or stale API cache blocks guide reads, Excel downloads
+and connector plan writes. Never substitute a built-in guide on a failed read.
+
+On a fresh database the seed follows December 27, 2026. For an existing guide,
+read its latest version and compare the seed with local instructions. Propose
+only the relevant differences through the review flow below. Re-running SQL
+will not replace a leader's guide. Before routing any users, verify the eight
+steps via get_outline_rules and a fresh workbook, then create and update a
+synthetic draft using its current receipt. Confirm a stale receipt fails.
+Keep the previous release serving users if these checks fail. Production
+migration, release and connector refresh require separate coordination.
+
 Review and install `supabase/v38_outline_guide.sql` on the intended database
 before enabling these tools. It requires v22 account functions. It seeds the
-shared CHC guide once from the 82d6abe preparation rules. Reapplying the
+shared CHC guide once from the eight-step Sunday preparation process. Reapplying the
 migration leaves later versions intact. No lesson records change.
 
 The database is the source for Settings, `get_outline_rules` and new Excel

@@ -151,7 +151,7 @@ export async function buildTemplate(it: Itinerary, sections: Section[], past: Pa
     bible_reading: "Students read the passage aloud. The full passage text goes in Script. No teaching here.",
     devotional: "The leader teaches. Notes = glance-down bullets with verse markers; Script = the full read-aloud version in plain paragraphs (not script format).",
     cue_cards: "The leader preaches from a deck of swipeable phone cards. Fill the Cue Cards and Card Bullets sheets; upload links the deck to this section.",
-    discussion: "Open with 'What stood out to you in that?' Say / Mean / Do questions are the backup.",
+    discussion: "Start the introduction with 'What stood out to you in that?' Give each backup question its own row.",
     prayer: "Requests and closing prayer.",
     group_game: "A game from the list below. Set the Game column.",
     score_recording: "Announce scores and save the summary. Usually last.",
@@ -169,7 +169,7 @@ export async function buildTemplate(it: Itinerary, sections: Section[], past: Pa
   ref.push(["Game", "Only for Group Game rows."]);
   ref.push(["Instructions", "What the leader does. Short imperative sentences."]);
   ref.push(["Script", "The words the leader says. Devotional: plain paragraphs. Bible Reading: the full passage text."]);
-  ref.push(["Discussion questions", "Say / Mean / Do questions with expected answers in [brackets]."]);
+  ref.push(["Discussion questions", "One SAY, MEAN or DO question per discussion row with a short expected answer in [brackets]."]);
   ref.push(["Notes", "Leader-only reminders."]);
   for (const r of cueCardReferenceRows()) ref.push(r);
   const refSheet = XLSX.utils.aoa_to_sheet(ref);
@@ -210,7 +210,11 @@ function exampleSections(): Section[] {
   });
   return [
     mk("free_hangout", "Free Hangout", 15, { instructions: "EXAMPLE ROW — replace. Welcome students as they arrive." }),
-    mk("bible_reading", "Mark 4:1-20", 20, { instructions: "EXAMPLE ROW — replace.", script: "MARK 4:1-20\n\n1 Once again Jesus began teaching…", discussion_questions: "Say: …\n[expected answer]\n\nMean: …\n[expected answer]\n\nDo: …\n[expected answer]" }),
+    mk("bible_reading", "Mark 4:1-20", 8, { instructions: "EXAMPLE ROW — replace with the supplied passage." }),
+    mk("devotional", "Retelling", 2, { script: "EXAMPLE ROW — leader’s summary (V1-3)." }),
+    mk("devotional", "Point title (V1-3)", 2, { notes: "• V1-3 reminder", script: "EXAMPLE ROW — approved spoken wording (V1-3)." }),
+    mk("discussion", "Discussion", 3, { instructions: "What stood out to you in that?" }),
+    mk("discussion", "SAY", 2, { discussion_questions: "SAY — … [expected answer]" }),
     mk("group_game", "Game", 10, { chosen_game: "bible_baseball", instructions: "EXAMPLE ROW — replace." }),
   ];
 }

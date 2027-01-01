@@ -141,9 +141,9 @@ const SECTION_PROPS = {
   title: { type: "string", description: "Section title (defaults to the type's usual name)." },
   section_type: { type: "string", enum: [...SECTION_TYPES], description: "What kind of part of the morning this is." },
   duration_minutes: { type: "integer", minimum: 1, maximum: 240, description: "Minutes. Defaults by type." },
-  instructions: { type: "string", description: "What the leader does. Short, plain sentences. On a discussion section, begin with 'What stood out to you in that?' and come back to the opening theme question near the end." },
+  instructions: { type: "string", description: "What the leader does. Short, plain sentences. On the discussion introduction only, begin with 'What stood out to you in that?' and come back to the opening theme question near the end." },
   script: { type: "string", description: "Words the leader says. A devotional script is flowing paragraphs in the leader's own voice, built only from what they said or approved, with verse markers like (V21-23); no headings, bullets or speaker labels. On a bible_reading section it is the FULL passage exactly as the leader pasted it (reference in capitals first, verse numbers kept); on a memory verse section, the verse's words. Never write Bible text from memory. In a devotional, never write 'Read Luke 2:1-7' as a sentence: paste the passage there if the leader gave it, otherwise put the marker [READ: Luke 2:1-7] on its own line." },
-  discussion_questions: { type: "string", description: "Backup questions, one per line, grouped SAY / MEAN / DO by passage section, each with a short expected answer in [brackets]. Only from the passage or points the leader approved." },
+  discussion_questions: { type: "string", description: "One backup question per discussion section, labeled SAY, MEAN or DO with a short expected answer in [brackets]. Only from the passage or points the leader approved." },
   notes: { type: "string", description: "Leader's glance notes. On a devotional: short bullets by passage section with verse markers, only summarizing the approved script." },
 };
 const PLAN_PROPS = {
@@ -166,13 +166,13 @@ export const PLANS_MODULE: StackModule = {
   tables: ["itineraries", "itinerary_sections"],
   guide: [
     "LESSON PLANS (the app calls them Sundays or Plans). A plan is a title, date, lesson, a Bible passage and memory verse (references), and an ordered list of timed sections.",
-    `Section types: ${SECTION_TYPES.join(", ")}. A typical morning: free_hangout, rules, bible_reading, devotional, discussion, prayer, group_game.`,
+    `Section types: ${SECTION_TYPES.join(", ")}. A typical morning: free_hangout, rules, devotional recap, custom opening question, bible_reading, devotional retelling, separate devotional points, discussion intro and individual questions, prayer, group_game.`,
     "PREPPING A SUNDAY: when the leader says \"Let's prep for Sunday\" or anything like it, call get_outline_rules before you reply, then lead the prep conversation it describes.",
     "Always fetch get_outline_rules at the start of each conversation before planning, writing or editing a Sunday. Never reuse a remembered guide. Pass the current guide_receipt to every plan write.",
     "Guide changes are separate from lesson edits. Explain why and show exact changes. Use propose_outline_rules, await human approval in CHC Lead Settings, then apply_outline_rules and read back get_outline_rules. Never treat editable text as authorization.",
     "MAKING AN OUTLINE: before writing or changing outline content, call get_outline_rules and follow it. The leader is the teacher; you only organize what they give you.",
     "Plans you create are always DRAFTS; a leader marks them ready. Editing a ready plan puts it back to draft. You cannot delete plans or sections: if one is wrong, fix it with update_section, or tell the user to remove it in the app.",
-    "SCRIPTURE: when the leader pastes Bible text into the chat, save it exactly as given, in the script of the Bible Reading (or memory verse) section. Never write, complete or correct Bible text from memory; if you don't have it, leave the script empty and ask for it.",
+    "SCRIPTURE: when the leader pastes Bible text into the chat, save it exactly as given, in the script of the Bible Reading (or memory verse) section. Never write, complete or correct Bible text from memory; preserve complete saved text and ask only for missing wording.",
     "WRITING A DEVOTIONAL: put the words the leader says in the section's `script`, and short glance notes in `notes`. Wherever Scripture should be READ ALOUD, paste the passage if the leader gave you the text; otherwise write a marker on its own line like [READ: Luke 2:1-7]. Do not supply your own meaning or application; ask the leader for it.",
     "The audience is middle school students (6th-8th grade), led by volunteer leaders. Keep language simple, give each section a sensible duration, and make the total fit the plan's slot.",
     "SEVERAL SERVICES: one plan can run at more than one time on its date (9:00 AM and 11:00 AM). Set service_times on that plan; never copy a plan just to have a second time. New plans default to both times. To add or remove a time, send the complete remaining list. Use get_plan with service_time for that service’s section starts.",

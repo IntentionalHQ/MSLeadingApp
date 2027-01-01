@@ -51,11 +51,14 @@ test("guided prep: Excel and ChatGPT get the same conversation, and the opening 
   const page = XLSX.utils.sheet_to_json(wb.Sheets[xl.SHEET_README], { header: 1, blankrows: true }).map((r) => r[0] ?? "").join("\n");
   assert.ok(page.includes("New approved rule") && page.includes(POLICY[1]));
   const chat = rules.assistantOutlineRules().join("\n");
-  for (const line of rules.guidedPrep("X").filter((l) => l && !l.includes("Put it in X"))) {
+  for (const line of rules.guidedPrep("the app").filter(Boolean)) {
     assert.ok(page.includes(line), "Excel is missing: " + line);
     assert.ok(chat.includes(line), "ChatGPT is missing: " + line);
   }
-  assert.equal(chat.match(/^  \d\. /gm).length, 6); // six questions and no second numbered list
+  assert.equal(chat.match(/^  \d\. /gm).length, 8);
+  assert.match(chat, /original audience to understand/);
+  assert.match(chat, /one separate discussion section per backup question/);
+  assert.match(chat, /Preserve matching saved Scripture/);
   assert.match(PLANS_MODULE.tools.find((x) => x.name === "get_outline_rules").description, /Let's prep for Sunday/);
   // The check line proves the guide was read, so nothing ChatGPT sees without reading it may contain the line.
   assert.ok(page.includes(rules.PREP_CHECK_LINE) && chat.includes(rules.PREP_CHECK_LINE));
@@ -185,7 +188,7 @@ function cardDb() {
   return { tables, deck: tables.cue_decks[0], card: tables.cue_cards[0], call: (name, args) => CARDS_MODULE.call(name, args, { db: { from }, userId: "u", today: "2026-12-28" }) };
 }
 // ── Service times through the plan tools, before and after v37 ───────────
-function planDb(v37) {
+function planDb(v37, guideError) {
   const PLAN = "55555555-5555-4555-8555-555555555555";
   const tables = {
     itineraries: [{ id: PLAN, title: "Sunday", scheduled_date: "2026-12-27", start_time: "9:00 AM", ...(v37 && { more_times: [] }), slot_minutes: 60, status: "draft", is_template: false, deleted_at: null }],
@@ -208,6 +211,7 @@ function planDb(v37) {
     return q;
   };
   const rpc = async (_, {action,args}) => {
+    if (guideError) return { error: guideError };
     if (action === "read" || (action === "check" && args.guide_receipt === "current"))
       return { data: { version: 1, body: rules.assistantOutlineRules().join("\n"), guide_receipt: "current" } };
     return { error: {code:"P0001", message:"Read the latest guide"} };
@@ -387,4 +391,19 @@ test("cards: 'notes are still good' clears the warning and leaves the notes alon
 });
 test("cards: still no way to delete", () => {
   assert.deepEqual(CARDS_MODULE.tools.filter((t) => /delete|remove|trash/.test(t.name)), []);
+});
+
+test("missing guide RPC blocks writes with recovery guidance, current receipt permits them", async () => {
+  const missing = planDb(true, {code:"PGRST202"});
+  const before = structuredClone(missing.tables);
+  for (const name of ["get_outline_rules", "update_plan"]) {
+    const result = await missing.call(name, {plan_id:missing.PLAN, title:"Blocked"});
+    assert.match(result.payload.error, /v38 and the API schema cache/);
+  }
+  assert.deepEqual(missing.tables, before);
+  const db = planDb(true);
+  const {guide_receipt, rules} = (await db.call("get_outline_rules", {})).payload;
+  assert.ok(rules.includes("  8. Review the whole Sunday"));
+  const result = await db.call("update_plan", {plan_id:db.PLAN, title:"Approved draft", guide_receipt});
+  assert.equal(result.payload.plan.title, "Approved draft");
 });
