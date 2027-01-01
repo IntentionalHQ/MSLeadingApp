@@ -6,6 +6,7 @@ import type { Itinerary, Section } from "@/lib/types";
 import { SECTION_ICON } from "@/lib/types";
 import { todayLocal } from "@/lib/dates";
 import ServiceTimes, { type Times } from "@/components/outline/ServiceTimes";
+import { DEFAULT_SUNDAY_TIMES } from "@/lib/services";
 import { totalMinutes } from "@/lib/schedule";
 import PageHeader from "@/components/PageHeader";
 import DateInput from "@/components/DateInput";
@@ -37,8 +38,9 @@ function NewSundayInner() {
   // Last week's notes, script, questions and deck stay behind unless asked
   // for: copying them by default put last week's lesson into this week's plan.
   const [copyWords, setCopyWords] = useState(false);
-  const [times, setTimes] = useState<Times>({ start_time: null, more_times: [] });
+  const [times, setTimes] = useState<Times>(DEFAULT_SUNDAY_TIMES);
   const [startTouched, setStartTouched] = useState(false);
+  const [sourceChosen, setSourceChosen] = useState(false);
   const [startErr, setStartErr] = useState(false);
   const [slot, setSlot] = useState("");
   const [slotTouched, setSlotTouched] = useState(false);
@@ -66,7 +68,11 @@ function NewSundayInner() {
 
   // Load preview sections + copy timeline defaults when the source changes.
   useEffect(() => {
-    if (!sourceId) { setPreview([]); return; }
+    if (!sourceId) {
+      setPreview([]);
+      if (!startTouched) setTimes(DEFAULT_SUNDAY_TIMES);
+      return;
+    }
     (async () => {
       const { data } = await supabase.from("itinerary_sections").select("*").eq("itinerary_id", sourceId).order("position");
       setPreview((data ?? []) as Section[]);
@@ -76,7 +82,10 @@ function NewSundayInner() {
     // only when asked (the box below, shown for previous Sundays only).
     setCopyWords(!!src?.is_template);
     if (src) {
-      if (!startTouched && src.start_time) setTimes({ start_time: src.start_time, more_times: src.more_times ?? [] });
+      // An automatically suggested prior Sunday must not override the defaults.
+      if (!startTouched && (sourceChosen || params.get("from") === src.id)) {
+        setTimes(src.start_time ? { start_time: src.start_time, more_times: src.more_times ?? [] } : DEFAULT_SUNDAY_TIMES);
+      }
       if (!slotTouched && src.slot_minutes != null) setSlot(String(src.slot_minutes));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -179,7 +188,7 @@ function NewSundayInner() {
         )}
         <div>
           <label>Start from…</label>
-          <select value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
+          <select value={sourceId} onChange={(e) => { setSourceChosen(true); setSourceId(e.target.value); }}>
             <option value="">(Empty)</option>
             <optgroup label="Templates">
               {templates.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
@@ -206,7 +215,7 @@ function NewSundayInner() {
               <input type="checkbox" checked={copyWords} onChange={(e) => setCopyWords(e.target.checked)} className="w-5 h-5 min-h-0 p-0 mt-0.5 shrink-0 accent-[#F6F4EE]" />
               <span>
                 Also copy last week&apos;s words
-                <span className="block text-xs text-muted">Notes, script, discussion questions and the cue deck. Sections, times and the game always copy.</span>
+                <span className="block text-xs text-muted">Notes, script, discussion questions and the cue deck. Sections, durations and the game always copy. Check the service times above.</span>
               </span>
             </label>}
           </div>

@@ -1,7 +1,9 @@
 import {
-  SECTION_TYPES, parsePlanFields, parseSectionFields, parseSectionList, parseClockMin, formatClockMin, validUuid,
+  MAX_SERVICES, SECTION_TYPES, parsePlanFields, parseSectionFields, parseSectionList,
+  parseClockMin, formatClockMin, validClock, validUuid,
   type PlanFields, type SectionFields,
 } from "../planInput";
+import { DEFAULT_SUNDAY_TIMES, startMinutes } from "../../services";
 import { assistantOutlineRules } from "../../outlineRules";
 import { asObj, fail, ok, type StackModule, type ToolCtx, type ToolResult } from "./types";
 
@@ -36,12 +38,11 @@ const SECTION_COLS =
 
 /** All the plan's start times, earliest first. */
 function serviceTimes(plan: PlanRow): string[] {
-  const mins = [plan.start_time, ...(plan.more_times ?? [])].map(parseClockMin).filter((m): m is number => m !== null);
-  return [...new Set(mins)].sort((a, b) => a - b).map(formatClockMin);
+  return startMinutes(plan).map(formatClockMin);
 }
 
-function shapeSections(plan: PlanRow, sections: SectionRow[]) {
-  let cursor = parseClockMin(serviceTimes(plan)[0]); // at the first service
+function shapeSections(service: string | null, sections: SectionRow[]) {
+  let cursor = parseClockMin(service);
   return sections.map((s) => {
     const start = cursor;
     if (cursor !== null) cursor += s.duration_minutes ?? 0;
@@ -62,7 +63,9 @@ function shapeSections(plan: PlanRow, sections: SectionRow[]) {
   });
 }
 
-function shapePlan(plan: PlanRow, sections: SectionRow[]) {
+function shapePlan(plan: PlanRow, sections: SectionRow[], selected?: string) {
+  const times = serviceTimes(plan);
+  const service = selected ?? times[0] ?? null;
   const total = sections.reduce((n, s) => n + (s.duration_minutes ?? 0), 0);
   return {
     id: plan.id,
@@ -72,12 +75,13 @@ function shapePlan(plan: PlanRow, sections: SectionRow[]) {
     memory_verse: plan.memory_verse,
     scheduled_date: plan.scheduled_date,
     start_time: plan.start_time,
-    service_times: serviceTimes(plan),
+    service_times: times,
+    selected_service_time: service,
     slot_minutes: plan.slot_minutes,
     status: plan.status ?? "none",
     is_template: plan.is_template,
     total_minutes: total,
-    sections: shapeSections(plan, sections),
+    sections: shapeSections(service, sections),
   };
 }
 
@@ -148,8 +152,8 @@ const PLAN_PROPS = {
   bible_passage: { type: "string", description: 'A reference only, like "Luke 15:11-32". The words go in the Bible Reading section\'s script.' },
   memory_verse: { type: "string", description: 'A reference only, like "John 3:16". The words go in the Memory Verse section\'s script.' },
   scheduled_date: { type: "string", description: "YYYY-MM-DD." },
-  start_time: { type: "string", description: 'The first service\'s start, like "10:30 AM". To set every service at once, use service_times instead.' },
-  service_times: { type: "array", maxItems: 6, items: { type: "string" }, description: 'Every start time when this ONE plan runs at more than one service, like ["9:00 AM", "11:00 AM"]. Replaces the whole list, so include the times to keep. Do not make a second plan just for a second service.' },
+  start_time: { type: "string", description: 'The first service\'s start, like "10:30 AM". Leaves later services intact on update. Use service_times to replace the entire schedule.' },
+  service_times: { type: "array", maxItems: MAX_SERVICES, items: { type: "string" }, description: 'Full list of local starts on one outline, e.g. ["9:00 AM", "11:00 AM"]. Include all times to keep. [] clears all. Sorted and deduplicated. Omit start_time when using this.' },
   slot_minutes: { type: "integer", minimum: 1, maximum: 300, description: "Length of the whole group slot." },
 };
 
@@ -165,7 +169,7 @@ export const PLANS_MODULE: StackModule = {
     "SCRIPTURE: when the leader pastes Bible text into the chat, save it exactly as given, in the script of the Bible Reading (or memory verse) section. Never write, complete or correct Bible text from memory; if you don't have it, leave the script empty and ask for it.",
     "WRITING A DEVOTIONAL: put the words the leader says in the section's `script`, and short glance notes in `notes`. Wherever Scripture should be READ ALOUD, paste the passage if the leader gave you the text; otherwise write a marker on its own line like [READ: Luke 2:1-7]. Do not supply your own meaning or application; ask the leader for it.",
     "The audience is middle school students (6th-8th grade), led by volunteer leaders. Keep language simple, give each section a sensible duration, and make the total fit the plan's slot.",
-    "SEVERAL SERVICES: one plan can run at more than one time on its date (9:00 AM and 11:00 AM). Set service_times on that plan; never copy a plan just to have a second time. starts_at on the sections is for the first service.",
+    "SEVERAL SERVICES: one plan can run at more than one time on its date (9:00 AM and 11:00 AM). Set service_times on that plan; never copy a plan just to have a second time. New plans default to both times. To add or remove a time, send the complete remaining list. Use get_plan with service_time for that service’s section starts.",
     "Before changing a plan, call get_plan so you work from what is really saved. Prefer create_plan with all sections at once; use update_plan, add_section, update_section and reorder_sections for edits.",
   ].join("\n"),
   tools: [
@@ -177,7 +181,7 @@ export const PLANS_MODULE: StackModule = {
     },
     {
       name: "list_plans",
-      description: "List lesson plans (Sundays). which: upcoming (default; today and later, soonest first), past (before today, newest first), templates or all. Returns ids, titles, dates, status and total minutes.",
+      description: "List lesson plans (Sundays). which: upcoming (default; today and later, soonest first), past (before today, newest first), templates or all. Returns ids, titles, dates, service_times, status and total minutes.",
       readOnly: true,
       inputSchema: {
         type: "object",
@@ -189,14 +193,21 @@ export const PLANS_MODULE: StackModule = {
     },
     {
       name: "get_plan",
-      description: "Read one lesson plan with all its sections, start times and totals. Includes any Bible text saved in the scripts.",
+      description: "Read one outline with service_times and totals. Section starts_at uses the selected service_time or the earliest start. Includes any Bible text saved in the scripts.",
       readOnly: true,
-      inputSchema: { type: "object", properties: { plan_id: { type: "string" } }, required: ["plan_id"] },
+      inputSchema: {
+        type: "object",
+        properties: {
+          plan_id: { type: "string" },
+          service_time: { type: "string", description: "One saved local start for calculating section times. Does not edit the plan." },
+        },
+        required: ["plan_id"],
+      },
     },
     {
       name: "create_plan",
       description:
-        "Create a new lesson plan as a DRAFT, with its sections in order. Give `sections`, or `copy_from_plan_id` to start from an earlier plan or template (sections are copied, uncompleted). A plan with the same title and date will not be created twice. " + FOLLOW_RULES,
+        "Create one DRAFT outline with ordered sections. Defaults to 9:00 AM and 11:00 AM unless service_times or start_time is supplied. Returns plan.service_times. Give `sections`, or `copy_from_plan_id` to start from an earlier plan or template (sections are copied, uncompleted). A plan with the same title and date will not be created twice. " + FOLLOW_RULES,
       readOnly: false,
       inputSchema: {
         type: "object",
@@ -210,7 +221,7 @@ export const PLANS_MODULE: StackModule = {
     },
     {
       name: "update_plan",
-      description: "Change a plan's own fields (title, lesson, passage, memory verse reference, date, start time or service times, slot). Send only what changes; null clears a field. Cannot change status or delete.",
+      description: "Change a plan's own fields (title, lesson, passage, memory verse reference, date, start time or service times, slot). To add, remove or replace services, send only plan_id and the complete service_times list to keep. [] clears all. Omitted times stay unchanged. Returns plan.service_times. Cannot change status or delete.",
       readOnly: false,
       inputSchema: { type: "object", properties: { plan_id: { type: "string" }, ...PLAN_PROPS }, required: ["plan_id"] },
     },
@@ -287,7 +298,14 @@ export const PLANS_MODULE: StackModule = {
     if (name === "get_plan") {
       const loaded = await loadPlan(ctx, String(args.plan_id ?? ""));
       if (isResult(loaded)) return loaded;
-      return ok(shapePlan(loaded.plan, loaded.sections));
+      const selected = args.service_time;
+      if (selected === undefined) return ok(shapePlan(loaded.plan, loaded.sections));
+      const times = serviceTimes(loaded.plan);
+      const minute = typeof selected === "string" && validClock(selected) ? parseClockMin(selected) : null;
+      if (minute === null || !times.includes(formatClockMin(minute))) {
+        return fail("Choose a service_time from the saved service_times.", { service_times: times });
+      }
+      return ok(shapePlan(loaded.plan, loaded.sections, formatClockMin(minute)));
     }
 
     if (name === "create_plan") {
@@ -318,14 +336,16 @@ export const PLANS_MODULE: StackModule = {
         copied = src.sections;
       }
 
+      // Null or [] explicitly requests an unscheduled plan.
+      const times = f.value.start_time === undefined ? DEFAULT_SUNDAY_TIMES : f.value;
       const { data: row, error } = await ctx.db.from("itineraries").insert({
         title: f.value.title,
         lesson_title: f.value.lesson_title ?? null,
         bible_passage: f.value.bible_passage ?? null,
         memory_verse: f.value.memory_verse ?? null,
         scheduled_date: f.value.scheduled_date ?? null,
-        start_time: f.value.start_time ?? null,
-        ...(f.value.more_times?.length && { more_times: f.value.more_times }),
+        start_time: times.start_time,
+        ...(times.more_times?.length && { more_times: times.more_times }),
         slot_minutes: f.value.slot_minutes ?? null,
         is_template: false,
         status: "draft",
@@ -351,7 +371,7 @@ export const PLANS_MODULE: StackModule = {
         }
       }
       const reread = await loadPlan(ctx, plan.id);
-      if (isResult(reread)) return ok({ created: true, plan_id: plan.id });
+      if (isResult(reread)) return ok({ created: true, plan_id: plan.id, service_times: serviceTimes(plan) });
       return ok({ created: true, status: "draft", plan: shapePlan(reread.plan, reread.sections) });
     }
 

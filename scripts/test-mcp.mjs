@@ -14,6 +14,7 @@ registerHooks({
     return next(spec, ctx);
   },
 });
+const { listTools, callTool } = await import("../lib/mcp/stacks/index.ts");
 const pi = await import("../lib/mcp/planInput.ts");
 const consent = await import("../lib/mcp/oauth-consent.ts");
 const oauth = await import("../lib/mcp/oauth.ts");
@@ -204,8 +205,78 @@ function planDb(v37) {
     };
     return q;
   };
-  return { tables, PLAN, call: (name, args) => PLANS_MODULE.call(name, args, { db: { from }, userId: "u", today: "2026-12-27" }) };
+  return { tables, PLAN, call: (name, args) => callTool(name, args, { db: { from }, userId: "u", today: "2026-12-27" }) };
 }
+test("connector advertises optional service fields and the guided prep instructions", async () => {
+  const tools = listTools();
+  for (const name of ["create_plan", "update_plan"]) {
+    const schema = tools.find((t) => t.name === name).inputSchema;
+    assert.equal(schema.properties.service_times.type, "array");
+    assert.equal(schema.properties.service_times.items.type, "string");
+    assert.ok(!schema.required.includes("service_times"));
+    assert.ok(schema.properties.start_time);
+  }
+  assert.equal(tools.find((t) => t.name === "get_plan").inputSchema.properties.service_time.type, "string");
+  const guide = await planDb(true).call("get_outline_rules", {});
+  assert.match(guide.payload.rules.join("\n"), /service_times/);
+});
+
+test("one new outline defaults to two services, with a selectable local timeline", async () => {
+  const db = planDb(true);
+  const result = await db.call("create_plan", {
+    title: "Shared", scheduled_date: "2027-01-03",
+    sections: [{ section_type: "prayer", duration_minutes: 7 }, { section_type: "devotional", script: "Keep me" }],
+  });
+  const plan = result.payload.plan;
+  assert.deepEqual(plan.service_times, ["9:00 AM", "11:00 AM"]);
+  assert.equal(plan.selected_service_time, "9:00 AM");
+  assert.equal(plan.sections[1].starts_at, "9:07 AM");
+  const read = (service_time) => db.call("get_plan", { plan_id: plan.id, service_time });
+  const second = (await read("11:00")).payload;
+  assert.equal(second.start_time, "9:00 AM");
+  assert.equal(second.selected_service_time, "11:00 AM");
+  assert.deepEqual(second.sections.map((s) => s.starts_at), ["11:00 AM", "11:07 AM"]);
+  assert.equal((await read("10:00 AM")).ok, false);
+  assert.equal((await read()).payload.sections[1].starts_at, "9:07 AM");
+  assert.equal(db.tables.itineraries.length, 2); // seed plus one shared outline
+  for (const [title, fields, expected] of [
+    ["Legacy", { start_time: "13:15" }, ["1:15 PM"]],
+    ["Empty", { service_times: [] }, []],
+    ["No time", { start_time: null }, []],
+  ]) {
+    const created = await db.call("create_plan", { title, ...fields });
+    assert.deepEqual(created.payload.plan.service_times, expected);
+  }
+});
+
+test("schedule-only edits preserve teaching, durations and service state, including when removing the first time", async () => {
+  const db = planDb(true);
+  Object.assign(db.tables.itineraries[0], { lesson_title: "Lesson", bible_passage: "Luke 15", led_at: "kept" });
+  Object.assign(db.tables.itinerary_sections[0], { script: "Teaching", notes: "Note", completed: true, discussion_questions: "Question" });
+  const before = structuredClone(db.tables);
+  const change = (args) => db.call("update_plan", { plan_id: db.PLAN, ...args });
+  for (const service_times of [null, [" "], ["00:00 PM"], ["13:15 AM"], ["12:99"], [false]]) {
+    assert.equal((await change({ service_times })).ok, false);
+  }
+  assert.deepEqual(db.tables, before);
+  for (const [fields, expected] of [
+    [{ service_times: ["11:00", "9am", "09:00"] }, ["9:00 AM", "11:00 AM"]],
+    [{ start_time: "10:00 AM" }, ["10:00 AM", "11:00 AM"]],
+    [{ service_times: ["11:00 AM"] }, ["11:00 AM"]],
+    [{ service_times: ["15:45", "00:00"] }, ["12:00 AM", "3:45 PM"]],
+    [{ service_times: [] }, []],
+  ]) {
+    const saved = await change(fields);
+    assert.deepEqual(saved.payload.plan.service_times, expected);
+    const read = (await db.call("get_plan", { plan_id: db.PLAN })).payload;
+    assert.deepEqual(read.service_times, expected);
+    assert.equal(read.sections[0].starts_at, expected[0] ?? null);
+    assert.equal(read.start_time, expected[0] ?? null);
+    assert.deepEqual(db.tables.itinerary_sections, before.itinerary_sections);
+    assert.deepEqual(db.tables.itineraries, [{ ...before.itineraries[0], start_time: expected[0] ?? null, more_times: expected.slice(1) }]);
+  }
+});
+
 test("plans: set, read and remove service times", async () => {
   const db = planDb(true);
   const set = await db.call("update_plan", { plan_id: db.PLAN, service_times: ["9:00 AM", "11:00 AM"] });

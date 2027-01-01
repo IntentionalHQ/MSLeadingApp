@@ -12,6 +12,9 @@
 import type { Itinerary, Section } from "./types";
 import { formatClock, parseClock } from "./dates";
 
+// Local wall-clock values, shared by the new Sunday form and connector.
+export const DEFAULT_SUNDAY_TIMES = { start_time: "9:00 AM", more_times: ["11:00 AM"] };
+
 const MIN = 60_000;
 const HANDOVER = 15 * MIN; // the next service takes the clock this long before it starts
 const OVERRUN = 60 * MIN;  // with nothing after it, a service left running stops this long after its end

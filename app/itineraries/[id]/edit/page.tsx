@@ -235,7 +235,7 @@ export default function EditItineraryPage() {
     const baseTitle = it.title.replace(/\s*·\s*\d{1,2}(:\d{2})?\s*[AaPp][Mm]?$/, "");
     const { data: newIt, error } = await supabase.from("itineraries").insert({
       title: `${baseTitle} · ${formatClock(parseClock(st)!)}`, is_template: false,
-      scheduled_date: it.scheduled_date, start_time: st, slot_minutes: it.slot_minutes, status: "draft",
+      scheduled_date: it.scheduled_date, start_time: formatClock(parseClock(st)!), slot_minutes: it.slot_minutes, status: "draft",
       lesson_title: it.lesson_title, bible_passage: it.bible_passage, memory_verse: it.memory_verse,
     }).select().single();
     if (error || !newIt) { setDupErr(error?.message ?? "Could not duplicate."); setDupBusy(false); return; }
@@ -482,8 +482,8 @@ export default function EditItineraryPage() {
         <div className="card p-4 space-y-2">
           <div className="font-semibold">Copy to a separate plan</div>
           <p className="text-sm text-muted">Copies every section, the lesson, passage, and verse onto a second plan for {it.scheduled_date ?? "the same date"}, for a service that needs changes of its own. Running this same plan twice? Add a service time below instead.</p>
-          <label>Start time of the other service</label>
-          <input value={dupTime} placeholder="11:00 AM" autoFocus onChange={(e) => { setDupTime(e.target.value); setDupErr(null); }} onKeyDown={(e) => { if (e.key === "Enter") duplicateService(); }} />
+          <label htmlFor="copy-service-time">Start time of the other service</label>
+          <input id="copy-service-time" type="time" step={60} value={dupTime} autoFocus onChange={(e) => { setDupTime(e.target.value); setDupErr(null); }} onKeyDown={(e) => { if (e.key === "Enter") duplicateService(); }} />
           {dupErr && <div className="text-xs text-red-400">{dupErr}</div>}
           <div className="flex gap-2">
             <button type="button" className="btn btn-primary" disabled={dupBusy} onClick={duplicateService}>{dupBusy ? "Duplicating…" : "Duplicate"}</button>

@@ -1,6 +1,8 @@
-// Checks and cleans what ChatGPT sends to the lesson plan tools. PURE (no
-// imports) so scripts/test-mcp.mjs can test it directly. The section list and
-// defaults mirror lib/types.ts; the test fails if they drift apart.
+import { tidyTimes } from "../services";
+export { parseClock as parseClockMin, formatClock as formatClockMin } from "../dates";
+
+// Pure lesson plan input checks. The section defaults mirror lib/types.ts
+// and scripts/test-mcp.mjs checks for drift.
 
 export const SECTION_TYPES = [
   "free_hangout", "rules", "memory_verse", "memory_verse_check", "bible_reading",
@@ -31,19 +33,19 @@ const MAX_TEXT = 4000;
 const MAX_SCRIPT = 20000; // room for a whole chapter in a Bible Reading script
 const MAX_REFERENCE = 80;
 const MAX_SECTIONS = 30;
-const MAX_SERVICES = 6;
+export const MAX_SERVICES = 6;
 
 function isObj(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);
 }
 
-/** "10:30 AM" style times only, the same shapes the app accepts. */
+/** Local 24-hour time, or a 1–12 hour when AM/PM is supplied. */
 export function validClock(s: string): boolean {
   const m = s.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*([ap]m?)?$/i);
   if (!m) return false;
   const h = parseInt(m[1], 10);
   const min = m[2] ? parseInt(m[2], 10) : 0;
-  return h <= 23 && min <= 59;
+  return min <= 59 && (m[3] ? h >= 1 && h <= 12 : h <= 23);
 }
 
 export function validDate(s: string): boolean {
@@ -117,9 +119,8 @@ export function parsePlanFields(
     if (!Array.isArray(v) || v.length > MAX_SERVICES || v.some((t) => typeof t !== "string" || !validClock(t)))
       return fail(`service_times must be a list of up to ${MAX_SERVICES} times like ["9:00 AM", "11:00 AM"].`);
     if (out.start_time !== undefined) return fail("Send either start_time or service_times, not both.");
-    const starts = [...new Set((v as string[]).map((t) => parseClockMin(t)!))].sort((a, b) => a - b).map(formatClockMin);
-    out.start_time = starts[0] ?? null;
-    out.more_times = starts.slice(1);
+    // Explicit [] clears all starts. Omission keeps an existing schedule.
+    Object.assign(out, tidyTimes(v));
   }
   if ("slot_minutes" in raw) {
     const v = raw.slot_minutes;
@@ -190,24 +191,4 @@ export function parseSectionList(
     list.push(r.value);
   }
   return { ok: true, value: list };
-}
-
-// ── Clock helpers (same rules as lib/dates.ts, kept here so this file stays import-free) ──
-export function parseClockMin(s: string | null | undefined): number | null {
-  if (!s) return null;
-  const m = s.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*([ap]m?)?$/i);
-  if (!m) return null;
-  let h = parseInt(m[1], 10);
-  const min = m[2] ? parseInt(m[2], 10) : 0;
-  const ap = m[3]?.toLowerCase();
-  if (h > 23 || min > 59) return null;
-  if (ap?.startsWith("p") && h < 12) h += 12;
-  if (ap?.startsWith("a") && h === 12) h = 0;
-  return h * 60 + min;
-}
-export function formatClockMin(mins: number): string {
-  const total = ((mins % 1440) + 1440) % 1440;
-  const h24 = Math.floor(total / 60);
-  const m = total % 60;
-  return `${h24 % 12 === 0 ? 12 : h24 % 12}:${String(m).padStart(2, "0")} ${h24 >= 12 ? "PM" : "AM"}`;
 }

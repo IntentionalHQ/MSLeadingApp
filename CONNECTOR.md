@@ -26,9 +26,20 @@ questions** from a normal chat. **Admin only.** Modeled on the Task OS connector
   ready plan puts it back to draft. It does not edit templates or trashed items.
 
 ## Service times
-One plan can run at several times: `service_times` (`["9:00 AM", "11:00 AM"]`) on
-`create_plan` / `update_plan`. Needs `supabase/v37_service_times.sql`; until it has run,
-the tools say so and change nothing.
+New Sundays default to 9:00 AM and 11:00 AM on one outline. Both
+`create_plan` and `update_plan` accept up to six local times in `service_times`.
+Read `get_plan` before editing, then pass the full list to keep, such as
+`["11:00 AM"]` to remove the 9:00 service. Use `[]` to clear all starts.
+The server sorts and deduplicates times and returns `plan.service_times`.
+Omitting both time fields on update leaves the schedule alone.
+
+Legacy `start_time` alone sets the first field and leaves later services intact.
+Don't send both fields. To see the 11:00 schedule, call `get_plan` with
+`plan_id` and `service_time: "11:00 AM"`. Section `starts_at` values follow
+`selected_service_time`, which defaults to the earliest saved time.
+
+Multiple starts require the existing `supabase/v37_service_times.sql`.
+Without it, explicitly supply one service or no times.
 
 ## Outline rules
 `lib/outlineRules.ts` is the one copy of how a Sunday outline gets written. The
